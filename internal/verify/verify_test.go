@@ -213,3 +213,15 @@ func TestStdoutMatchesQuotesEnv(t *testing.T) {
 		t.Errorf("dots in VERSION must match literally: %+v", rep.Checks)
 	}
 }
+
+func TestProbesWithholdTokensEvenWithoutLoad(t *testing.T) {
+	t.Setenv("MY_PAT", "secret")
+	t.Setenv("GITHUB_TOKEN", "kept")
+	spec := Spec{Checks: []Check{
+		{Name: "probe", Command: &CommandCheck{Run: `test -z "$MY_PAT" && test -n "$GITHUB_TOKEN"`}},
+		{Name: "comment", GitHubComment: &GitHubCommentCheck{TokenEnv: "MY_PAT"}},
+	}}
+	if rep := Run(spec, time.Now()); !rep.Checks[0].Passed {
+		t.Errorf("the probe must not see MY_PAT but should keep GITHUB_TOKEN: %+v", rep.Checks[0])
+	}
+}

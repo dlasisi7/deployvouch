@@ -118,7 +118,6 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 
 // CommandCheck runs a probe (a SQL count, an aws cli call) and checks its output.
 type CommandCheck struct {
-	tokenEnvs      []string
 	Run            string        `yaml:"run"`
 	ExitCode       int           `yaml:"exit_code"`
 	StdoutContains string        `yaml:"stdout_contains"`
@@ -128,7 +127,7 @@ type CommandCheck struct {
 	Timeout        time.Duration `yaml:"timeout"`
 }
 
-func (c *CommandCheck) check() (string, error) {
+func (c *CommandCheck) check(withheld []string) (string, error) {
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = 60 * time.Second
@@ -138,7 +137,7 @@ func (c *CommandCheck) check() (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	// A background child can keep stdout open after sh exits; don't wait on it forever.
 	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = WithoutSecrets(os.Environ(), c.tokenEnvs...)
+	cmd.Env = WithoutSecrets(os.Environ(), withheld...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -208,6 +207,14 @@ type ghPost struct {
 	} `json:"user"`
 }
 
+// Comments carry created_at and reviews submitted_at.
+func (p ghPost) at() time.Time {
+	if p.CreatedAt.IsZero() {
+		return p.SubmittedAt
+	}
+	return p.CreatedAt
+}
+
 func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	api := g.API
 	if api == "" {
@@ -227,12 +234,11 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if since && started.IsZero() {
 		return "", errors.New("since_start needs the job's start time; pass --since or --started-at, or set since_start: false")
 	}
-	// An explicit GITHUB_TOKEN (often a PAT) wins over the action's default token.
 	tokenEnv := g.TokenEnv
 	if tokenEnv == "" {
-		tokenEnv = "GITHUB_TOKEN"
+		tokenEnv = "SHIPWITNESS_GITHUB_TOKEN"
 		if os.Getenv(tokenEnv) == "" {
-			tokenEnv = "SHIPWITNESS_GITHUB_TOKEN"
+			tokenEnv = "GITHUB_TOKEN"
 		}
 	}
 	token := os.Getenv(tokenEnv)
@@ -246,11 +252,7 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 		return "", errors.New("github_comment needs pull_request, or must run in a pull_request workflow")
 	}
 	match := func(p ghPost) bool {
-		at := p.CreatedAt
-		if at.IsZero() {
-			at = p.SubmittedAt
-		}
-		return (g.Author == "" || p.User.Login == g.Author) && (!since || !at.Before(started)) &&
+		return (g.Author == "" || p.User.Login == g.Author) && (!since || !p.at().Before(started)) &&
 			(g.BodyContains == "" || strings.Contains(p.Body, g.BodyContains))
 	}
 	comments := fmt.Sprintf("%s/issues/%s/comments?per_page=100", base, url.PathEscape(pr))
@@ -287,11 +289,7 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 			}
 			for _, p := range batch {
 				if match(p) {
-					at := p.CreatedAt
-					if at.IsZero() {
-						at = p.SubmittedAt
-					}
-					return fmt.Sprintf("found a comment or review by %s at %s", p.User.Login, at.UTC().Format(time.RFC3339)), nil
+					return fmt.Sprintf("found a comment or review by %s at %s", p.User.Login, p.at().UTC().Format(time.RFC3339)), nil
 				}
 			}
 			u = nextLink(resp.Header.Get("Link"))
@@ -329,11 +327,11 @@ func nextLink(h string) string {
 	return ""
 }
 
-// WithoutSecrets drops the credentials Shipwitness uses from an environment, so the job or probe
-// being checked doesn't inherit them. It can't stop a same-user process from reading the parent's
-// memory; for an untrusted job, run it and verify in separate steps (the GitHub Action does).
+// WithoutSecrets drops Shipwitness's own credentials, and any token named by a check, from an
+// environment, so the job or probe being checked doesn't inherit them. A same-user process can
+// still read its parent's memory; see "What it can and can't protect against" in the README.
 func WithoutSecrets(env []string, extra ...string) []string {
-	drop := append([]string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "GITHUB_TOKEN"}, extra...)
+	drop := append([]string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN"}, extra...)
 	out := env[:0:0]
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")

@@ -76,11 +76,6 @@ func Load(path string) (Spec, error) {
 		}
 		expandCheck(&s.Checks[i])
 	}
-	for _, c := range s.Checks {
-		if c.Command != nil {
-			c.Command.tokenEnvs = TokenEnvs(s)
-		}
-	}
 	return s, nil
 }
 
@@ -122,6 +117,7 @@ func expandCheck(c *Check) {
 // "new since the job started" use it, and fail when it is zero rather than guess.
 func Run(s Spec, started time.Time) Report {
 	rep := Report{Started: started.UTC(), Passed: true}
+	withheld := TokenEnvs(s)
 	for _, c := range s.Checks {
 		attempts, interval := c.Retry.Attempts, c.Retry.Interval
 		if attempts < 1 {
@@ -132,7 +128,7 @@ func Run(s Spec, started time.Time) Report {
 		}
 		var o Outcome
 		for i := 1; i <= attempts; i++ {
-			o = run(c, started)
+			o = run(c, started, withheld)
 			o.Attempts = i
 			if o.Passed {
 				break
@@ -148,7 +144,7 @@ func Run(s Spec, started time.Time) Report {
 	return rep
 }
 
-func run(c Check, started time.Time) Outcome {
+func run(c Check, started time.Time, withheld []string) Outcome {
 	var (
 		kind string
 		err  error
@@ -163,7 +159,7 @@ func run(c Check, started time.Time) Outcome {
 		msg, err = c.File.check(started)
 	case c.Command != nil:
 		kind = "command"
-		msg, err = c.Command.check()
+		msg, err = c.Command.check(withheld)
 	case c.GitHubComment != nil:
 		kind = "github_comment"
 		msg, err = c.GitHubComment.check(started)

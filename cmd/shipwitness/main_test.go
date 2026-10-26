@@ -78,7 +78,7 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	if err := os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n  - github_comment: { pull_request: \"1\", token_env: MY_PAT, since_start: false }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "GITHUB_TOKEN", "MY_PAT"} {
+	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "MY_PAT"} {
 		t.Setenv(k, "secret-"+k)
 	}
 	t.Setenv("SHIPWITNESS_CANARY", "visible")
