@@ -329,20 +329,19 @@ func nextLink(h string) string {
 	return ""
 }
 
-// WithoutSecrets drops every SHIPWITNESS_ variable, and any token a check uses, from an
-// environment, so the job or probe being checked can't sign, approve or post as the checker.
-// A same-user process can still read its parent's memory; see the README.
+var secretVars = []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "SHIPWITNESS_APPROVED_PLAN"}
+
+// WithoutSecrets drops the signing key, approvals and any token a check uses from an environment,
+// so the job or probe being checked doesn't inherit them. Settings like SHIPWITNESS_ACTOR and
+// SHIPWITNESS_POLICY_REF pass through. A same-user process can still read its parent's memory.
 func WithoutSecrets(env []string, extra ...string) []string {
+	drop := map[string]bool{}
+	for _, n := range append(secretVars, extra...) {
+		drop[n] = true
+	}
 	out := env[:0:0]
 	for _, kv := range env {
-		name, _, _ := strings.Cut(kv, "=")
-		keep := !strings.HasPrefix(name, "SHIPWITNESS_")
-		for _, d := range extra {
-			if name == d {
-				keep = false
-			}
-		}
-		if keep {
+		if name, _, _ := strings.Cut(kv, "="); !drop[name] {
 			out = append(out, kv)
 		}
 	}
@@ -351,9 +350,10 @@ func WithoutSecrets(env []string, extra ...string) []string {
 
 // TokenEnvs lists the token variables the checks read, so they can be withheld too.
 func TokenEnvs(s Spec) []string {
-	var out []string
+	seen, out := map[string]bool{}, []string{}
 	for _, c := range s.Checks {
-		if c.GitHubComment != nil {
+		if c.GitHubComment != nil && !seen[c.GitHubComment.tokenEnv()] {
+			seen[c.GitHubComment.tokenEnv()] = true
 			out = append(out, c.GitHubComment.tokenEnv())
 		}
 	}

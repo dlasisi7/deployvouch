@@ -75,16 +75,18 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "env.txt")
 	checks := filepath.Join(dir, "c.yaml")
-	if err := os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n  - github_comment: { pull_request: \"1\", token_env: MY_PAT, since_start: false }\n  - github_comment: { pull_request: \"1\", since_start: false }\n"), 0o644); err != nil {
+	if err := os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n  - github_comment: { api: \"http://127.0.0.1:1\", repo: a/b, pull_request: \"1\", token_env: MY_PAT, since_start: false }\n  - github_comment: { api: \"http://127.0.0.1:1\", repo: a/b, pull_request: \"1\", since_start: false }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "MY_PAT"} {
+	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "SHIPWITNESS_APPROVED_PLAN", "MY_PAT"} {
 		t.Setenv(k, "secret-"+k)
 	}
 	t.Setenv("CANARY", "visible")
+	t.Setenv("SHIPWITNESS_ACTOR", "agent:test")
+	t.Setenv("GITHUB_REPOSITORY", "")
 	cmdRun([]string{"--checks", checks, "--receipts", "-", "--", "sh", "-c", "env > " + out})
 	b, err := os.ReadFile(out)
-	if err != nil || !strings.Contains(string(b), "CANARY=visible") {
+	if err != nil || !strings.Contains(string(b), "CANARY=visible") || !strings.Contains(string(b), "SHIPWITNESS_ACTOR=agent:test") {
 		t.Fatalf("the job did not run or its env was not captured: %v", err)
 	}
 	if strings.Contains(string(b), "secret-") {
