@@ -86,11 +86,11 @@ Only the `${VAR}` form is filled in from the environment, in URLs, paths, header
 
 ## What it can and can't protect against
 
-Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps, and every command probe, run without the signing key, any approval, or the token a check uses. Settings like `SHIPWITNESS_ACTOR` and `SHIPWITNESS_POLICY_REF` still pass through, so a gate the job runs itself keeps reading policy from the target branch and labelling the agent.
+Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps, and every command probe, run without the signing key, approvals, any other `SHIPWITNESS_` secret, the `github_comment` token, or variables used in a check's HTTP headers. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` still pass through, so a gate the job runs itself keeps reading policy from the target branch and labelling the agent.
 
 A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
 
-That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps (the action's own gate step always sets its approval inputs, so a planted approval is ignored there). If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
+That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps. If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
 
 ## Receipts
 

@@ -98,6 +98,7 @@ func expandCheck(c *Check) {
 	if h := c.HTTP; h != nil {
 		h.URL, h.BodyContains = expand(h.URL), expand(h.BodyContains)
 		for k, v := range h.Headers {
+			h.rawHeaders = append(h.rawHeaders, v)
 			h.Headers[k] = expand(v)
 		}
 	}

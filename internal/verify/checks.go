@@ -22,6 +22,7 @@ import (
 )
 
 type HTTPCheck struct {
+	rawHeaders   []string
 	URL          string            `yaml:"url"`
 	Method       string            `yaml:"method"`
 	Headers      map[string]string `yaml:"headers"`
@@ -329,32 +330,44 @@ func nextLink(h string) string {
 	return ""
 }
 
-var secretVars = []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "SHIPWITNESS_APPROVED_PLAN"}
+// Settings a job may legitimately pass on; every other SHIPWITNESS_ variable is treated as secret.
+var settingVars = map[string]bool{"SHIPWITNESS_ACTOR": true, "SHIPWITNESS_POLICY_REF": true, "SHIPWITNESS_STARTED_AT": true}
 
-// WithoutSecrets drops the signing key, approvals and any token a check uses from an environment,
-// so the job or probe being checked doesn't inherit them. Settings like SHIPWITNESS_ACTOR and
-// SHIPWITNESS_POLICY_REF pass through. A same-user process can still read its parent's memory.
+// WithoutSecrets drops SHIPWITNESS_ secrets (key, approvals, tokens) and the extra names from an
+// environment, so the job or probe being checked doesn't inherit them. A same-user process can
+// still read its parent's memory; see the README.
 func WithoutSecrets(env []string, extra ...string) []string {
 	drop := map[string]bool{}
-	for _, n := range append(secretVars, extra...) {
+	for _, n := range extra {
 		drop[n] = true
 	}
 	out := env[:0:0]
 	for _, kv := range env {
-		if name, _, _ := strings.Cut(kv, "="); !drop[name] {
-			out = append(out, kv)
+		name, _, _ := strings.Cut(kv, "=")
+		if drop[name] || (strings.HasPrefix(name, "SHIPWITNESS_") && !settingVars[name]) {
+			continue
 		}
+		out = append(out, kv)
 	}
 	return out
 }
 
-// TokenEnvs lists the token variables the checks read, so they can be withheld too.
+var varRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// TokenEnvs lists the credentials the checks use: github_comment tokens and any variable an
+// http check puts in a header. They are withheld from the job and from command probes.
 func TokenEnvs(s Spec) []string {
-	seen, out := map[string]bool{}, []string{}
+	var out []string
 	for _, c := range s.Checks {
-		if c.GitHubComment != nil && !seen[c.GitHubComment.tokenEnv()] {
-			seen[c.GitHubComment.tokenEnv()] = true
+		if c.GitHubComment != nil {
 			out = append(out, c.GitHubComment.tokenEnv())
+		}
+		if c.HTTP != nil {
+			for _, v := range c.HTTP.rawHeaders {
+				for _, m := range varRef.FindAllStringSubmatch(v, -1) {
+					out = append(out, m[1])
+				}
+			}
 		}
 	}
 	return out
