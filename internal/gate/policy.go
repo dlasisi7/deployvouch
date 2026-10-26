@@ -1,0 +1,107 @@
+package gate
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Policy is the `gate:` section of shipwitness.yaml.
+type Policy struct {
+	MaxDeletes int                   `yaml:"max_deletes"`
+	Rules      map[string]RuleConfig `yaml:"rules"`
+	Waivers    []Waiver              `yaml:"waivers"`
+}
+
+type RuleConfig struct {
+	Enabled  *bool    `yaml:"enabled"`
+	Severity Severity `yaml:"severity"`
+}
+
+// Waiver lets a reviewed exception through, and records why in every receipt.
+type Waiver struct {
+	Rule    string `yaml:"rule"`
+	Address string `yaml:"address"`
+	Reason  string `yaml:"reason"`
+	re      *regexp.Regexp
+}
+
+type file struct {
+	Gate Policy `yaml:"gate"`
+}
+
+func DefaultPolicy() Policy { return Policy{MaxDeletes: 10} }
+
+// LoadPolicy reads shipwitness.yaml. A missing file means the defaults.
+func LoadPolicy(path string) (Policy, error) {
+	pol := DefaultPolicy()
+	if path == "" {
+		return pol, nil
+	}
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return pol, nil
+	}
+	if err != nil {
+		return pol, err
+	}
+	var f file
+	f.Gate = pol
+	if err := yaml.Unmarshal(raw, &f); err != nil {
+		return pol, fmt.Errorf("%s: %w", path, err)
+	}
+	pol = f.Gate
+	if pol.MaxDeletes <= 0 {
+		pol.MaxDeletes = DefaultPolicy().MaxDeletes
+	}
+	for id, rc := range pol.Rules {
+		if rc.Severity != "" && rc.Severity != Info && rc.Severity != Review && rc.Severity != Deny {
+			return pol, fmt.Errorf("%s: rule %s has unknown severity %q (use info, review or deny)", path, id, rc.Severity)
+		}
+	}
+	for i, w := range pol.Waivers {
+		if w.Rule == "" || w.Address == "" || strings.TrimSpace(w.Reason) == "" {
+			return pol, fmt.Errorf("%s: waiver %d needs rule, address and a reason", path, i+1)
+		}
+		pol.Waivers[i].re = globToRegexp(w.Address)
+	}
+	return pol, nil
+}
+
+func (p Policy) enabled(rule string) bool {
+	rc, ok := p.Rules[rule]
+	return !ok || rc.Enabled == nil || *rc.Enabled
+}
+
+func (p Policy) severity(rule string) (Severity, bool) {
+	rc, ok := p.Rules[rule]
+	if !ok || rc.Severity == "" {
+		return "", false
+	}
+	return rc.Severity, true
+}
+
+func (p Policy) waiver(rule, address string) (string, bool) {
+	for _, w := range p.Waivers {
+		re := w.re
+		if re == nil {
+			re = globToRegexp(w.Address)
+		}
+		if (w.Rule == rule || w.Rule == "*") && re.MatchString(address) {
+			return w.Reason, true
+		}
+	}
+	return "", false
+}
+
+// Terraform addresses contain brackets and quotes, so only `*` is special here.
+func globToRegexp(glob string) *regexp.Regexp {
+	parts := strings.Split(glob, "*")
+	for i := range parts {
+		parts[i] = regexp.QuoteMeta(parts[i])
+	}
+	return regexp.MustCompile("^" + strings.Join(parts, ".*") + "$")
+}

@@ -1,0 +1,17 @@
+gate:
+  # Plans that destroy or replace this many resources need a human.
+  max_deletes: 10
+
+  # Change a rule's severity (info, review, deny) or turn it off.
+  rules:
+    SW001: { severity: deny }      # never destroy stateful resources without a waiver
+    SW006: { enabled: true }
+
+  # Waivers go through code review like any other change, and every receipt records them.
+  waivers:
+    - rule: SW005
+      address: "aws_s3_bucket_acl.public_site"
+      reason: "Public marketing site bucket, approved by security in SEC-12"
+    - rule: SW001
+      address: "module.legacy_vpc.*"
+      reason: "Decommissioning the legacy VPC, OPS-481"

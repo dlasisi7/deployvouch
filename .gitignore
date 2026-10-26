@@ -1,0 +1,6 @@
+/bin/
+.shipwitness/
+**/.terraform/
+**/.terraform.lock.hcl
+**/tfplan
+*.tfstate*

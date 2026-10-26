@@ -1,0 +1,40 @@
+# A Terraform workflow with Shipwitness in front of apply.
+# Review-level plans wait for a reviewer on the "production" environment
+# (Settings > Environments > Required reviewers), and the approver is recorded in the receipt.
+name: terraform
+on: { push: { branches: [main] } }
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      decision: ${{ steps.gate.outputs.decision }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform init -input=false && terraform plan -input=false -out=tfplan && terraform show -json tfplan > plan.json
+      - id: gate
+        uses: dlasisi7/shipwitness@main
+        with: { command: gate, plan: plan.json }
+        continue-on-error: true
+      - if: steps.gate.outputs.decision == 'deny'
+        run: echo "Blocked by Shipwitness, see the job summary." && exit 1
+      - uses: actions/upload-artifact@v4
+        with: { name: plan, path: "tfplan\nplan.json" }
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.decision == 'review' && 'production' || 'production-auto' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: plan }
+      - uses: hashicorp/setup-terraform@v3
+      - uses: dlasisi7/shipwitness@main
+        with:
+          command: gate
+          plan: plan.json
+          # GitHub records who approved the environment on this run; the receipt points there.
+          approved-by: ${{ needs.plan.outputs.decision == 'review' && format('environment:production run {0}', github.run_id) || '' }}
+      - run: terraform init -input=false && terraform apply -input=false tfplan

@@ -1,0 +1,120 @@
+package verify
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func load(t *testing.T, yaml string) Spec {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "checks.yaml")
+	os.WriteFile(path, []byte(yaml), 0o644)
+	s, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestFileMustBeNewAndNonEmpty(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "old.sql")
+	os.WriteFile(old, []byte("data"), 0o644)
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(old, past, past)
+	empty := filepath.Join(dir, "empty.sql")
+	os.WriteFile(empty, nil, 0o644)
+
+	rep := Run(load(t, fmt.Sprintf(`checks:
+  - name: stale backup
+    file: { path: %s, newer_than_start: true }
+  - name: empty backup
+    file: { path: %s }
+  - name: missing
+    file: { path: %s/nope }
+`, old, empty, dir)), time.Now())
+	if rep.Passed {
+		t.Fatal("all three should fail")
+	}
+	for _, c := range rep.Checks {
+		if c.Passed {
+			t.Errorf("%s passed: %s", c.Name, c.Detail)
+		}
+	}
+	if !strings.Contains(rep.Checks[0].Detail, "before this job started") {
+		t.Errorf("stale message: %s", rep.Checks[0].Detail)
+	}
+}
+
+func TestCommandNumber(t *testing.T) {
+	rep := Run(load(t, `checks:
+  - name: rows synced
+    command: { run: "echo 0", number_min: 1 }
+  - name: rows ok
+    command: { run: "echo 1500", number_min: 1 }
+`), time.Now())
+	if rep.Checks[0].Passed || !rep.Checks[1].Passed {
+		t.Errorf("got %+v", rep.Checks)
+	}
+}
+
+func TestHTTPWithRetry(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 3 {
+			fmt.Fprint(w, `{"version":"old"}`)
+			return
+		}
+		fmt.Fprint(w, `{"version":"abc123"}`)
+	}))
+	defer srv.Close()
+	t.Setenv("WANT", "abc123")
+	rep := Run(load(t, `checks:
+  - name: new version live
+    http: { url: `+srv.URL+`, body_contains: "${WANT}" }
+    retry: { attempts: 3, interval: 10ms }
+`), time.Now())
+	if !rep.Passed || rep.Checks[0].Attempts != 3 {
+		t.Errorf("want pass on attempt 3, got %+v", rep.Checks[0])
+	}
+}
+
+func TestGitLabNote(t *testing.T) {
+	start := time.Now().UTC()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("PRIVATE-TOKEN") != "t" || !strings.Contains(r.URL.EscapedPath(), "/projects/group%2Frepo/merge_requests/7/notes") {
+			w.WriteHeader(401)
+			return
+		}
+		fmt.Fprintf(w, `[{"body":"old review","system":false,"created_at":%q,"author":{"username":"review-bot"}},
+		               {"body":"changed the description","system":true,"created_at":%q,"author":{"username":"review-bot"}}]`,
+			start.Add(-time.Hour).Format(time.RFC3339), start.Add(time.Minute).Format(time.RFC3339))
+	}))
+	defer srv.Close()
+	t.Setenv("SHIPWITNESS_GITLAB_TOKEN", "t")
+	rep := Run(load(t, `checks:
+  - name: reviewer posted
+    gitlab_note: { url: `+srv.URL+`, project: group/repo, merge_request: "7", author: review-bot }
+`), start)
+	if rep.Passed {
+		t.Fatal("an old note and a system note must not count as this run's review")
+	}
+	if !strings.Contains(rep.Checks[0].Detail, "reported success without posting") {
+		t.Errorf("detail: %s", rep.Checks[0].Detail)
+	}
+}
+
+func TestLoadRejectsAmbiguousChecks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	os.WriteFile(path, []byte("checks:\n  - name: two kinds\n    file: { path: a }\n    command: { run: 'true' }\n"), 0o644)
+	if _, err := Load(path); err == nil {
+		t.Error("a check with two kinds should be rejected")
+	}
+}

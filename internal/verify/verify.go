@@ -1,0 +1,133 @@
+// Package verify checks that a job actually did what it was supposed to, independent of its exit code.
+package verify
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Spec struct {
+	Checks []Check `yaml:"checks"`
+}
+
+// Check is one expected outcome. Exactly one of the kinds is set.
+type Check struct {
+	Name       string           `yaml:"name"`
+	HTTP       *HTTPCheck       `yaml:"http"`
+	File       *FileCheck       `yaml:"file"`
+	Command    *CommandCheck    `yaml:"command"`
+	GitLabNote *GitLabNoteCheck `yaml:"gitlab_note"`
+	Retry      Retry            `yaml:"retry"`
+}
+
+// Retry covers outcomes that land a little after the job, like a deploy rolling out.
+type Retry struct {
+	Attempts int           `yaml:"attempts"`
+	Interval time.Duration `yaml:"interval"`
+}
+
+type Outcome struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Passed   bool   `json:"passed"`
+	Detail   string `json:"detail"`
+	Attempts int    `json:"attempts"`
+}
+
+type Report struct {
+	Started  time.Time `json:"started"`
+	Checks   []Outcome `json:"checks"`
+	Passed   bool      `json:"passed"`
+	ExitCode *int      `json:"command_exit_code,omitempty"`
+	Command  []string  `json:"command,omitempty"`
+}
+
+// Load reads a checks file. ${VARS} are expanded from the environment, so one file can
+// reference CI_COMMIT_SHORT_SHA, CI_MERGE_REQUEST_IID and the like.
+func Load(path string) (Spec, error) {
+	var s Spec
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return s, err
+	}
+	if err := yaml.Unmarshal([]byte(os.ExpandEnv(string(raw))), &s); err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(s.Checks) == 0 {
+		return s, fmt.Errorf("%s: no checks defined", path)
+	}
+	for i, c := range s.Checks {
+		n := 0
+		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitLabNote != nil} {
+			if set {
+				n++
+			}
+		}
+		if n != 1 {
+			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, gitlab_note", path, i+1, c.Name)
+		}
+		if c.Name == "" {
+			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
+		}
+	}
+	return s, nil
+}
+
+// Run evaluates every check. started is when the job began; checks that look for
+// "new since the job started" use it.
+func Run(s Spec, started time.Time) Report {
+	rep := Report{Started: started.UTC(), Passed: true}
+	for _, c := range s.Checks {
+		attempts, interval := c.Retry.Attempts, c.Retry.Interval
+		if attempts < 1 {
+			attempts = 1
+		}
+		if interval <= 0 {
+			interval = 5 * time.Second
+		}
+		var o Outcome
+		for i := 1; i <= attempts; i++ {
+			o = run(c, started)
+			o.Attempts = i
+			if o.Passed {
+				break
+			}
+			if i < attempts {
+				time.Sleep(interval)
+			}
+		}
+		o.Name = c.Name
+		rep.Checks = append(rep.Checks, o)
+		rep.Passed = rep.Passed && o.Passed
+	}
+	return rep
+}
+
+func run(c Check, started time.Time) Outcome {
+	var (
+		kind string
+		err  error
+		msg  string
+	)
+	switch {
+	case c.HTTP != nil:
+		kind = "http"
+		msg, err = c.HTTP.check()
+	case c.File != nil:
+		kind = "file"
+		msg, err = c.File.check(started)
+	case c.Command != nil:
+		kind = "command"
+		msg, err = c.Command.check()
+	case c.GitLabNote != nil:
+		kind = "gitlab_note"
+		msg, err = c.GitLabNote.check(started)
+	}
+	if err != nil {
+		return Outcome{Kind: kind, Passed: false, Detail: err.Error()}
+	}
+	return Outcome{Kind: kind, Passed: true, Detail: msg}
+}
