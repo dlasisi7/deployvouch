@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,16 +88,18 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 			return "", fmt.Errorf("%s is an empty directory", f.Path)
 		}
 		size, newest, what = 0, time.Time{}, "holds"
-		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil || info.IsDir() {
-				continue
+		filepath.WalkDir(f.Path, func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
 			}
-			size += info.Size()
-			if info.ModTime().After(newest) {
-				newest = info.ModTime()
+			if info, err := d.Info(); err == nil {
+				size += info.Size()
+				if info.ModTime().After(newest) {
+					newest = info.ModTime()
+				}
 			}
-		}
+			return nil
+		})
 	}
 	min := f.MinBytes
 	if min == 0 && (f.MustNotBeEmpty == nil || *f.MustNotBeEmpty) {
@@ -136,9 +140,12 @@ func (c *CommandCheck) check() (string, error) {
 	err := cmd.Run()
 	code := 0
 	var ee *exec.ExitError
-	if errors.As(err, &ee) {
+	switch {
+	case errors.As(err, &ee):
 		code = ee.ExitCode()
-	} else if err != nil {
+	case errors.Is(err, exec.ErrWaitDelay):
+		// The probe exited cleanly but left a background process holding its output.
+	case err != nil:
 		return "", fmt.Errorf("could not run probe: %v", err)
 	}
 	if ctx.Err() != nil {

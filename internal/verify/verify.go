@@ -102,6 +102,9 @@ func expandCheck(c *Check) {
 	if f := c.File; f != nil {
 		f.Path = expand(f.Path)
 	}
+	if cmd := c.Command; cmd != nil {
+		cmd.StdoutContains, cmd.StdoutMatches = expand(cmd.StdoutContains), expand(cmd.StdoutMatches)
+	}
 	if g := c.GitHubComment; g != nil {
 		g.API, g.Repo, g.PullRequest = expand(g.API), expand(g.Repo), expand(g.PullRequest)
 		g.Author, g.BodyContains = expand(g.Author), expand(g.BodyContains)

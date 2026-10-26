@@ -198,17 +198,16 @@ func openIngress(p *tfjson.Plan, _ Policy) []Finding {
 func cidrUnknown(rc *tfjson.ResourceChange) bool {
 	switch rc.Type {
 	case "aws_security_group":
+		// A group with no inline rules plans `ingress` as wholly unknown; that isn't an open range.
 		au := obj(rc.Change.AfterUnknown)
-		if b, ok := au["ingress"].(bool); ok && b {
-			return true
-		}
 		for _, r := range objList(au["ingress"]) {
 			if anyTrue(r["cidr_blocks"]) || anyTrue(r["ipv6_cidr_blocks"]) {
 				return true
 			}
 		}
 	case "aws_security_group_rule":
-		return unknown(rc, "cidr_blocks", "ipv6_cidr_blocks")
+		t, _ := strAttr(obj(rc.Change.After), "type")
+		return t == "ingress" && unknown(rc, "cidr_blocks", "ipv6_cidr_blocks")
 	case "aws_vpc_security_group_ingress_rule":
 		return unknown(rc, "cidr_ipv4", "cidr_ipv6")
 	}

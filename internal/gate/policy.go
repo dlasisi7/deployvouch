@@ -50,13 +50,13 @@ func LoadPolicy(path string) (Policy, error) {
 	if err != nil {
 		return pol, err
 	}
-	return parsePolicy(path, raw)
+	return ParsePolicy(path, raw)
 }
 
 // LoadPolicyAt reads the policy as it is on a git ref, normally the target branch, so a
 // change can't waive or switch off the rules that are judging it.
 func LoadPolicyAt(ref, path string) (Policy, error) {
-	out, err := exec.Command("git", "show", ref+":"+filepath.ToSlash(path)).CombinedOutput()
+	out, err := exec.Command("git", "show", ref+":./"+strings.TrimPrefix(filepath.ToSlash(path), "./")).CombinedOutput()
 	if err != nil {
 		msg := string(out)
 		if strings.Contains(msg, "does not exist") || strings.Contains(msg, "exists on disk, but not in") {
@@ -64,10 +64,11 @@ func LoadPolicyAt(ref, path string) (Policy, error) {
 		}
 		return DefaultPolicy(), fmt.Errorf("reading %s from %s: %s", path, ref, strings.TrimSpace(msg))
 	}
-	return parsePolicy(ref+":"+path, out)
+	return ParsePolicy(ref+":"+path, out)
 }
 
-func parsePolicy(path string, raw []byte) (Policy, error) {
+// ParsePolicy reads a shipwitness.yaml already in memory; name is only used in errors.
+func ParsePolicy(path string, raw []byte) (Policy, error) {
 	pol := DefaultPolicy()
 	var f file
 	f.Gate = pol
@@ -87,8 +88,8 @@ func parsePolicy(path string, raw []byte) (Policy, error) {
 		if w.Rule == "" || w.Address == "" || strings.TrimSpace(w.Reason) == "" {
 			return pol, fmt.Errorf("%s: waiver %d needs rule, address and a reason", path, i+1)
 		}
-		if w.Rule == "*" && strings.Trim(w.Address, "*") == "" {
-			return pol, fmt.Errorf("%s: waiver %d waives every rule on every resource; name a rule or a resource", path, i+1)
+		if w.Rule == "*" && strings.Contains(w.Address, "*") {
+			return pol, fmt.Errorf("%s: waiver %d waives every rule with a wildcard address; name the rule, or the exact resource", path, i+1)
 		}
 		pol.Waivers[i].re = globToRegexp(w.Address)
 	}

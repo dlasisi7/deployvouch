@@ -68,18 +68,20 @@ func LoadPlan(path string) (*tfjson.Plan, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil {
+	return ParsePlan(path, raw)
+}
+
+// ParsePlan is LoadPlan for a plan already in memory; name is only used in errors.
+func ParsePlan(name string, raw []byte) (*tfjson.Plan, string, error) {
+	path := name
+	var p tfjson.Plan
+	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, "", fmt.Errorf("%s is not a Terraform JSON plan (run `terraform show -json tfplan`): %w", path, err)
 	}
 	// `terraform show -json` without a plan file prints state, which has no planned_values.
 	// Gating state would always allow, so refuse it.
-	if _, ok := top["planned_values"]; !ok {
+	if p.PlannedValues == nil {
 		return nil, "", fmt.Errorf("%s is not a Terraform plan (no planned_values). Run `terraform show -json tfplan`, with the plan file", path)
-	}
-	var p tfjson.Plan
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return nil, "", fmt.Errorf("%s: %w", path, err)
 	}
 	sum := sha256.Sum256(raw)
 	return &p, hex.EncodeToString(sum[:]), nil

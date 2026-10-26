@@ -79,7 +79,7 @@ shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
 
 Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `github_comment` (a bot or reviewer really commented on or reviewed the pull request). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
 
-`${VAR}` in URLs, paths and match strings is filled in from the environment (`$$` for a literal `$`). Command probes are passed to the shell as written.
+Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). Command probes are passed to the shell as written.
 
 `verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
 

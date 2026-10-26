@@ -4,3 +4,6 @@
 **/.terraform.lock.hcl
 **/tfplan
 *.tfstate*
+site/public/shipwitness.wasm
+site/public/wasm_exec.js
+site/.wrangler/

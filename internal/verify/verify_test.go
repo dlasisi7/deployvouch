@@ -170,3 +170,14 @@ func TestDirectoryAgeAndSize(t *testing.T) {
 		t.Errorf("a stale or too-small directory must fail: %+v", rep.Checks)
 	}
 }
+
+func TestNestedBackupDirAndBackgroundProbe(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "2026-10-26"), 0o755)
+	os.WriteFile(filepath.Join(dir, "2026-10-26", "db.sql.gz"), []byte("backup"), 0o644)
+	t.Setenv("WANT", "42")
+	rep := Run(load(t, "checks:\n  - file: { path: "+dir+", newer_than_start: true }\n  - command: { run: \"sleep 30 & echo 42\", stdout_contains: \"${WANT}\", timeout: 20s }\n"), time.Now().Add(-time.Minute))
+	if !rep.Passed {
+		t.Errorf("nested backup and a probe with a background child should pass: %+v", rep.Checks)
+	}
+}

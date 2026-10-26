@@ -274,3 +274,15 @@ func TestPolicyFromGitRef(t *testing.T) {
 		t.Errorf("a policy missing on the ref means defaults, got %+v %v", pol, err)
 	}
 }
+
+func TestSecurityGroupFalsePositives(t *testing.T) {
+	r := Evaluate(plan(
+		&tfjson.ResourceChange{Address: "aws_security_group.plain", Type: "aws_security_group", Mode: tfjson.ManagedResourceMode,
+			Change: &tfjson.Change{Actions: create, After: map[string]interface{}{"name": "plain"}, AfterUnknown: map[string]interface{}{"ingress": true, "egress": true}}},
+		&tfjson.ResourceChange{Address: "aws_security_group_rule.egress_nat", Type: "aws_security_group_rule", Mode: tfjson.ManagedResourceMode,
+			Change: &tfjson.Change{Actions: create, After: map[string]interface{}{"type": "egress"}, AfterUnknown: map[string]interface{}{"cidr_blocks": []interface{}{true}}}},
+	), "", DefaultPolicy(), Approval{})
+	if len(r.Findings) != 0 {
+		t.Errorf("a group with external rules and an egress rule must not be flagged: %+v", r.Findings)
+	}
+}

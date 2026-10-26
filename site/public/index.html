@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipwitness</title>
+<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f7f8fb;--panel:#fff;--ink:#0f1830;--muted:#5d6883;--line:#e3e7ef;--accent:#2f6df6;--accent-ink:#fff;--soft:#eef3ff;--deny:#d6334a;--deny-bg:#fff0f2;--review:#b26a00;--review-bg:#fff6e5;--allow:#0f8a5f;--allow-bg:#e8fbf3;--code:#0f1830;--code-ink:#dfe6ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1222;--panel:#131b30;--ink:#e8ecf8;--muted:#9aa6c2;--line:#26304a;--accent:#6b97ff;--accent-ink:#0c1222;--soft:#18233f;--deny:#ff7d8f;--deny-bg:#3a1c26;--review:#ffc061;--review-bg:#3a2c12;--allow:#4fd9a3;--allow-bg:#123329;--code:#0a0f1d;--code-ink:#cfd8f5}}
+:root[data-theme="dark"]{--bg:#0c1222;--panel:#131b30;--ink:#e8ecf8;--muted:#9aa6c2;--line:#26304a;--accent:#6b97ff;--accent-ink:#0c1222;--soft:#18233f;--deny:#ff7d8f;--deny-bg:#3a1c26;--review:#ffc061;--review-bg:#3a2c12;--allow:#4fd9a3;--allow-bg:#123329;--code:#0a0f1d;--code-ink:#cfd8f5}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.4px;color:var(--ink);text-decoration:none}
+.mark{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
+.mark svg{width:18px;height:18px}
+nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;margin-left:18px}
+.hero{padding:56px 0 40px}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent)}
+h1{font-size:clamp(34px,6vw,58px);line-height:1.05;letter-spacing:-1.6px;margin:14px 0 18px;max-width:780px}
+.lede{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:680px;margin:0 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:13px 20px;font-weight:700;font-size:15px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;cursor:pointer;font-family:inherit}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.6;cursor:default}
+.story{margin:42px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.story div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.story b{display:block;font-size:15px;margin-bottom:4px}
+.story span{color:var(--muted);font-size:14px}
+section{padding:56px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(26px,4vw,36px);letter-spacing:-.8px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 28px;max-width:680px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card h3{margin:6px 0 8px;font-size:19px}
+.card p{margin:0 0 12px;color:var(--muted);font-size:15px}
+.card ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--accent)}
+pre,code,textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+code{font-size:.9em;background:var(--soft);padding:1px 6px;border-radius:6px}
+pre{background:var(--code);color:var(--code-ink);border-radius:14px;padding:16px;overflow-x:auto;font-size:13px;line-height:1.55;margin:0}
+.play{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.play label{display:block;font-weight:700;font-size:14px;margin-bottom:8px}
+textarea{width:100%;min-height:340px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:14px;font-size:12.5px;line-height:1.5}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.note{font-size:13px;color:var(--muted)}
+.result{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:340px;padding:18px}
+.empty{color:var(--muted);font-size:15px}
+.verdict{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;padding:12px 14px;border-radius:12px;margin-bottom:12px}
+.verdict.deny{background:var(--deny-bg);color:var(--deny)}
+.verdict.review{background:var(--review-bg);color:var(--review)}
+.verdict.allow{background:var(--allow-bg);color:var(--allow)}
+.summary{color:var(--muted);font-size:14px;margin:0 0 12px}
+.finding{border-top:1px solid var(--line);padding:12px 0}
+.finding:first-of-type{border-top:0}
+.finding .head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;margin-bottom:4px}
+.sev{font-weight:800;font-size:11px;letter-spacing:.8px;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.sev.deny{background:var(--deny-bg);color:var(--deny)}
+.sev.review{background:var(--review-bg);color:var(--review)}
+.finding .addr{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;word-break:break-all}
+.finding p{margin:0;font-size:14px}
+.error{color:var(--deny);font-size:14px}
+form.wl{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:760px}
+form.wl .full{grid-column:1/-1}
+form.wl label{font-weight:700;font-size:14px;display:grid;gap:6px}
+input,select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:12px 14px}
+form.wl textarea{min-height:110px;font-family:inherit;font-size:15px}
+.hp{position:absolute;left:-9999px}
+.ok{background:var(--allow-bg);color:var(--allow);border-radius:12px;padding:14px;font-weight:600;max-width:760px}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:820px){.story,.cols,.play{grid-template-columns:1fr}nav a:not(.keep){display:none}form.wl{grid-template-columns:1fr}textarea{min-height:240px}.result{min-height:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Shipwitness</a>
+    <nav><a href="#how">How it works</a><a href="#try">Try it</a><a class="keep" href="#waitlist">Get early access</a></nav>
+  </header>
+
+  <div class="hero">
+    <div class="eyebrow">For teams letting pipelines and AI agents change production</div>
+    <h1>Your pipeline said success. Did it?</h1>
+    <p class="lede">Shipwitness stops dangerous infrastructure changes before they apply, proves your jobs actually did their work, and keeps a signed receipt of every decision.</p>
+    <div class="cta"><a class="btn primary" href="#try">Check a Terraform plan</a><a class="btn" href="#waitlist">Get early access</a></div>
+    <div class="story">
+      <div><b>The agent ran terraform apply.</b><span>The plan destroyed the database and its snapshots. Nobody read it.</span></div>
+      <div><b>The backup job went green.</b><span>Exit code 0. The backup file was never written.</span></div>
+      <div><b>The AI reviewer "passed".</b><span>It ran out of budget and posted nothing. The change merged unreviewed.</span></div>
+    </div>
+  </div>
+
+  <section id="how">
+    <h2>A gate before, proof after, receipts always</h2>
+    <p class="sub">Monitoring tells you a job ran. It doesn't tell you the job did the right thing, or that the change was safe to make in the first place.</p>
+    <div class="cols">
+      <div class="card"><span class="tag">Before</span><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
+        <ul><li>Databases, buckets or clusters destroyed</li><li>Backups or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Full-admin or public IAM policies</li><li>Values it can't know until apply</li></ul></div>
+      <div class="card"><span class="tag">After</span><h3>Prove the work</h3><p>Wrap any job and check what it was supposed to produce. Exit 0 with nothing done is a failure.</p>
+        <ul><li>The new version is actually live</li><li>The backup was written by this run</li><li>The sync really moved rows</li><li>The bot really commented on the pull request</li></ul></div>
+      <div class="card"><span class="tag">Always</span><h3>Keep receipts</h3><p>Every decision becomes a signed record your auditor can check.</p>
+        <ul><li>Who or which AI agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>Edits to a receipt are detected</li></ul></div>
+    </div>
+  </section>
+
+  <section id="try">
+    <h2>Try the gate on your plan</h2>
+    <p class="sub">Run <code>terraform plan -out=tfplan</code> then <code>terraform show -json tfplan</code>, and paste the output. The check runs entirely in your browser. Your plan is never uploaded.</p>
+    <div class="play">
+      <div>
+        <label for="plan">Terraform JSON plan</label>
+        <textarea id="plan" spellcheck="false" placeholder='{"format_version":"1.2","planned_values":{...},"resource_changes":[...]}'></textarea>
+        <div class="row"><button class="btn primary" id="run">Check plan</button><button class="btn" id="example">Load an example</button><span class="note" id="status"></span></div>
+      </div>
+      <div class="result" id="result" aria-live="polite"><p class="empty">Paste a plan, or load the example: a database open to the internet, a full-admin policy and a few more mistakes.</p></div>
+    </div>
+  </section>
+
+  <section id="waitlist">
+    <h2>Get early access</h2>
+    <p class="sub">Shipwitness is open source and early. I'm talking to teams who let automation or AI agents touch their infrastructure. Leave your email and I'll reach out.</p>
+    <form class="wl" id="wl">
+      <label>Work email<input type="email" name="email" required autocomplete="email"></label>
+      <label>Your role<select name="role"><option value="platform">Platform engineering</option><option value="devops">DevOps</option><option value="sre">SRE</option><option value="security">Security</option><option value="eng-lead">Engineering lead</option><option value="developer">Developer</option><option value="other">Other</option></select></label>
+      <label class="full">Do AI agents or automation change your infrastructure today?<select name="uses_agents"><option value="yes">Yes</option><option value="planning">Not yet, but we're planning to</option><option value="no">No</option></select></label>
+      <label class="full">Ever had a job or agent say "success" when it wasn't? (optional)<textarea name="story" maxlength="2000" placeholder="What happened, and how did you find out?"></textarea></label>
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="full row"><button class="btn primary" type="submit">Request access</button><span class="note" id="wlstatus"></span></div>
+    </form>
+  </section>
+
+  <footer><span>Shipwitness · open source, Apache 2.0</span><span>Source code on GitHub soon</span></footer>
+</div>
+<script src="wasm_exec.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
