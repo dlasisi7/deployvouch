@@ -207,6 +207,14 @@ type ghPost struct {
 	} `json:"user"`
 }
 
+// The check uses its own token, never the job's GITHUB_TOKEN, so it can be withheld from the job.
+func (g *GitHubCommentCheck) tokenEnv() string {
+	if g.TokenEnv != "" {
+		return g.TokenEnv
+	}
+	return "SHIPWITNESS_GITHUB_TOKEN"
+}
+
 // Comments carry created_at and reviews submitted_at.
 func (p ghPost) at() time.Time {
 	if p.CreatedAt.IsZero() {
@@ -234,13 +242,7 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if since && started.IsZero() {
 		return "", errors.New("since_start needs the job's start time; pass --since or --started-at, or set since_start: false")
 	}
-	tokenEnv := g.TokenEnv
-	if tokenEnv == "" {
-		tokenEnv = "SHIPWITNESS_GITHUB_TOKEN"
-		if os.Getenv(tokenEnv) == "" {
-			tokenEnv = "GITHUB_TOKEN"
-		}
-	}
+	tokenEnv := g.tokenEnv()
 	token := os.Getenv(tokenEnv)
 	base := fmt.Sprintf("%s/repos/%s", strings.TrimSuffix(api, "/"), repo)
 
@@ -327,16 +329,15 @@ func nextLink(h string) string {
 	return ""
 }
 
-// WithoutSecrets drops Shipwitness's own credentials, and any token named by a check, from an
-// environment, so the job or probe being checked doesn't inherit them. A same-user process can
-// still read its parent's memory; see "What it can and can't protect against" in the README.
+// WithoutSecrets drops every SHIPWITNESS_ variable, and any token a check uses, from an
+// environment, so the job or probe being checked can't sign, approve or post as the checker.
+// A same-user process can still read its parent's memory; see the README.
 func WithoutSecrets(env []string, extra ...string) []string {
-	drop := append([]string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN"}, extra...)
 	out := env[:0:0]
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		keep := true
-		for _, d := range drop {
+		keep := !strings.HasPrefix(name, "SHIPWITNESS_")
+		for _, d := range extra {
 			if name == d {
 				keep = false
 			}
@@ -348,12 +349,12 @@ func WithoutSecrets(env []string, extra ...string) []string {
 	return out
 }
 
-// TokenEnvs lists the custom token variables the checks read, so they can be withheld too.
+// TokenEnvs lists the token variables the checks read, so they can be withheld too.
 func TokenEnvs(s Spec) []string {
 	var out []string
 	for _, c := range s.Checks {
-		if c.GitHubComment != nil && c.GitHubComment.TokenEnv != "" {
-			out = append(out, c.GitHubComment.TokenEnv)
+		if c.GitHubComment != nil {
+			out = append(out, c.GitHubComment.tokenEnv())
 		}
 	}
 	return out

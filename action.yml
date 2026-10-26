@@ -30,7 +30,7 @@ inputs:
     description: For verify, when the job being checked started (RFC 3339)
     default: ""
   token:
-    description: Token for github_comment checks. It is withheld from the job that run wraps.
+    description: Token github_comment checks read with. Withheld from the job that run wraps, but the default is the same token the workflow already has.
     default: ${{ github.token }}
   version:
     description: Version to install. Defaults to the ref this action was used at.

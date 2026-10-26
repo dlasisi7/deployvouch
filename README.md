@@ -86,7 +86,9 @@ Only the `${VAR}` form is filled in from the environment, in URLs, paths, header
 
 ## What it can and can't protect against
 
-Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps never gets Shipwitness's signing key or check token in its environment.
+Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps, and every command probe, run without any `SHIPWITNESS_` variable and without the token a check uses, so they can't sign, approve or post as the checker.
+
+A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
 
 That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, or change the program itself. If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
 
