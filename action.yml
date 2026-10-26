@@ -29,6 +29,9 @@ inputs:
   started-at:
     description: For verify, when the job being checked started (RFC 3339)
     default: ""
+  token:
+    description: Token for github_comment checks
+    default: ${{ github.token }}
   version:
     description: Version to install. Defaults to the ref this action was used at.
     default: ""
@@ -62,6 +65,7 @@ runs:
         SHIPWITNESS_APPROVED_BY: ${{ inputs.approved-by }}
         SHIPWITNESS_APPROVED_PLAN: ${{ inputs.approved-plan }}
         SHIPWITNESS_STARTED_AT: ${{ inputs.started-at }}
+        GITHUB_TOKEN: ${{ inputs.token }}
       run: |
         set +e
         case "$SW_COMMAND" in

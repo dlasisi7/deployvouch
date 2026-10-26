@@ -20,5 +20,4 @@ checks:
 
   - name: the AI reviewer actually posted its review
     github_comment:
-      pull_request: "${PR_NUMBER}"
-      author: review-bot[bot]
+      author: review-bot[bot]  # the repo and pull request come from the workflow

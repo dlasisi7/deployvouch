@@ -70,7 +70,7 @@ checks:
   - name: tonight's backup was written by this job
     file: { path: backups/db.sql.gz, min_bytes: 1048576, newer_than_start: true }
   - name: the AI reviewer actually posted its review
-    github_comment: { pull_request: "${PR_NUMBER}", author: "review-bot[bot]" }
+    github_comment: { author: "review-bot[bot]" }  # the pull request comes from the workflow
 ```
 
 ```sh

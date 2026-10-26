@@ -5,16 +5,27 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"syscall/js"
 
 	"github.com/dlasisi7/shipwitness/internal/gate"
 )
 
 func main() {
-	js.Global().Set("shipwitnessGate", js.FuncOf(func(_ js.Value, args []js.Value) any {
+	js.Global().Set("shipwitnessGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
 		out := map[string]any{}
+		// A panic would stop the Go runtime for the rest of the page, so turn it into an error.
+		defer func() {
+			if r := recover(); r != nil {
+				ret = marshal(map[string]any{"error": fmt.Sprintf("could not read this plan: %v", r)})
+			}
+		}()
+		if len(args) == 0 || args[0].Type() != js.TypeString {
+			out["error"] = "paste a JSON plan"
+			return marshal(out)
+		}
 		pol := gate.DefaultPolicy()
-		if len(args) > 1 && args[1].String() != "" {
+		if len(args) > 1 && args[1].Type() == js.TypeString && args[1].String() != "" {
 			p, err := gate.ParsePolicy("shipwitness.yaml", []byte(args[1].String()))
 			if err != nil {
 				out["error"] = err.Error()

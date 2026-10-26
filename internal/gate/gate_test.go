@@ -282,7 +282,12 @@ func TestSecurityGroupFalsePositives(t *testing.T) {
 		&tfjson.ResourceChange{Address: "aws_security_group_rule.egress_nat", Type: "aws_security_group_rule", Mode: tfjson.ManagedResourceMode,
 			Change: &tfjson.Change{Actions: create, After: map[string]interface{}{"type": "egress"}, AfterUnknown: map[string]interface{}{"cidr_blocks": []interface{}{true}}}},
 	), "", DefaultPolicy(), Approval{})
-	if len(r.Findings) != 0 {
-		t.Errorf("a group with external rules and an egress rule must not be flagged: %+v", r.Findings)
+	if r.Decision != Allow || len(r.Findings) != 1 || r.Findings[0].Rule != "SW008" || r.Findings[0].Severity != Info {
+		t.Errorf("only an SW008 notice is expected, and the plan should be allowed: %s %+v", r.Decision, r.Findings)
+	}
+	strict := Policy{MaxDeletes: 10, Rules: map[string]RuleConfig{"SW008": {Severity: Review}}}
+	if r := Evaluate(plan(&tfjson.ResourceChange{Address: "aws_security_group.dyn", Type: "aws_security_group", Mode: tfjson.ManagedResourceMode,
+		Change: &tfjson.Change{Actions: create, After: map[string]interface{}{}, AfterUnknown: map[string]interface{}{"ingress": true}}}), "", strict, Approval{}); r.Decision != NeedsReview {
+		t.Errorf("teams that raise SW008 should get a review, got %s", r.Decision)
 	}
 }

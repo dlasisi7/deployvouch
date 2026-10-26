@@ -93,7 +93,7 @@ func ParsePlan(name string, raw []byte) (*tfjson.Plan, string, error) {
 func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval) Result {
 	res := Result{PlanSHA256: planSHA, Findings: []Finding{}}
 	for _, rc := range p.ResourceChanges {
-		if rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode {
+		if rc == nil || rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode {
 			continue
 		}
 		a := rc.Change.Actions

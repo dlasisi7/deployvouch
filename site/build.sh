@@ -3,7 +3,8 @@
 set -e
 cd "$(dirname "$0")/.."
 GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o site/public/shipwitness.wasm ./cmd/wasm
-cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" site/public/
+root="$(go env GOROOT)"
+cp "$root/lib/wasm/wasm_exec.js" site/public/ 2>/dev/null || cp "$root/misc/wasm/wasm_exec.js" site/public/
 if [ "$1" = deploy ]; then
   cd site && npx --yes wrangler@4.152.0 deploy
 fi

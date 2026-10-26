@@ -50,10 +50,16 @@ $('run').addEventListener('click', async () => {
   $('status').textContent = 'Loading the gate…';
   try {
     await loadGate();
+  } catch (e) {
+    $('status').textContent = 'Could not load the gate. Refresh and try again.';
+    $('run').disabled = false;
+    return;
+  }
+  try {
     $('status').textContent = '';
     render(JSON.parse(globalThis.shipwitnessGate(plan, '')));
   } catch (e) {
-    $('status').textContent = 'Could not load the gate. Refresh and try again.';
+    $('result').innerHTML = `<p class="error">Something went wrong reading that plan: ${esc(e.message)}</p>`;
   } finally {
     $('run').disabled = false;
   }

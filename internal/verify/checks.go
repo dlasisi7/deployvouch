@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dlasisi7/shipwitness/internal/receipt"
 )
 
 type HTTPCheck struct {
@@ -216,8 +218,8 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if repo == "" {
 		repo = os.Getenv("GITHUB_REPOSITORY")
 	}
-	if repo == "" || g.PullRequest == "" {
-		return "", errors.New("github_comment needs repo (or GITHUB_REPOSITORY) and pull_request")
+	if repo == "" {
+		return "", errors.New("github_comment needs repo, or GITHUB_REPOSITORY")
 	}
 	since := g.SinceStart == nil || *g.SinceStart
 	if since && started.IsZero() {
@@ -230,31 +232,43 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	token := os.Getenv(tokenEnv)
 	base := fmt.Sprintf("%s/repos/%s", strings.TrimSuffix(api, "/"), repo)
 
+	pr := g.PullRequest
+	if pr == "" {
+		pr = receipt.DetectCI().PullRequest
+	}
+	if pr == "" {
+		return "", errors.New("github_comment needs pull_request, or must run in a pull_request workflow")
+	}
 	var posts []ghPost
-	for _, u := range []string{
-		fmt.Sprintf("%s/issues/%s/comments?per_page=100", base, url.PathEscape(g.PullRequest)),
-		fmt.Sprintf("%s/pulls/%s/reviews?per_page=100", base, url.PathEscape(g.PullRequest)),
-	} {
-		req, _ := http.NewRequest(http.MethodGet, u, nil)
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
+	comments := fmt.Sprintf("%s/issues/%s/comments?per_page=100", base, url.PathEscape(pr))
+	if since {
+		comments += "&since=" + url.QueryEscape(started.UTC().Format(time.RFC3339))
+	}
+	for _, u := range []string{comments, fmt.Sprintf("%s/pulls/%s/reviews?per_page=100", base, url.PathEscape(pr))} {
+		// GitHub lists oldest first, so follow every page; a busy pull request has more than 100.
+		for page := 0; u != "" && page < 50; page++ {
+			req, _ := http.NewRequest(http.MethodGet, u, nil)
+			req.Header.Set("Accept", "application/vnd.github+json")
+			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+			if err != nil {
+				return "", err
+			}
+			var batch []ghPost
+			err = json.NewDecoder(resp.Body).Decode(&batch)
+			resp.Body.Close()
+			if resp.StatusCode != 200 {
+				return "", fmt.Errorf("GitHub API returned %d for %s (set %s to a token that can read the pull request)", resp.StatusCode, u, tokenEnv)
+			}
+			if err != nil {
+				return "", err
+			}
+			posts = append(posts, batch...)
+			u = nextLink(resp.Header.Get("Link"))
 		}
-		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
-		if err != nil {
-			return "", err
-		}
-		var page []ghPost
-		err = json.NewDecoder(resp.Body).Decode(&page)
-		resp.Body.Close()
-		if resp.StatusCode != 200 {
-			return "", fmt.Errorf("GitHub API returned %d for %s (set %s to a token that can read the pull request)", resp.StatusCode, u, tokenEnv)
-		}
-		if err != nil {
-			return "", err
-		}
-		posts = append(posts, page...)
 	}
 	for _, p := range posts {
 		at := p.CreatedAt
@@ -273,7 +287,16 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if g.Author != "" {
 		who = g.Author
 	}
-	return "", fmt.Errorf("no comment or review by %s on #%s since the job started, so the job reported success without posting", who, g.PullRequest)
+	return "", fmt.Errorf("no comment or review by %s on #%s since the job started, so the job reported success without posting", who, pr)
+}
+
+var linkNext = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
+
+func nextLink(h string) string {
+	if m := linkNext.FindStringSubmatch(h); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func firstLine(s string) string {

@@ -82,12 +82,14 @@ func Load(path string) (Spec, error) {
 var braced = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 // expand replaces ${VAR} only; $$ is a literal $.
-func expand(v string) string {
+func expand(v string) string { return expandWith(v, func(s string) string { return s }) }
+
+func expandWith(v string, quote func(string) string) string {
 	return braced.ReplaceAllStringFunc(v, func(m string) string {
 		if m == "$$" {
-			return "$"
+			return quote("$")
 		}
-		return os.Getenv(m[2 : len(m)-1])
+		return quote(os.Getenv(m[2 : len(m)-1]))
 	})
 }
 
@@ -103,7 +105,7 @@ func expandCheck(c *Check) {
 		f.Path = expand(f.Path)
 	}
 	if cmd := c.Command; cmd != nil {
-		cmd.StdoutContains, cmd.StdoutMatches = expand(cmd.StdoutContains), expand(cmd.StdoutMatches)
+		cmd.StdoutContains, cmd.StdoutMatches = expand(cmd.StdoutContains), expandWith(cmd.StdoutMatches, regexp.QuoteMeta)
 	}
 	if g := c.GitHubComment; g != nil {
 		g.API, g.Repo, g.PullRequest = expand(g.API), expand(g.Repo), expand(g.PullRequest)

@@ -181,3 +181,35 @@ func TestNestedBackupDirAndBackgroundProbe(t *testing.T) {
 		t.Errorf("nested backup and a probe with a background child should pass: %+v", rep.Checks)
 	}
 }
+
+func TestGitHubCommentPaginatesAndUsesSince(t *testing.T) {
+	start := time.Now().UTC()
+	var sawSince bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/me/infra/issues/9/comments":
+			sawSince = r.URL.Query().Get("since") != ""
+			fmt.Fprint(w, `[]`)
+		case r.URL.Path == "/repos/me/infra/pulls/9/reviews" && r.URL.Query().Get("page") == "":
+			w.Header().Set("Link", `<`+"http://"+r.Host+`/repos/me/infra/pulls/9/reviews?page=2>; rel="next"`)
+			fmt.Fprintf(w, `[{"body":"old","submitted_at":%q,"user":{"login":"bot"}}]`, start.Add(-time.Hour).Format(time.RFC3339))
+		case r.URL.Path == "/repos/me/infra/pulls/9/reviews":
+			fmt.Fprintf(w, `[{"body":"new","submitted_at":%q,"user":{"login":"bot"}}]`, start.Add(time.Minute).Format(time.RFC3339))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	rep := Run(load(t, "checks:\n  - github_comment: { api: "+srv.URL+", repo: me/infra, pull_request: \"9\", author: bot }\n"), start)
+	if !rep.Passed || !sawSince {
+		t.Errorf("the new review is on page 2 and comments should use since: passed=%v since=%v %+v", rep.Passed, sawSince, rep.Checks)
+	}
+}
+
+func TestStdoutMatchesQuotesEnv(t *testing.T) {
+	t.Setenv("VERSION", "1.2.3")
+	rep := Run(load(t, "checks:\n  - command: { run: \"echo 1x2y3\", stdout_matches: \"^${VERSION}$\" }\n  - command: { run: \"echo 1.2.3\", stdout_matches: \"^${VERSION}$\" }\n"), time.Now())
+	if rep.Checks[0].Passed || !rep.Checks[1].Passed {
+		t.Errorf("dots in VERSION must match literally: %+v", rep.Checks)
+	}
+}

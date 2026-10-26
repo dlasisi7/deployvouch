@@ -27,6 +27,7 @@ var rules = []Rule{
 	{"SW005", "Resource made public", Deny, madePublic},
 	{"SW006", "Encryption at rest turned off", Review, encryptionOff},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
+	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
 }
 
 var stateful = map[string]string{
@@ -77,7 +78,7 @@ var sortedPorts = func() []int {
 
 func managed(p *tfjson.Plan, fn func(rc *tfjson.ResourceChange, before, after map[string]interface{})) {
 	for _, rc := range p.ResourceChanges {
-		if rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode || rc.Change.Actions.NoOp() || rc.Change.Actions.Read() {
+		if rc == nil || rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode || rc.Change.Actions.NoOp() || rc.Change.Actions.Read() {
 			continue
 		}
 		fn(rc, obj(rc.Change.Before), obj(rc.Change.After))
@@ -400,6 +401,25 @@ func encryptionOff(p *tfjson.Plan, _ Policy) []Finding {
 			if b, _ := boolAttr(before, k); b || a.Create() || a.Replace() {
 				out = append(out, Finding{Rule: "SW006", Severity: Review, Address: rc.Address, Action: actionName(a),
 					Message: fmt.Sprintf("%s is false, so data is stored unencrypted.", k)})
+			}
+		}
+	})
+	return out
+}
+
+// A security group with no inline rules and one whose dynamic rules depend on apply-time values
+// look the same in a plan, so this is a notice by default. Teams can raise it in policy.
+func ingressUnknown(p *tfjson.Plan, _ Policy) []Finding {
+	var out []Finding
+	managed(p, func(rc *tfjson.ResourceChange, _, after map[string]interface{}) {
+		a := rc.Change.Actions
+		if rc.Type != "aws_security_group" || !(a.Create() || a.Update() || a.Replace()) {
+			return
+		}
+		if b, ok := obj(rc.Change.AfterUnknown)["ingress"].(bool); ok && b {
+			if _, known := after["ingress"]; !known {
+				out = append(out, Finding{Rule: "SW008", Severity: Info, Address: rc.Address, Action: actionName(a),
+					Message: "Its inbound rules aren't known until apply. That's normal when rules are managed separately, but a dynamic block built from apply-time values would also look like this."})
 			}
 		}
 	})

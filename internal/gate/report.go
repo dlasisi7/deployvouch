@@ -72,7 +72,7 @@ func split(fs []Finding) (active, waived []Finding) {
 	for _, f := range fs {
 		if f.Waived {
 			waived = append(waived, f)
-		} else if f.Severity != Info {
+		} else {
 			active = append(active, f)
 		}
 	}
