@@ -176,6 +176,9 @@ func cmdRun(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	for _, w := range spec.Warnings {
+		fmt.Fprintln(os.Stderr, "shipwitness: warning:", w)
+	}
 
 	started := time.Now()
 	cmd := exec.Command(command[0], command[1:]...)

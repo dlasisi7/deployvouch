@@ -291,3 +291,15 @@ func TestSecurityGroupFalsePositives(t *testing.T) {
 		t.Errorf("teams that raise SW008 should get a review, got %s", r.Decision)
 	}
 }
+
+func TestPolicyRejectsUnknownKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shipwitness.yaml")
+	os.WriteFile(path, []byte("gate:\n  waviers:\n    - rule: SW001\n"), 0o644)
+	if _, err := LoadPolicy(path); err == nil {
+		t.Error("a misspelled key must be an error, not ignored")
+	}
+	os.WriteFile(path, []byte(""), 0o644)
+	if _, err := LoadPolicy(path); err != nil {
+		t.Errorf("an empty policy file means defaults: %v", err)
+	}
+}

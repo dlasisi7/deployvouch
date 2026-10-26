@@ -2,9 +2,11 @@
 package verify
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -14,6 +16,30 @@ type Spec struct {
 	Checks []Check `yaml:"checks"`
 	// Withhold names extra variables the job must not see, such as credentials the checks use.
 	Withhold []string `yaml:"withhold"`
+	Warnings []string `yaml:"-"`
+}
+
+var headerVar = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// unwithheldHeaders warns about header variables the job can still see. It doesn't withhold them,
+// since the job might need them too; that choice is the user's.
+func unwithheldHeaders(c Check, withhold []string) []string {
+	if c.HTTP == nil {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, w := range withhold {
+		have[strings.ToUpper(w)] = true
+	}
+	var out []string
+	for name, v := range c.HTTP.Headers {
+		for _, m := range headerVar.FindAllStringSubmatch(v, -1) {
+			if m[1] != "" && !have[strings.ToUpper(m[1])] && !strings.HasPrefix(strings.ToUpper(m[1]), "SHIPWITNESS_") {
+				out = append(out, fmt.Sprintf("check %q uses ${%s} in its %s header, but the job being checked can still see it; add it to withhold if it's a credential", c.Name, m[1], name))
+			}
+		}
+	}
+	return out
 }
 
 // Check is one expected outcome. Exactly one of the kinds is set.
@@ -57,7 +83,10 @@ func Load(path string) (Spec, error) {
 	if err != nil {
 		return s, err
 	}
-	if err := yaml.Unmarshal(raw, &s); err != nil {
+	// Unknown keys are errors: a misspelled withhold would otherwise leak a credential silently.
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&s); err != nil {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(s.Checks) == 0 {
@@ -76,6 +105,7 @@ func Load(path string) (Spec, error) {
 		if c.Name == "" {
 			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
 		}
+		s.Warnings = append(s.Warnings, unwithheldHeaders(s.Checks[i], s.Withhold)...)
 		expandCheck(&s.Checks[i])
 	}
 	return s, nil

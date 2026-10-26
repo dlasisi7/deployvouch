@@ -223,3 +223,18 @@ func TestProbesSeeTheCheckersEnvironment(t *testing.T) {
 		t.Errorf("probes are part of the checker and should keep API_TOKEN: %+v", rep.Checks[0])
 	}
 }
+
+func TestUnknownKeysAndHeaderWarning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	os.WriteFile(path, []byte("withold: [API_TOKEN]\nchecks:\n  - file: { path: a }\n"), 0o644)
+	if _, err := Load(path); err == nil {
+		t.Error("a misspelled withhold must be an error")
+	}
+	s := load(t, "checks:\n  - name: api\n    http: { url: https://x, headers: { Authorization: \"Bearer ${API_TOKEN}\", X-Lit: \"$${HOME}\" } }\n")
+	if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "API_TOKEN") {
+		t.Errorf("want one warning for API_TOKEN, got %v", s.Warnings)
+	}
+	if s := load(t, "withhold: [api_token]\nchecks:\n  - http: { url: https://x, headers: { Authorization: \"Bearer ${API_TOKEN}\" } }\n"); len(s.Warnings) != 0 {
+		t.Errorf("a withheld header variable needs no warning: %v", s.Warnings)
+	}
+}

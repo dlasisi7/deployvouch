@@ -1,7 +1,9 @@
 package gate
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,7 +74,9 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 	pol := DefaultPolicy()
 	var f file
 	f.Gate = pol
-	if err := yaml.Unmarshal(raw, &f); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&f); err != nil && err != io.EOF {
 		return pol, fmt.Errorf("%s: %w", path, err)
 	}
 	pol = f.Gate
