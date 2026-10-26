@@ -33,10 +33,6 @@ type Waiver struct {
 	re      *regexp.Regexp
 }
 
-type file struct {
-	Gate Policy `yaml:"gate"`
-}
-
 func DefaultPolicy() Policy { return Policy{MaxDeletes: 10} }
 
 // LoadPolicy reads shipwitness.yaml. A missing file means the defaults.
@@ -72,14 +68,24 @@ func LoadPolicyAt(ref, path string) (Policy, error) {
 // ParsePolicy reads a shipwitness.yaml already in memory; name is only used in errors.
 func ParsePolicy(path string, raw []byte) (Policy, error) {
 	pol := DefaultPolicy()
-	var f file
-	f.Gate = pol
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && err != io.EOF {
+	// Other tools may keep their own sections in the file, so only the gate section is strict.
+	var top struct {
+		Gate yaml.Node `yaml:"gate"`
+	}
+	if err := yaml.Unmarshal(raw, &top); err != nil {
 		return pol, fmt.Errorf("%s: %w", path, err)
 	}
-	pol = f.Gate
+	if top.Gate.Kind != 0 {
+		section, err := yaml.Marshal(&top.Gate)
+		if err != nil {
+			return pol, err
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(section))
+		dec.KnownFields(true)
+		if err := dec.Decode(&pol); err != nil && err != io.EOF {
+			return pol, fmt.Errorf("%s: gate: %w", path, err)
+		}
+	}
 	if pol.MaxDeletes <= 0 {
 		pol.MaxDeletes = DefaultPolicy().MaxDeletes
 	}

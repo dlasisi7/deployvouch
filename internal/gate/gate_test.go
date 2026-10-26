@@ -302,4 +302,8 @@ func TestPolicyRejectsUnknownKeys(t *testing.T) {
 	if _, err := LoadPolicy(path); err != nil {
 		t.Errorf("an empty policy file means defaults: %v", err)
 	}
+	os.WriteFile(path, []byte("other_tool:\n  anything: 1\ngate:\n  max_deletes: 4\n"), 0o644)
+	if pol, err := LoadPolicy(path); err != nil || pol.MaxDeletes != 4 {
+		t.Errorf("other top-level sections are allowed: %+v %v", pol, err)
+	}
 }

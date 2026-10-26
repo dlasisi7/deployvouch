@@ -4,8 +4,10 @@ package verify
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,26 +21,40 @@ type Spec struct {
 	Warnings []string `yaml:"-"`
 }
 
-var headerVar = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
-
-// unwithheldHeaders warns about header variables the job can still see. It doesn't withhold them,
-// since the job might need them too; that choice is the user's.
-func unwithheldHeaders(c Check, withhold []string) []string {
-	if c.HTTP == nil {
-		return nil
+// unwithheld warns about ${VAR}s the checks use that the job being checked can still see. It doesn't
+// withhold them, since the job might need them too; that choice is the user's.
+func unwithheld(s Spec) []string {
+	hidden := map[string]bool{}
+	for _, w := range Withheld(s) {
+		hidden[strings.ToUpper(w)] = true
 	}
-	have := map[string]bool{}
-	for _, w := range withhold {
-		have[strings.ToUpper(w)] = true
-	}
-	var out []string
-	for name, v := range c.HTTP.Headers {
-		for _, m := range headerVar.FindAllStringSubmatch(v, -1) {
-			if m[1] != "" && !have[strings.ToUpper(m[1])] && !strings.HasPrefix(strings.ToUpper(m[1]), "SHIPWITNESS_") {
-				out = append(out, fmt.Sprintf("check %q uses ${%s} in its %s header, but the job being checked can still see it; add it to withhold if it's a credential", c.Name, m[1], name))
+	seen := map[string]bool{}
+	for _, c := range s.Checks {
+		var fields []string
+		if h := c.HTTP; h != nil {
+			fields = append(fields, h.URL, h.BodyContains)
+			for _, v := range h.Headers {
+				fields = append(fields, v)
+			}
+		}
+		if g := c.GitHubComment; g != nil {
+			fields = append(fields, g.API, g.Repo)
+		}
+		for _, f := range fields {
+			for _, m := range braced.FindAllStringSubmatch(f, -1) {
+				up := strings.ToUpper(m[1])
+				if m[1] == "" || hidden[up] || (strings.HasPrefix(up, "SHIPWITNESS_") && !settingVars[up]) {
+					continue
+				}
+				seen[m[1]] = true
 			}
 		}
 	}
+	var out []string
+	for v := range seen {
+		out = append(out, fmt.Sprintf("the checks use ${%s}, which the job being checked can still see; add it to withhold if it's a credential", v))
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -86,7 +102,7 @@ func Load(path string) (Spec, error) {
 	// Unknown keys are errors: a misspelled withhold would otherwise leak a credential silently.
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
-	if err := dec.Decode(&s); err != nil {
+	if err := dec.Decode(&s); err != nil && err != io.EOF {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(s.Checks) == 0 {
@@ -105,7 +121,9 @@ func Load(path string) (Spec, error) {
 		if c.Name == "" {
 			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
 		}
-		s.Warnings = append(s.Warnings, unwithheldHeaders(s.Checks[i], s.Withhold)...)
+	}
+	s.Warnings = unwithheld(s)
+	for i := range s.Checks {
 		expandCheck(&s.Checks[i])
 	}
 	return s, nil

@@ -234,6 +234,14 @@ func TestUnknownKeysAndHeaderWarning(t *testing.T) {
 	if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "API_TOKEN") {
 		t.Errorf("want one warning for API_TOKEN, got %v", s.Warnings)
 	}
+	if s := load(t, "checks:\n  - github_comment: { pull_request: \"1\", token_env: GH_PAT }\n  - http: { url: \"https://x/?t=${GH_PAT}\", headers: { A: \"${GH_PAT}\" } }\n"); len(s.Warnings) != 0 {
+		t.Errorf("a token the comment check withholds needs no warning: %v", s.Warnings)
+	}
+	empty := filepath.Join(t.TempDir(), "e.yaml")
+	os.WriteFile(empty, []byte("# nothing yet\n"), 0o644)
+	if _, err := Load(empty); err == nil || !strings.Contains(err.Error(), "no checks defined") {
+		t.Errorf("an empty file should say no checks defined, got %v", err)
+	}
 	if s := load(t, "withhold: [api_token]\nchecks:\n  - http: { url: https://x, headers: { Authorization: \"Bearer ${API_TOKEN}\" } }\n"); len(s.Warnings) != 0 {
 		t.Errorf("a withheld header variable needs no warning: %v", s.Warnings)
 	}
