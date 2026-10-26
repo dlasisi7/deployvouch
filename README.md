@@ -80,13 +80,19 @@ shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
 
 Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `github_comment` (a bot or reviewer really commented on or reviewed the pull request). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
 
-Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). In `stdout_matches`, values from the environment and `$$` are matched literally, not as regex. Command probes are passed to the shell as written, without Shipwitness's own signing key or check token.
+Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). In `stdout_matches`, values from the environment and `$$` are matched literally, not as regex. Command probes are passed to the shell as written.
 
 `verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
 
 ## What it can and can't protect against
 
-Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps, and every command probe, run without the signing key, approvals, any other `SHIPWITNESS_` secret, the `github_comment` token, or variables used in a check's HTTP headers. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` still pass through, so a gate the job runs itself keeps reading policy from the target branch and labelling the agent.
+Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps runs without any `SHIPWITNESS_` secret (the signing key, approvals, tokens), without the `github_comment` token, and without anything you list under `withhold:` in the checks file. Shipwitness doesn't guess which of your variables are secret, so list the credentials your checks use. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` pass through. Command probes are part of the checker, so they see the full environment.
+
+```yaml
+withhold: [API_TOKEN]
+checks:
+  - http: { url: https://api.example.com/version, headers: { Authorization: "Bearer ${API_TOKEN}" } }
+```
 
 A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
 

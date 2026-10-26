@@ -12,6 +12,8 @@ import (
 
 type Spec struct {
 	Checks []Check `yaml:"checks"`
+	// Withhold names extra variables the job must not see, such as credentials the checks use.
+	Withhold []string `yaml:"withhold"`
 }
 
 // Check is one expected outcome. Exactly one of the kinds is set.
@@ -98,7 +100,6 @@ func expandCheck(c *Check) {
 	if h := c.HTTP; h != nil {
 		h.URL, h.BodyContains = expand(h.URL), expand(h.BodyContains)
 		for k, v := range h.Headers {
-			h.rawHeaders = append(h.rawHeaders, v)
 			h.Headers[k] = expand(v)
 		}
 	}
@@ -118,7 +119,6 @@ func expandCheck(c *Check) {
 // "new since the job started" use it, and fail when it is zero rather than guess.
 func Run(s Spec, started time.Time) Report {
 	rep := Report{Started: started.UTC(), Passed: true}
-	withheld := TokenEnvs(s)
 	for _, c := range s.Checks {
 		attempts, interval := c.Retry.Attempts, c.Retry.Interval
 		if attempts < 1 {
@@ -129,7 +129,7 @@ func Run(s Spec, started time.Time) Report {
 		}
 		var o Outcome
 		for i := 1; i <= attempts; i++ {
-			o = run(c, started, withheld)
+			o = run(c, started)
 			o.Attempts = i
 			if o.Passed {
 				break
@@ -145,7 +145,7 @@ func Run(s Spec, started time.Time) Report {
 	return rep
 }
 
-func run(c Check, started time.Time, withheld []string) Outcome {
+func run(c Check, started time.Time) Outcome {
 	var (
 		kind string
 		err  error
@@ -160,7 +160,7 @@ func run(c Check, started time.Time, withheld []string) Outcome {
 		msg, err = c.File.check(started)
 	case c.Command != nil:
 		kind = "command"
-		msg, err = c.Command.check(withheld)
+		msg, err = c.Command.check()
 	case c.GitHubComment != nil:
 		kind = "github_comment"
 		msg, err = c.GitHubComment.check(started)

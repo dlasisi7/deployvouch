@@ -214,14 +214,12 @@ func TestStdoutMatchesQuotesEnv(t *testing.T) {
 	}
 }
 
-func TestProbesWithholdTokensEvenWithoutLoad(t *testing.T) {
-	t.Setenv("MY_PAT", "secret")
-	t.Setenv("GITHUB_TOKEN", "kept")
-	spec := Spec{Checks: []Check{
-		{Name: "probe", Command: &CommandCheck{Run: `test -z "$MY_PAT" && test -n "$GITHUB_TOKEN"`}},
-		{Name: "comment", GitHubComment: &GitHubCommentCheck{TokenEnv: "MY_PAT"}},
+func TestProbesSeeTheCheckersEnvironment(t *testing.T) {
+	t.Setenv("API_TOKEN", "secret")
+	spec := Spec{Withhold: []string{"API_TOKEN"}, Checks: []Check{
+		{Name: "probe", Command: &CommandCheck{Run: `test -n "$API_TOKEN"`}},
 	}}
 	if rep := Run(spec, time.Now()); !rep.Checks[0].Passed {
-		t.Errorf("the probe must not see MY_PAT but should keep GITHUB_TOKEN: %+v", rep.Checks[0])
+		t.Errorf("probes are part of the checker and should keep API_TOKEN: %+v", rep.Checks[0])
 	}
 }

@@ -22,7 +22,6 @@ import (
 )
 
 type HTTPCheck struct {
-	rawHeaders   []string
 	URL          string            `yaml:"url"`
 	Method       string            `yaml:"method"`
 	Headers      map[string]string `yaml:"headers"`
@@ -128,7 +127,7 @@ type CommandCheck struct {
 	Timeout        time.Duration `yaml:"timeout"`
 }
 
-func (c *CommandCheck) check(withheld []string) (string, error) {
+func (c *CommandCheck) check() (string, error) {
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = 60 * time.Second
@@ -138,7 +137,6 @@ func (c *CommandCheck) check(withheld []string) (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	// A background child can keep stdout open after sh exits; don't wait on it forever.
 	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = WithoutSecrets(os.Environ(), withheld...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -333,18 +331,19 @@ func nextLink(h string) string {
 // Settings a job may legitimately pass on; every other SHIPWITNESS_ variable is treated as secret.
 var settingVars = map[string]bool{"SHIPWITNESS_ACTOR": true, "SHIPWITNESS_POLICY_REF": true, "SHIPWITNESS_STARTED_AT": true}
 
-// WithoutSecrets drops SHIPWITNESS_ secrets (key, approvals, tokens) and the extra names from an
-// environment, so the job or probe being checked doesn't inherit them. A same-user process can
-// still read its parent's memory; see the README.
-func WithoutSecrets(env []string, extra ...string) []string {
+// WithoutSecrets drops SHIPWITNESS_ secrets (key, approvals, tokens) and the named variables from
+// the environment of the job being checked. Names are compared without case, as Windows does.
+// A same-user process can still read its parent's memory; see the README.
+func WithoutSecrets(env []string, withhold ...string) []string {
 	drop := map[string]bool{}
-	for _, n := range extra {
-		drop[n] = true
+	for _, n := range withhold {
+		drop[strings.ToUpper(n)] = true
 	}
 	out := env[:0:0]
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if drop[name] || (strings.HasPrefix(name, "SHIPWITNESS_") && !settingVars[name]) {
+		up := strings.ToUpper(name)
+		if drop[up] || (strings.HasPrefix(up, "SHIPWITNESS_") && !settingVars[up]) {
 			continue
 		}
 		out = append(out, kv)
@@ -352,22 +351,12 @@ func WithoutSecrets(env []string, extra ...string) []string {
 	return out
 }
 
-var varRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
-
-// TokenEnvs lists the credentials the checks use: github_comment tokens and any variable an
-// http check puts in a header. They are withheld from the job and from command probes.
-func TokenEnvs(s Spec) []string {
-	var out []string
+// Withheld lists what the job must not see: the github_comment tokens and the spec's withhold list.
+func Withheld(s Spec) []string {
+	out := append([]string{}, s.Withhold...)
 	for _, c := range s.Checks {
 		if c.GitHubComment != nil {
 			out = append(out, c.GitHubComment.tokenEnv())
-		}
-		if c.HTTP != nil {
-			for _, v := range c.HTTP.rawHeaders {
-				for _, m := range varRef.FindAllStringSubmatch(v, -1) {
-					out = append(out, m[1])
-				}
-			}
 		}
 	}
 	return out
