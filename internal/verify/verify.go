@@ -76,6 +76,11 @@ func Load(path string) (Spec, error) {
 		}
 		expandCheck(&s.Checks[i])
 	}
+	for _, c := range s.Checks {
+		if c.Command != nil {
+			c.Command.tokenEnvs = TokenEnvs(s)
+		}
+	}
 	return s, nil
 }
 
@@ -87,7 +92,7 @@ func expand(v string) string { return expandWith(v, func(s string) string { retu
 func expandWith(v string, quote func(string) string) string {
 	return braced.ReplaceAllStringFunc(v, func(m string) string {
 		if m == "$$" {
-			return "$"
+			return quote("$")
 		}
 		return quote(os.Getenv(m[2 : len(m)-1]))
 	})

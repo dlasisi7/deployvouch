@@ -75,12 +75,19 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "env.txt")
 	checks := filepath.Join(dir, "c.yaml")
-	os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n"), 0o644)
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", "k")
-	t.Setenv("SHIPWITNESS_GITHUB_TOKEN", "t")
+	if err := os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n  - github_comment: { pull_request: \"1\", token_env: MY_PAT, since_start: false }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "GITHUB_TOKEN", "MY_PAT"} {
+		t.Setenv(k, "secret-"+k)
+	}
+	t.Setenv("SHIPWITNESS_CANARY", "visible")
 	cmdRun([]string{"--checks", checks, "--receipts", "-", "--", "sh", "-c", "env > " + out})
-	b, _ := os.ReadFile(out)
-	if strings.Contains(string(b), "SHIPWITNESS_SIGNING_KEY") || strings.Contains(string(b), "SHIPWITNESS_GITHUB_TOKEN") {
-		t.Error("the wrapped job must not see the signing key or token")
+	b, err := os.ReadFile(out)
+	if err != nil || !strings.Contains(string(b), "SHIPWITNESS_CANARY=visible") {
+		t.Fatalf("the job did not run or its env was not captured: %v", err)
+	}
+	if strings.Contains(string(b), "secret-") {
+		t.Errorf("the wrapped job saw a secret:\n%s", b)
 	}
 }

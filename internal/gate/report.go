@@ -61,6 +61,9 @@ func Text(r Result) string {
 	fmt.Fprintf(&b, "shipwitness gate: %s (create %d, update %d, replace %d, destroy %d)\n",
 		strings.ToUpper(string(r.Decision)), r.Changes.Create, r.Changes.Update, r.Changes.Replace, r.Changes.Delete)
 	for _, f := range r.Findings {
+		if f.Severity == Info && !f.Notice && !f.Waived {
+			continue
+		}
 		tag := strings.ToUpper(string(f.Severity))
 		if f.Waived {
 			tag = "WAIVED"
@@ -82,7 +85,7 @@ func split(fs []Finding) (active, notices, waived []Finding) {
 			waived = append(waived, f)
 		case f.Severity != Info:
 			active = append(active, f)
-		case defaultSeverity[f.Rule] == Info:
+		case f.Notice:
 			notices = append(notices, f)
 		}
 	}

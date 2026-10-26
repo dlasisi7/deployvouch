@@ -30,7 +30,7 @@ function render(out) {
   }
   const r = out.result, c = r.changes;
   const findings = r.findings.filter(f => !f.waived && f.severity !== 'info');
-  const notices = r.findings.filter(f => !f.waived && f.severity === 'info' && f.rule === 'SW008');
+  const notices = r.findings.filter(f => !f.waived && f.notice);
   $('result').innerHTML = `
     <div class="verdict ${r.decision}">${esc(VERDICT[r.decision])}</div>
     <p class="summary">${c.create} to create, ${c.update} to update, ${c.replace} to replace, ${c.delete} to destroy. Plan sha256 ${esc(r.plan_sha256.slice(0, 12))}</p>

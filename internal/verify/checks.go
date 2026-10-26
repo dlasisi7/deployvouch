@@ -118,6 +118,7 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 
 // CommandCheck runs a probe (a SQL count, an aws cli call) and checks its output.
 type CommandCheck struct {
+	tokenEnvs      []string
 	Run            string        `yaml:"run"`
 	ExitCode       int           `yaml:"exit_code"`
 	StdoutContains string        `yaml:"stdout_contains"`
@@ -137,7 +138,7 @@ func (c *CommandCheck) check() (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	// A background child can keep stdout open after sh exits; don't wait on it forever.
 	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = WithoutSecrets(os.Environ())
+	cmd.Env = WithoutSecrets(os.Environ(), c.tokenEnvs...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -244,16 +245,23 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if pr == "" {
 		return "", errors.New("github_comment needs pull_request, or must run in a pull_request workflow")
 	}
-	var posts []ghPost
+	match := func(p ghPost) bool {
+		at := p.CreatedAt
+		if at.IsZero() {
+			at = p.SubmittedAt
+		}
+		return (g.Author == "" || p.User.Login == g.Author) && (!since || !at.Before(started)) &&
+			(g.BodyContains == "" || strings.Contains(p.Body, g.BodyContains))
+	}
 	comments := fmt.Sprintf("%s/issues/%s/comments?per_page=100", base, url.PathEscape(pr))
 	if since {
 		comments += "&since=" + url.QueryEscape(started.UTC().Format(time.RFC3339))
 	}
 	for _, u := range []string{comments, fmt.Sprintf("%s/pulls/%s/reviews?per_page=100", base, url.PathEscape(pr))} {
-		// GitHub lists oldest first, so follow every page; a busy pull request has more than 100.
+		// GitHub lists oldest first, so follow the pages; a busy pull request has more than 100.
 		for page := 0; u != ""; page++ {
 			if page == 50 {
-				return "", fmt.Errorf("stopped after 50 pages of %s; the pull request has too many posts to check", u)
+				return "", fmt.Errorf("stopped after 50 pages of %s without finding the post; the pull request has too many posts to check", u)
 			}
 			if !sameHost(u, api) {
 				return "", fmt.Errorf("GitHub pointed the next page at %s, which isn't %s, so the token was not sent", u, api)
@@ -277,22 +285,17 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			posts = append(posts, batch...)
+			for _, p := range batch {
+				if match(p) {
+					at := p.CreatedAt
+					if at.IsZero() {
+						at = p.SubmittedAt
+					}
+					return fmt.Sprintf("found a comment or review by %s at %s", p.User.Login, at.UTC().Format(time.RFC3339)), nil
+				}
+			}
 			u = nextLink(resp.Header.Get("Link"))
 		}
-	}
-	for _, p := range posts {
-		at := p.CreatedAt
-		if at.IsZero() {
-			at = p.SubmittedAt
-		}
-		if (g.Author != "" && p.User.Login != g.Author) || (since && at.Before(started)) {
-			continue
-		}
-		if g.BodyContains != "" && !strings.Contains(p.Body, g.BodyContains) {
-			continue
-		}
-		return fmt.Sprintf("found a comment or review by %s at %s", p.User.Login, at.UTC().Format(time.RFC3339)), nil
 	}
 	who := "anyone"
 	if g.Author != "" {
@@ -304,7 +307,17 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 func sameHost(a, b string) bool {
 	ua, errA := url.Parse(a)
 	ub, errB := url.Parse(b)
-	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && ua.Host == ub.Host
+	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && ua.Hostname() == ub.Hostname() && port(ua) == port(ub)
+}
+
+func port(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "http" {
+		return "80"
+	}
+	return "443"
 }
 
 var linkNext = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
@@ -316,13 +329,33 @@ func nextLink(h string) string {
 	return ""
 }
 
-// WithoutSecrets drops Shipwitness's own credentials from an environment, so the job or probe
-// being checked can't sign receipts or post as the checker.
-func WithoutSecrets(env []string) []string {
+// WithoutSecrets drops the credentials Shipwitness uses from an environment, so the job or probe
+// being checked doesn't inherit them. It can't stop a same-user process from reading the parent's
+// memory; for an untrusted job, run it and verify in separate steps (the GitHub Action does).
+func WithoutSecrets(env []string, extra ...string) []string {
+	drop := append([]string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "GITHUB_TOKEN"}, extra...)
 	out := env[:0:0]
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, "SHIPWITNESS_SIGNING_KEY=") && !strings.HasPrefix(kv, "SHIPWITNESS_GITHUB_TOKEN=") {
+		name, _, _ := strings.Cut(kv, "=")
+		keep := true
+		for _, d := range drop {
+			if name == d {
+				keep = false
+			}
+		}
+		if keep {
 			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// TokenEnvs lists the custom token variables the checks read, so they can be withheld too.
+func TokenEnvs(s Spec) []string {
+	var out []string
+	for _, c := range s.Checks {
+		if c.GitHubComment != nil && c.GitHubComment.TokenEnv != "" {
+			out = append(out, c.GitHubComment.TokenEnv)
 		}
 	}
 	return out

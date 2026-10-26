@@ -53,6 +53,17 @@ runs:
       env:
         SW_VERSION: ${{ inputs.version || github.action_ref || 'latest' }}
       run: go install "github.com/dlasisi7/shipwitness/cmd/shipwitness@$SW_VERSION"
+    # The job runs in its own step without the signing key or token; the check runs after it.
+    - id: job
+      if: inputs.command == 'run'
+      shell: bash
+      env:
+        SW_RUN: ${{ inputs.run }}
+      run: |
+        echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+        set +e
+        bash -c "$SW_RUN"
+        echo "exit=$?" >> "$GITHUB_OUTPUT"
     - id: sw
       shell: bash
       env:
@@ -60,7 +71,8 @@ runs:
         SW_PLAN: ${{ inputs.plan }}
         SW_POLICY: ${{ inputs.policy }}
         SW_CHECKS: ${{ inputs.checks }}
-        SW_RUN: ${{ inputs.run }}
+        SW_JOB_EXIT: ${{ steps.job.outputs.exit }}
+        SW_JOB_STARTED: ${{ steps.job.outputs.started }}
         SHIPWITNESS_POLICY_REF: ${{ inputs.policy-ref }}
         SHIPWITNESS_APPROVED_BY: ${{ inputs.approved-by }}
         SHIPWITNESS_APPROVED_PLAN: ${{ inputs.approved-plan }}
@@ -75,7 +87,12 @@ runs:
             cat .shipwitness/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
             ;;
           run)
-            shipwitness run --checks "$SW_CHECKS" -- bash -c "$SW_RUN"; code=$? ;;
+            if [ "$SW_JOB_EXIT" != "0" ]; then
+              echo "shipwitness: the job failed with exit $SW_JOB_EXIT"; code=5
+            else
+              shipwitness verify --checks "$SW_CHECKS" --started-at "$SW_JOB_STARTED"; code=$?
+            fi
+            ;;
           verify)
             shipwitness verify --checks "$SW_CHECKS"; code=$? ;;
           *)

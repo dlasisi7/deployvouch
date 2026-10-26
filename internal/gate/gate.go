@@ -37,6 +37,7 @@ type Finding struct {
 	Action   string   `json:"action"`
 	Message  string   `json:"message"`
 	Waived   bool     `json:"waived,omitempty"`
+	Notice   bool     `json:"notice,omitempty"`
 	Reason   string   `json:"waiver_reason,omitempty"`
 }
 
@@ -127,6 +128,7 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval) Res
 			}
 			f.Severity = s
 		}
+		f.Notice = f.Severity == Info && defaultSeverity[f.Rule] == Info
 		if reason, ok := pol.waiver(f.Rule, f.Address); ok {
 			f.Waived, f.Reason = true, reason
 		} else if rank[f.Severity] > rank[worst] {
