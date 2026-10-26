@@ -7,26 +7,39 @@ inputs:
     description: gate, run or verify
     default: gate
   plan:
-    description: JSON plan for `gate` (output of terraform show -json)
+    description: JSON plan for gate (terraform show -json tfplan)
     default: plan.json
   policy:
     default: shipwitness.yaml
-  checks:
-    description: Checks file for `run` and `verify`
-    default: shipwitness.checks.yaml
-  run:
-    description: Shell command to wrap, for `run`
+  policy-ref:
+    description: Git ref to read the policy from, so a pull request can't waive its own findings. Fetch it first.
     default: ""
   approved-by:
-    description: Approver for a review-level plan, for example from an environment approval
+    description: Who approved a review-level plan
+    default: ""
+  approved-plan:
+    description: The plan sha256 that approval was for. Required with approved-by.
+    default: ""
+  checks:
+    description: Checks file for run and verify
+    default: shipwitness.checks.yaml
+  run:
+    description: Shell command to wrap, for run
+    default: ""
+  started-at:
+    description: For verify, when the job being checked started (RFC 3339)
     default: ""
   version:
-    default: latest
+    description: Version to install. Defaults to the ref this action was used at.
+    default: ""
 
 outputs:
   decision:
     description: allow, review or deny (gate only)
     value: ${{ steps.sw.outputs.decision }}
+  plan-sha256:
+    description: Hash of the plan that was checked (gate only)
+    value: ${{ steps.sw.outputs.plan_sha256 }}
 
 runs:
   using: composite
@@ -34,7 +47,9 @@ runs:
     - uses: actions/setup-go@v5
       with: { go-version: "1.22", cache: false }
     - shell: bash
-      run: go install github.com/dlasisi7/shipwitness/cmd/shipwitness@${{ inputs.version }}
+      env:
+        SW_VERSION: ${{ inputs.version || github.action_ref || 'latest' }}
+      run: go install "github.com/dlasisi7/shipwitness/cmd/shipwitness@$SW_VERSION"
     - id: sw
       shell: bash
       env:
@@ -43,16 +58,17 @@ runs:
         SW_POLICY: ${{ inputs.policy }}
         SW_CHECKS: ${{ inputs.checks }}
         SW_RUN: ${{ inputs.run }}
+        SHIPWITNESS_POLICY_REF: ${{ inputs.policy-ref }}
         SHIPWITNESS_APPROVED_BY: ${{ inputs.approved-by }}
+        SHIPWITNESS_APPROVED_PLAN: ${{ inputs.approved-plan }}
+        SHIPWITNESS_STARTED_AT: ${{ inputs.started-at }}
       run: |
         set +e
         case "$SW_COMMAND" in
           gate)
-            shipwitness gate --plan "$SW_PLAN" --policy "$SW_POLICY" --report .shipwitness/gate-report.md
+            shipwitness gate --plan "$SW_PLAN" --policy "$SW_POLICY" --report .shipwitness/gate-report.md --outputs "$GITHUB_OUTPUT"
             code=$?
             cat .shipwitness/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
-            case $code in 0) d=allow;; 2) d=deny;; 3) d=review;; *) d=error;; esac
-            echo "decision=$d" >> "$GITHUB_OUTPUT"
             ;;
           run)
             shipwitness run --checks "$SW_CHECKS" -- bash -c "$SW_RUN"; code=$? ;;
@@ -65,6 +81,6 @@ runs:
     - if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: shipwitness-receipts-${{ github.job }}-${{ github.run_attempt }}
+        name: shipwitness-${{ github.job }}-${{ github.run_attempt }}
         path: .shipwitness/
         if-no-files-found: ignore

@@ -41,11 +41,18 @@ type Finding struct {
 }
 
 type Result struct {
-	PlanSHA256 string    `json:"plan_sha256"`
-	Changes    Summary   `json:"changes"`
-	Findings   []Finding `json:"findings"`
-	Decision   Decision  `json:"decision"`
-	ApprovedBy string    `json:"approved_by,omitempty"`
+	PlanSHA256       string    `json:"plan_sha256"`
+	Changes          Summary   `json:"changes"`
+	Findings         []Finding `json:"findings"`
+	Decision         Decision  `json:"decision"`
+	ApprovedBy       string    `json:"approved_by,omitempty"`
+	ApprovalRejected string    `json:"approval_rejected,omitempty"`
+}
+
+// Approval is a human sign-off on one exact plan. It only counts for the plan whose hash it names.
+type Approval struct {
+	By      string
+	PlanSHA string
 }
 
 type Summary struct {
@@ -61,21 +68,27 @@ func LoadPlan(path string) (*tfjson.Plan, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	var p tfjson.Plan
-	if err := json.Unmarshal(raw, &p); err != nil {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil, "", fmt.Errorf("%s is not a Terraform JSON plan (run `terraform show -json tfplan`): %w", path, err)
 	}
-	if p.ResourceChanges == nil && p.FormatVersion == "" {
-		return nil, "", fmt.Errorf("%s has no format_version or resource_changes; is it a JSON plan?", path)
+	// `terraform show -json` without a plan file prints state, which has no planned_values.
+	// Gating state would always allow, so refuse it.
+	if _, ok := top["planned_values"]; !ok {
+		return nil, "", fmt.Errorf("%s is not a Terraform plan (no planned_values). Run `terraform show -json tfplan`, with the plan file", path)
+	}
+	var p tfjson.Plan
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, "", fmt.Errorf("%s: %w", path, err)
 	}
 	sum := sha256.Sum256(raw)
 	return &p, hex.EncodeToString(sum[:]), nil
 }
 
 // Evaluate runs every enabled rule, applies waivers and severity overrides, and decides.
-// A review decision becomes allow when approvedBy is set; a deny never does, because
-// the only way past a deny is a waiver committed to the policy file.
-func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approvedBy string) Result {
+// A review decision becomes allow with an approval for this exact plan; a deny never does,
+// because the only way past a deny is a waiver in the policy file.
+func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval) Result {
 	res := Result{PlanSHA256: planSHA, Findings: []Finding{}}
 	for _, rc := range p.ResourceChanges {
 		if rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode {
@@ -105,6 +118,11 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approvedBy string) Res
 	worst := Info
 	for _, f := range found {
 		if s, ok := pol.severity(f.Rule); ok {
+			// An override retunes the rule's normal severity. It never lowers a finding the
+			// rule escalated itself, like a destroy with no final snapshot.
+			if rank[f.Severity] > rank[defaultSeverity[f.Rule]] && rank[s] < rank[f.Severity] {
+				s = f.Severity
+			}
 			f.Severity = s
 		}
 		if reason, ok := pol.waiver(f.Rule, f.Address); ok {
@@ -126,14 +144,26 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approvedBy string) Res
 		res.Decision = Denied
 	case Review:
 		res.Decision = NeedsReview
-		if approvedBy != "" {
-			res.Decision, res.ApprovedBy = Allow, approvedBy
+		switch {
+		case approval.By == "":
+		case approval.PlanSHA != planSHA:
+			res.ApprovalRejected = fmt.Sprintf("the approval from %s was for a different plan, so it does not count", approval.By)
+		default:
+			res.Decision, res.ApprovedBy = Allow, approval.By
 		}
 	default:
 		res.Decision = Allow
 	}
 	return res
 }
+
+var defaultSeverity = func() map[string]Severity {
+	m := map[string]Severity{}
+	for _, r := range rules {
+		m[r.ID] = r.Default
+	}
+	return m
+}()
 
 func actionName(a tfjson.Actions) string {
 	switch {

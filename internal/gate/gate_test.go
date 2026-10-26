@@ -2,6 +2,7 @@ package gate
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func TestRealPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Evaluate(p, sha, DefaultPolicy(), "")
+	r := Evaluate(p, sha, DefaultPolicy(), Approval{})
 	if r.Decision != Denied {
 		t.Fatalf("decision = %s, want deny", r.Decision)
 	}
@@ -82,7 +83,7 @@ func TestStatefulDestroy(t *testing.T) {
 		change("aws_db_instance", "aws_db_instance.b", del, map[string]interface{}{"skip_final_snapshot": true}, nil),
 		change("aws_eks_cluster", "aws_eks_cluster.main", replace, map[string]interface{}{}, map[string]interface{}{}),
 		change("aws_instance", "aws_instance.web", del, map[string]interface{}{}, nil),
-	), "", DefaultPolicy(), "")
+	), "", DefaultPolicy(), Approval{})
 	got := rulesHit(r)
 	if got["SW001 aws_db_instance.a"] != Review || got["SW001 aws_db_instance.b"] != Deny || got["SW001 aws_eks_cluster.main"] != Review {
 		t.Errorf("unexpected findings %v", got)
@@ -100,7 +101,7 @@ func TestProtectionRemoved(t *testing.T) {
 		change("aws_rds_cluster", "aws_rds_cluster.main", update,
 			map[string]interface{}{"deletion_protection": true, "backup_retention_period": 7.0},
 			map[string]interface{}{"deletion_protection": false, "backup_retention_period": 0.0}),
-	), "", DefaultPolicy(), "")
+	), "", DefaultPolicy(), Approval{})
 	n := 0
 	for _, f := range r.Findings {
 		if f.Rule == "SW002" {
@@ -116,7 +117,7 @@ func TestExistingOpenRuleIsNotNew(t *testing.T) {
 	sg := map[string]interface{}{"ingress": []interface{}{map[string]interface{}{
 		"from_port": 22.0, "to_port": 22.0, "protocol": "tcp", "cidr_blocks": []interface{}{"0.0.0.0/0"}}}}
 	after := map[string]interface{}{"ingress": sg["ingress"], "description": "changed"}
-	r := Evaluate(plan(change("aws_security_group", "aws_security_group.x", update, sg, after)), "", DefaultPolicy(), "")
+	r := Evaluate(plan(change("aws_security_group", "aws_security_group.x", update, sg, after)), "", DefaultPolicy(), Approval{})
 	if len(r.Findings) != 0 {
 		t.Errorf("an already-open rule should not be re-flagged on an unrelated update: %+v", r.Findings)
 	}
@@ -127,7 +128,7 @@ func TestMassDelete(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		rcs = append(rcs, change("aws_instance", "aws_instance.n"+string(rune('a'+i)), del, map[string]interface{}{}, nil))
 	}
-	r := Evaluate(plan(rcs...), "", DefaultPolicy(), "")
+	r := Evaluate(plan(rcs...), "", DefaultPolicy(), Approval{})
 	if got := rulesHit(r); got["SW007 (whole plan)"] != Review {
 		t.Errorf("want SW007 review, got %v", got)
 	}
@@ -135,12 +136,12 @@ func TestMassDelete(t *testing.T) {
 
 func TestApprovalWaiverAndOverrides(t *testing.T) {
 	reviewPlan := plan(change("aws_db_instance", "aws_db_instance.a", del, map[string]interface{}{}, nil))
-	if r := Evaluate(reviewPlan, "", DefaultPolicy(), "alice"); r.Decision != Allow || r.ApprovedBy != "alice" {
+	if r := Evaluate(reviewPlan, "", DefaultPolicy(), Approval{By: "alice"}); r.Decision != Allow || r.ApprovedBy != "alice" {
 		t.Errorf("approved review should allow: %+v", r)
 	}
 
 	denyPlan := plan(change("aws_s3_bucket_acl", "aws_s3_bucket_acl.site", create, nil, map[string]interface{}{"acl": "public-read"}))
-	if r := Evaluate(denyPlan, "", DefaultPolicy(), "alice"); r.Decision != Denied {
+	if r := Evaluate(denyPlan, "", DefaultPolicy(), Approval{By: "alice"}); r.Decision != Denied {
 		t.Errorf("approval must not override deny, got %s", r.Decision)
 	}
 
@@ -159,11 +160,11 @@ func TestApprovalWaiverAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Evaluate(denyPlan, "", pol, "")
+	r := Evaluate(denyPlan, "", pol, Approval{})
 	if r.Decision != Allow || !r.Findings[0].Waived || !strings.Contains(r.Findings[0].Reason, "SEC-12") {
 		t.Errorf("waiver should allow and record the reason: %+v", r)
 	}
-	if r := Evaluate(reviewPlan, "", pol, "alice"); r.Decision != Denied {
+	if r := Evaluate(reviewPlan, "", pol, Approval{By: "alice"}); r.Decision != Denied {
 		t.Errorf("severity override to deny should win over approval, got %s", r.Decision)
 	}
 
@@ -175,7 +176,7 @@ func TestApprovalWaiverAndOverrides(t *testing.T) {
 
 func TestMarkdown(t *testing.T) {
 	p, sha, _ := LoadPlan(filepath.Join("..", "..", "testdata", "risky-plan.json"))
-	md := Markdown(Evaluate(p, sha, DefaultPolicy(), ""))
+	md := Markdown(Evaluate(p, sha, DefaultPolicy(), Approval{}))
 	for _, want := range []string{"blocked", "aws_iam_policy.admin", "| ⛔ |", "waiver"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
@@ -188,5 +189,88 @@ func TestLoadPlanRejectsJunk(t *testing.T) {
 	os.WriteFile(path, []byte(`{"hello": "world"}`), 0o644)
 	if _, _, err := LoadPlan(path); err == nil {
 		t.Error("non-plan JSON should be rejected")
+	}
+}
+
+func TestApprovalIsForOnePlan(t *testing.T) {
+	reviewPlan := plan(change("aws_db_instance", "aws_db_instance.a", del, map[string]interface{}{}, nil))
+	r := Evaluate(reviewPlan, "sha-of-plan-b", DefaultPolicy(), Approval{By: "alice", PlanSHA: "sha-of-plan-a"})
+	if r.Decision != NeedsReview || r.ApprovalRejected == "" {
+		t.Errorf("an approval for another plan must not count: %+v", r)
+	}
+	if r := Evaluate(reviewPlan, "sha-of-plan-b", DefaultPolicy(), Approval{By: "alice", PlanSHA: "sha-of-plan-b"}); r.Decision != Allow {
+		t.Errorf("an approval for this plan should allow, got %s", r.Decision)
+	}
+}
+
+func TestUnknownValuesNeedReview(t *testing.T) {
+	p, sha, err := LoadPlan(filepath.Join("..", "..", "testdata", "unknown-plan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Evaluate(p, sha, DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	if got["SW004 aws_iam_policy.admin_on_new_bucket"] != Review || got["SW003 aws_security_group_rule.from_nat"] != Review {
+		t.Errorf("computed policy and CIDR must be flagged, got %v", got)
+	}
+	if r.Decision == Allow {
+		t.Error("a plan whose risky values are unknown must not be allowed")
+	}
+}
+
+func TestStateIsNotAPlan(t *testing.T) {
+	if _, _, err := LoadPlan(filepath.Join("..", "..", "testdata", "state-not-plan.json")); err == nil || !strings.Contains(err.Error(), "not a Terraform plan") {
+		t.Errorf("state output must be rejected, got %v", err)
+	}
+}
+
+func TestOverrideCannotSoftenEscalation(t *testing.T) {
+	quiet := Policy{MaxDeletes: 10, Rules: map[string]RuleConfig{"SW001": {Severity: Info}}}
+	r := Evaluate(plan(
+		change("aws_db_instance", "aws_db_instance.routine", del, map[string]interface{}{"skip_final_snapshot": false}, nil),
+		change("aws_db_instance", "aws_db_instance.no_snapshot", del, map[string]interface{}{"skip_final_snapshot": true}, nil),
+	), "", quiet, Approval{})
+	got := rulesHit(r)
+	if got["SW001 aws_db_instance.routine"] != Info || got["SW001 aws_db_instance.no_snapshot"] != Deny {
+		t.Errorf("override should quiet routine destroys but keep the no-snapshot deny, got %v", got)
+	}
+}
+
+func TestPolicyRejectsBlanketWaiver(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shipwitness.yaml")
+	os.WriteFile(path, []byte("gate:\n  waivers:\n    - rule: \"*\"\n      address: \"*\"\n      reason: trust me\n"), 0o644)
+	if _, err := LoadPolicy(path); err == nil {
+		t.Error("a waiver for every rule on every resource must be rejected")
+	}
+}
+
+func TestPolicyFromGitRef(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(dir, "shipwitness.yaml"), []byte("gate:\n  max_deletes: 3\n"), 0o644)
+	git("add", ".")
+	git("commit", "-q", "-m", "policy")
+	os.WriteFile(filepath.Join(dir, "shipwitness.yaml"), []byte("gate:\n  rules:\n    SW005: { enabled: false }\n"), 0o644)
+
+	wd, _ := os.Getwd()
+	os.Chdir(dir)
+	defer os.Chdir(wd)
+	pol, err := LoadPolicyAt("main", "shipwitness.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pol.MaxDeletes != 3 || !pol.enabled("SW005") {
+		t.Errorf("policy must come from the ref, not the edited working tree: %+v", pol)
+	}
+	if pol, err := LoadPolicyAt("main", "missing.yaml"); err != nil || pol.MaxDeletes != 10 {
+		t.Errorf("a policy missing on the ref means defaults, got %+v %v", pol, err)
 	}
 }

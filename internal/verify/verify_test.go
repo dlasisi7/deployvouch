@@ -118,3 +118,43 @@ func TestLoadRejectsAmbiguousChecks(t *testing.T) {
 		t.Error("a check with two kinds should be rejected")
 	}
 }
+
+func TestExpansionLeavesShellAlone(t *testing.T) {
+	t.Setenv("SHA", "abc123")
+	s := load(t, `checks:
+  - name: version ${SHA}
+    http: { url: "https://x/${SHA}", body_contains: "costs $$5" }
+  - name: probe
+    command: { run: "echo a b | awk '{print $2}'", stdout_contains: b }
+`)
+	if s.Checks[0].Name != "version abc123" || s.Checks[0].HTTP.URL != "https://x/abc123" || s.Checks[0].HTTP.BodyContains != "costs $5" {
+		t.Errorf("expansion: %+v %+v", s.Checks[0], s.Checks[0].HTTP)
+	}
+	if !strings.Contains(s.Checks[1].Command.Run, "$2") {
+		t.Fatalf("$2 in a probe must survive: %q", s.Checks[1].Command.Run)
+	}
+	if rep := Run(Spec{Checks: s.Checks[1:]}, time.Now()); !rep.Passed {
+		t.Errorf("awk probe should pass: %+v", rep.Checks)
+	}
+}
+
+func TestAgeChecksNeedAStartTime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(path, []byte("x"), 0o644)
+	rep := Run(load(t, "checks:\n  - file: { path: "+path+", newer_than_start: true }\n"), time.Time{})
+	if rep.Passed || !strings.Contains(rep.Checks[0].Detail, "start time") {
+		t.Errorf("no start time must fail clearly, got %+v", rep.Checks[0])
+	}
+}
+
+func TestDirectoryAgeAndSize(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "old.bak")
+	os.WriteFile(f, []byte("data"), 0o644)
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(f, past, past)
+	rep := Run(load(t, "checks:\n  - file: { path: "+dir+", newer_than_start: true }\n  - file: { path: "+dir+", min_bytes: 100 }\n"), time.Now())
+	if rep.Checks[0].Passed || rep.Checks[1].Passed {
+		t.Errorf("a stale or too-small directory must fail: %+v", rep.Checks)
+	}
+}

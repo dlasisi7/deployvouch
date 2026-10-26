@@ -19,9 +19,17 @@ plan:
 
 apply:
   stage: apply
-  extends: .shipwitness-guard
-  image: your-terraform-image-with-shipwitness
+  image: your-terraform-image-with-go  # the guard needs terraform and shipwitness
   when: manual
+  needs:
+    - job: plan
+      artifacts: true
+    - job: shipwitness-gate
+      artifacts: false
+    - job: shipwitness-approve
+      artifacts: true
+      optional: true
   script:
     - terraform init -input=false
+    - !reference [.shipwitness-guard, script]
     - terraform apply -input=false tfplan

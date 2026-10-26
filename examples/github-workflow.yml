@@ -1,6 +1,6 @@
 # A Terraform workflow with Shipwitness in front of apply.
 # Review-level plans wait for a reviewer on the "production" environment
-# (Settings > Environments > Required reviewers), and the approver is recorded in the receipt.
+# (Settings > Environments > Required reviewers). GitHub records who approved on the run.
 name: terraform
 on: { push: { branches: [main] } }
 
@@ -9,18 +9,19 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       decision: ${{ steps.gate.outputs.decision }}
+      plan-sha256: ${{ steps.gate.outputs.plan-sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - run: terraform init -input=false && terraform plan -input=false -out=tfplan && terraform show -json tfplan > plan.json
       - id: gate
-        uses: dlasisi7/shipwitness@main
+        uses: dlasisi7/shipwitness@v0.1.0
         with: { command: gate, plan: plan.json }
         continue-on-error: true
-      - if: steps.gate.outputs.decision == 'deny'
+      - if: steps.gate.outputs.decision == 'deny' || steps.gate.outputs.decision == ''
         run: echo "Blocked by Shipwitness, see the job summary." && exit 1
       - uses: actions/upload-artifact@v4
-        with: { name: plan, path: "tfplan\nplan.json" }
+        with: { name: plan, path: tfplan }
 
   apply:
     needs: plan
@@ -31,10 +32,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: plan }
       - uses: hashicorp/setup-terraform@v3
-      - uses: dlasisi7/shipwitness@main
+      # Re-read the exact plan about to be applied, and check it again.
+      - run: terraform init -input=false && terraform show -json tfplan > plan.json
+      - uses: dlasisi7/shipwitness@v0.1.0
         with:
           command: gate
           plan: plan.json
-          # GitHub records who approved the environment on this run; the receipt points there.
-          approved-by: ${{ needs.plan.outputs.decision == 'review' && format('environment:production run {0}', github.run_id) || '' }}
-      - run: terraform init -input=false && terraform apply -input=false tfplan
+          approved-by: ${{ needs.plan.outputs.decision == 'review' && format('environment production, run {0}', github.run_id) || '' }}
+          approved-plan: ${{ needs.plan.outputs.plan-sha256 }}
+      - run: terraform apply -input=false tfplan

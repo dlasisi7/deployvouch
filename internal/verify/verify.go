@@ -4,6 +4,7 @@ package verify
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -45,15 +46,16 @@ type Report struct {
 	Command  []string  `json:"command,omitempty"`
 }
 
-// Load reads a checks file. ${VARS} are expanded from the environment, so one file can
-// reference CI_COMMIT_SHORT_SHA, CI_MERGE_REQUEST_IID and the like.
+// Load reads a checks file. ${VAR} in URLs, paths, headers and match strings is filled in from
+// the environment, so one file can use CI_COMMIT_SHORT_SHA and the like. Command probes are left
+// alone because the shell already sees the environment, and $1 or $? there must survive.
 func Load(path string) (Spec, error) {
 	var s Spec
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return s, err
 	}
-	if err := yaml.Unmarshal([]byte(os.ExpandEnv(string(raw))), &s); err != nil {
+	if err := yaml.Unmarshal(raw, &s); err != nil {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(s.Checks) == 0 {
@@ -72,12 +74,42 @@ func Load(path string) (Spec, error) {
 		if c.Name == "" {
 			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
 		}
+		expandCheck(&s.Checks[i])
 	}
 	return s, nil
 }
 
+var braced = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// expand replaces ${VAR} only; $$ is a literal $.
+func expand(v string) string {
+	return braced.ReplaceAllStringFunc(v, func(m string) string {
+		if m == "$$" {
+			return "$"
+		}
+		return os.Getenv(m[2 : len(m)-1])
+	})
+}
+
+func expandCheck(c *Check) {
+	c.Name = expand(c.Name)
+	if h := c.HTTP; h != nil {
+		h.URL, h.BodyContains = expand(h.URL), expand(h.BodyContains)
+		for k, v := range h.Headers {
+			h.Headers[k] = expand(v)
+		}
+	}
+	if f := c.File; f != nil {
+		f.Path = expand(f.Path)
+	}
+	if g := c.GitLabNote; g != nil {
+		g.URL, g.Project, g.MergeRequest = expand(g.URL), expand(g.Project), expand(g.MergeRequest)
+		g.Author, g.BodyContains = expand(g.Author), expand(g.BodyContains)
+	}
+}
+
 // Run evaluates every check. started is when the job began; checks that look for
-// "new since the job started" use it.
+// "new since the job started" use it, and fail when it is zero rather than guess.
 func Run(s Spec, started time.Time) Report {
 	rep := Report{Started: started.UTC(), Passed: true}
 	for _, c := range s.Checks {

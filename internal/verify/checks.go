@@ -69,10 +69,14 @@ type FileCheck struct {
 }
 
 func (f *FileCheck) check(started time.Time) (string, error) {
+	if f.NewerThanStart && started.IsZero() {
+		return "", errors.New("newer_than_start needs the job's start time; pass --since or --started-at")
+	}
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		return "", fmt.Errorf("%s does not exist", f.Path)
 	}
+	size, newest, what := st.Size(), st.ModTime(), "is"
 	if st.IsDir() {
 		entries, err := os.ReadDir(f.Path)
 		if err != nil {
@@ -81,19 +85,29 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 		if len(entries) == 0 {
 			return "", fmt.Errorf("%s is an empty directory", f.Path)
 		}
-		return fmt.Sprintf("%s has %d entries", f.Path, len(entries)), nil
+		size, newest, what = 0, time.Time{}, "holds"
+		for _, e := range entries {
+			info, err := e.Info()
+			if err != nil || info.IsDir() {
+				continue
+			}
+			size += info.Size()
+			if info.ModTime().After(newest) {
+				newest = info.ModTime()
+			}
+		}
 	}
 	min := f.MinBytes
 	if min == 0 && (f.MustNotBeEmpty == nil || *f.MustNotBeEmpty) {
 		min = 1
 	}
-	if st.Size() < min {
-		return "", fmt.Errorf("%s is %d bytes, expected at least %d", f.Path, st.Size(), min)
+	if size < min {
+		return "", fmt.Errorf("%s %s %d bytes, expected at least %d", f.Path, what, size, min)
 	}
-	if f.NewerThanStart && st.ModTime().Before(started) {
-		return "", fmt.Errorf("%s was last written %s, before this job started, so the job did not produce it", f.Path, st.ModTime().UTC().Format(time.RFC3339))
+	if f.NewerThanStart && newest.Before(started) {
+		return "", fmt.Errorf("%s was last written %s, before this job started, so the job did not produce it", f.Path, newest.UTC().Format(time.RFC3339))
 	}
-	return fmt.Sprintf("%s is %d bytes", f.Path, st.Size()), nil
+	return fmt.Sprintf("%s %s %d bytes", f.Path, what, size), nil
 }
 
 // CommandCheck runs a probe (a SQL count, an aws cli call) and checks its output.
@@ -115,6 +129,8 @@ func (c *CommandCheck) check() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
+	// A background child can keep stdout open after sh exits; don't wait on it forever.
+	cmd.WaitDelay = 5 * time.Second
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -215,6 +231,9 @@ func (g *GitLabNoteCheck) check(started time.Time) (string, error) {
 		return "", err
 	}
 	since := g.SinceStart == nil || *g.SinceStart
+	if since && started.IsZero() {
+		return "", errors.New("since_start needs the job's start time; pass --since or --started-at, or set since_start: false")
+	}
 	for _, n := range notes {
 		if n.System || (g.Author != "" && n.Author.Username != g.Author) || (since && n.CreatedAt.Before(started)) {
 			continue

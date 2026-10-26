@@ -52,11 +52,15 @@ shipwitness gate: DENY (create 7, update 0, replace 0, destroy 0)
 
 Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update.
 
+When a value the rules care about isn't known until apply, such as a policy built from a bucket created in the same plan, the gate asks for a review instead of assuming it's fine. It also refuses `terraform show -json` output that is state rather than a plan, so a wrong command can't produce a quiet "allow".
+
 ### Policy
 
 `shipwitness.yaml` changes severities, turns rules off, and records waivers. A waiver needs a reason, goes through code review like any other change, and shows up in every receipt. See [examples/shipwitness.yaml](examples/shipwitness.yaml).
 
-A **review** decision can be approved in the pipeline. A **deny** cannot: the only way past it is a waiver in the policy file, so the exception is reviewed and recorded.
+A **review** decision can be approved in the pipeline. An approval names the hash of the exact plan it was given for, so it doesn't carry over to a re-run or edited plan. A **deny** cannot be approved: the only way past it is a waiver in the policy file, so the exception is reviewed and recorded.
+
+In CI, read the policy from the target branch with `--policy-ref` (the GitLab template does this by default). Otherwise a change could add a waiver for itself in the same merge request. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
 
 ## Proving a job did its work
 
@@ -75,6 +79,10 @@ shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
 
 Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `gitlab_note` (a bot or reviewer really commented). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
 
+`${VAR}` in URLs, paths and match strings is filled in from the environment (`$$` for a literal `$`). Command probes are passed to the shell as written.
+
+`verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, `--started-at <RFC 3339>`, or on GitLab the pipeline start time. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
+
 ## Receipts
 
 Every gate and run writes a JSON receipt to `.shipwitness/receipts/`: who made the change, the CI pipeline, commit and merge request, the plan hash, every finding and waiver, every check result, and the approver.
@@ -86,15 +94,15 @@ Receipts are designed as change-management evidence for SOC 2 and similar audits
 
 ## GitHub Actions
 
-`action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@main` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs the `decision`. Review-level plans can wait on a protected environment's required reviewers, and the approver is recorded. See [examples/github-workflow.yml](examples/github-workflow.yml).
+`action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@v0.1.0` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision` and `plan-sha256`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved plan hash, so a different plan can't ride on the approval. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
 
 ## GitLab CI
 
 For teams on GitLab, [templates/gate.yml](templates/gate.yml) is included straight from this repo with `include: remote:` and adds three pieces to a Terraform pipeline:
 
-- `shipwitness-gate` checks every plan and saves the report.
-- `shipwitness-approve` is a manual job for review-level plans. By default the commit author cannot approve their own change.
-- `.shipwitness-guard` is extended by your apply job. It re-checks the exact plan file right before apply, so an approval can't be reused for a different plan.
+- `shipwitness-gate` checks every plan, using the policy from the default branch, and saves the report.
+- `shipwitness-approve` is a manual job for review-level plans. By default whoever started the pipeline or authored the commit can't approve it.
+- `.shipwitness-guard` goes at the top of your apply job's script (`!reference [.shipwitness-guard, script]`). It re-reads the binary plan about to be applied and checks it again, so what is applied is what was checked and approved.
 
 See [examples/gitlab-ci.yml](examples/gitlab-ci.yml).
 
@@ -107,7 +115,7 @@ See [examples/gitlab-ci.yml](examples/gitlab-ci.yml).
 | 2 | Denied |
 | 3 | Needs a human approval |
 | 4 | The job exited 0, but its expected outcomes did not happen |
-| other | `run` passes through the job's own exit code when the job itself fails |
+| 5 | The job wrapped by `run` failed (its own exit code is in the receipt) |
 
 ## Roadmap
 

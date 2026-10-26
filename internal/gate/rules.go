@@ -156,6 +156,9 @@ func openIngress(p *tfjson.Plan, _ Policy) []Finding {
 		if !(rc.Change.Actions.Create() || rc.Change.Actions.Update() || rc.Change.Actions.Replace()) {
 			return
 		}
+		if cidrUnknown(rc) {
+			out = append(out, unknownFinding("SW003", rc, "The allowed source range"))
+		}
 		was := map[ingress]bool{}
 		for _, r := range openRules(rc.Type, before) {
 			was[r] = true
@@ -190,6 +193,26 @@ func openIngress(p *tfjson.Plan, _ Policy) []Finding {
 		}
 	})
 	return out
+}
+
+func cidrUnknown(rc *tfjson.ResourceChange) bool {
+	switch rc.Type {
+	case "aws_security_group":
+		au := obj(rc.Change.AfterUnknown)
+		if b, ok := au["ingress"].(bool); ok && b {
+			return true
+		}
+		for _, r := range objList(au["ingress"]) {
+			if anyTrue(r["cidr_blocks"]) || anyTrue(r["ipv6_cidr_blocks"]) {
+				return true
+			}
+		}
+	case "aws_security_group_rule":
+		return unknown(rc, "cidr_blocks", "ipv6_cidr_blocks")
+	case "aws_vpc_security_group_ingress_rule":
+		return unknown(rc, "cidr_ipv4", "cidr_ipv6")
+	}
+	return false
 }
 
 func openRules(typ string, m map[string]interface{}) []ingress {
@@ -252,6 +275,9 @@ func broadPolicy(p *tfjson.Plan, _ Policy) []Finding {
 			return
 		}
 		if rc.Type == "aws_lambda_permission" {
+			if unknown(rc, "principal") {
+				out = append(out, unknownFinding("SW004", rc, "The principal allowed to invoke the function"))
+			}
 			if pr, _ := strAttr(after, "principal"); pr == "*" {
 				out = append(out, Finding{Rule: "SW004", Severity: Deny, Address: rc.Address, Action: actionName(rc.Change.Actions),
 					Message: "Lets any AWS account or anonymous caller invoke this function (principal is *)."})
@@ -260,6 +286,10 @@ func broadPolicy(p *tfjson.Plan, _ Policy) []Finding {
 		}
 		doc, _ := strAttr(after, attr)
 		prev, _ := strAttr(before, attr)
+		if doc == "" && unknown(rc, attr) {
+			out = append(out, unknownFinding("SW004", rc, "The policy document"))
+			return
+		}
 		if doc == "" || doc == prev {
 			return
 		}
@@ -305,14 +335,21 @@ func madePublic(p *tfjson.Plan, _ Policy) []Finding {
 	var out []Finding
 	managed(p, func(rc *tfjson.ResourceChange, before, after map[string]interface{}) {
 		a := rc.Change.Actions
-		if !(a.Create() || a.Update() || a.Replace()) {
-			return
-		}
 		add := func(sev Severity, msg string) {
 			out = append(out, Finding{Rule: "SW005", Severity: sev, Address: rc.Address, Action: actionName(a), Message: msg})
 		}
+		if a.Delete() && rc.Type == "aws_s3_bucket_public_access_block" {
+			add(Review, "Removes the bucket's public access block, so a public ACL or policy would take effect.")
+			return
+		}
+		if !(a.Create() || a.Update() || a.Replace()) {
+			return
+		}
 		switch rc.Type {
 		case "aws_db_instance", "aws_rds_cluster_instance":
+			if unknown(rc, "publicly_accessible") {
+				out = append(out, unknownFinding("SW005", rc, "Whether the database is publicly accessible"))
+			}
 			if pub, _ := boolAttr(after, "publicly_accessible"); pub {
 				if was, _ := boolAttr(before, "publicly_accessible"); !was {
 					add(Deny, "publicly_accessible becomes true, so the database gets a public endpoint.")
@@ -331,6 +368,9 @@ func madePublic(p *tfjson.Plan, _ Policy) []Finding {
 				add(Review, fmt.Sprintf("Public access protection is off: %s.", strings.Join(off, ", ")))
 			}
 		case "aws_s3_bucket_acl":
+			if unknown(rc, "acl") {
+				out = append(out, unknownFinding("SW005", rc, "The bucket ACL"))
+			}
 			if acl, _ := strAttr(after, "acl"); acl == "public-read" || acl == "public-read-write" {
 				add(Deny, fmt.Sprintf("The bucket ACL is %s, so anyone on the internet can read it.", acl))
 			}
@@ -418,6 +458,42 @@ func serviceWildcards(actions []string) string {
 		}
 	}
 	return strings.Join(w, ", ")
+}
+
+// unknown reports whether any of the keys is computed at apply time, anywhere inside its value.
+func unknown(rc *tfjson.ResourceChange, keys ...string) bool {
+	au := obj(rc.Change.AfterUnknown)
+	for _, k := range keys {
+		if anyTrue(au[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+func anyTrue(v interface{}) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case []interface{}:
+		for _, e := range x {
+			if anyTrue(e) {
+				return true
+			}
+		}
+	case map[string]interface{}:
+		for _, e := range x {
+			if anyTrue(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func unknownFinding(rule string, rc *tfjson.ResourceChange, what string) Finding {
+	return Finding{Rule: rule, Severity: Review, Address: rc.Address, Action: actionName(rc.Change.Actions),
+		Message: fmt.Sprintf("%s is not known until apply (it depends on something created in this plan), so it can't be checked. Review it by hand, or apply the dependency first.", what)}
 }
 
 func obj(v interface{}) map[string]interface{} {

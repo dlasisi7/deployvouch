@@ -4,83 +4,96 @@ spec:
       default: test
       description: Stage for the gate and approval jobs. It must run after the job that writes the plan.
     plan_job:
-      description: Name of your job that runs `terraform plan` and saves `terraform show -json` output as an artifact.
+      description: Your job that runs `terraform plan -out=tfplan` and `terraform show -json tfplan > plan.json`, with both as artifacts.
     plan_file:
       default: plan.json
-      description: Path of the JSON plan inside that job's artifacts.
+    tfplan_file:
+      default: tfplan
+      description: The binary plan your apply job applies. The guard re-reads it, so what is applied is what was checked.
     policy:
       default: shipwitness.yaml
-      description: Policy file (optional; defaults apply when it does not exist).
+    policy_from_default_branch:
+      type: boolean
+      default: true
+      description: Read the policy from the default branch, so a merge request can't waive its own findings.
     image:
       default: golang:1.23-alpine
     install:
-      default: go install github.com/dlasisi7/shipwitness/cmd/shipwitness@latest
+      default: go install github.com/dlasisi7/shipwitness/cmd/shipwitness@v0.1.0
       description: Command that puts `shipwitness` on the PATH.
     separate_approver:
       type: boolean
       default: true
-      description: Refuse approval from the person who authored the commit (SOC 2 separation of duties).
+      description: Refuse approval from whoever started the pipeline or authored the commit.
 ---
-.shipwitness-base:
-  image: $[[ inputs.image ]]
-  before_script:
+.shipwitness-setup:
+  script:
     - export PATH="$PATH:$(go env GOPATH 2>/dev/null)/bin"
     - command -v shipwitness >/dev/null || $[[ inputs.install ]]
-  artifacts:
-    when: always
-    paths:
-      - .shipwitness/
-    expire_in: 1 year
+    - |
+      if [ "$[[ inputs.policy_from_default_branch ]]" = "true" ]; then
+        command -v git >/dev/null || apk add --no-cache git >/dev/null
+        if ! git fetch --quiet --depth=1 origin "$CI_DEFAULT_BRANCH"; then
+          echo "shipwitness: could not fetch $CI_DEFAULT_BRANCH to read the policy from it, so stopping rather than trusting this branch's policy."
+          exit 1
+        fi
+        export SHIPWITNESS_POLICY_REF=FETCH_HEAD
+      fi
 
 shipwitness-gate:
-  extends: .shipwitness-base
+  image: $[[ inputs.image ]]
   stage: $[[ inputs.stage ]]
   needs:
     - job: $[[ inputs.plan_job ]]
       artifacts: true
   script:
+    - !reference [.shipwitness-setup, script]
+    - echo "SHIPWITNESS_PLANNED_BY=$GITLAB_USER_LOGIN" > .shipwitness-planned.env
     - shipwitness gate --plan "$[[ inputs.plan_file ]]" --policy "$[[ inputs.policy ]]" --report .shipwitness/gate-report.md
   allow_failure:
     exit_codes: [3]
+  artifacts:
+    when: always
+    paths: [.shipwitness/]
+    reports:
+      dotenv: .shipwitness-planned.env
+    expire_in: 1 year
 
 shipwitness-approve:
-  extends: .shipwitness-base
+  image: $[[ inputs.image ]]
   stage: $[[ inputs.stage ]]
   needs:
     - job: $[[ inputs.plan_job ]]
       artifacts: true
     - job: shipwitness-gate
-      artifacts: false
+      artifacts: true
   when: manual
   allow_failure: true
   script:
+    - !reference [.shipwitness-setup, script]
     - |
-      if [ "$[[ inputs.separate_approver ]]" = "true" ] && echo "$CI_COMMIT_AUTHOR" | grep -qiF "<$GITLAB_USER_EMAIL>"; then
-        echo "shipwitness: $GITLAB_USER_LOGIN authored this commit, so someone else has to approve it."
-        exit 1
+      if [ "$[[ inputs.separate_approver ]]" = "true" ]; then
+        if [ "$GITLAB_USER_LOGIN" = "$SHIPWITNESS_PLANNED_BY" ] || echo "$CI_COMMIT_AUTHOR" | grep -qiF "<$GITLAB_USER_EMAIL>"; then
+          echo "shipwitness: $GITLAB_USER_LOGIN started this pipeline or authored the commit, so someone else has to approve it."
+          exit 1
+        fi
       fi
-    - SHIPWITNESS_APPROVED_BY="$GITLAB_USER_LOGIN" shipwitness gate --plan "$[[ inputs.plan_file ]]" --policy "$[[ inputs.policy ]]"
-    - echo "SHIPWITNESS_APPROVED_BY=$GITLAB_USER_LOGIN" > .shipwitness/approval.env
+    - shipwitness gate --plan "$[[ inputs.plan_file ]]" --policy "$[[ inputs.policy ]]" --approve-as "$GITLAB_USER_LOGIN" --write-approval .shipwitness/approval.env
   artifacts:
     when: on_success
-    paths:
-      - .shipwitness/
+    paths: [.shipwitness/]
     reports:
       dotenv: .shipwitness/approval.env
     expire_in: 1 year
 
-# Extend your apply job with this. It re-checks the exact plan file right before apply,
-# using the approval if one was given, so a swapped or changed plan can't slip through.
+# Put this at the top of your apply job's script, before terraform apply:
+#   script:
+#     - !reference [.shipwitness-guard, script]
+#     - terraform apply -input=false tfplan
+# It re-reads the binary plan that is about to be applied and checks it again,
+# honouring an approval only if it was given for this exact plan.
 .shipwitness-guard:
-  needs:
-    - job: $[[ inputs.plan_job ]]
-      artifacts: true
-    - job: shipwitness-gate
-      artifacts: false
-    - job: shipwitness-approve
-      artifacts: true
-      optional: true
-  before_script:
-    - export PATH="$PATH:$(go env GOPATH 2>/dev/null)/bin"
-    - command -v shipwitness >/dev/null || $[[ inputs.install ]]
-    - shipwitness gate --plan "$[[ inputs.plan_file ]]" --policy "$[[ inputs.policy ]]"
+  script:
+    - !reference [.shipwitness-setup, script]
+    - mkdir -p .shipwitness && terraform show -json "$[[ inputs.tfplan_file ]]" > .shipwitness/apply-plan.json
+    - shipwitness gate --plan .shipwitness/apply-plan.json --policy "$[[ inputs.policy ]]"

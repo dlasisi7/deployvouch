@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,19 +27,21 @@ const (
 	exitDenied       = 2
 	exitNeedsReview  = 3
 	exitSilentFailed = 4
+	exitJobFailed    = 5
 )
 
 const usage = `shipwitness: a gate before infrastructure changes, and proof after.
 
 Usage:
-  shipwitness gate    --plan plan.json [--policy shipwitness.yaml] [--format text|markdown|json] [--report report.md]
+  shipwitness gate    --plan plan.json [--policy shipwitness.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
+                      [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   shipwitness run     --checks checks.yaml -- <command> [args...]
-  shipwitness verify  --checks checks.yaml [--since 10m]
+  shipwitness verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
   shipwitness receipt verify <receipt.json>...
   shipwitness rules
   shipwitness version
 
-Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed.
+Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
 Receipts go to .shipwitness/receipts (change with --receipts, "-" to skip).
 Set SHIPWITNESS_SIGNING_KEY to sign them and SHIPWITNESS_ACTOR (e.g. agent:claude-code) to say who made the change.
 `
@@ -85,7 +88,12 @@ func cmdGate(args []string, stdout io.Writer) int {
 	format := fs.String("format", "text", "text, markdown or json")
 	report := fs.String("report", "", "also write the markdown report to this file")
 	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
-	approvedBy := fs.String("approved-by", os.Getenv("SHIPWITNESS_APPROVED_BY"), "approver for a review-level plan")
+	policyRef := fs.String("policy-ref", os.Getenv("SHIPWITNESS_POLICY_REF"), "read the policy from this git ref (the target branch) instead of the working tree")
+	approvedBy := fs.String("approved-by", os.Getenv("SHIPWITNESS_APPROVED_BY"), "an earlier approval: who approved")
+	approvedPlan := fs.String("approved-plan", os.Getenv("SHIPWITNESS_APPROVED_PLAN"), "an earlier approval: the plan sha256 it was for")
+	approveAs := fs.String("approve-as", "", "approve this exact plan as NAME")
+	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
+	outputs := fs.String("outputs", "", "append decision= and plan_sha256= lines to this file (e.g. $GITHUB_OUTPUT)")
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
@@ -97,10 +105,20 @@ func cmdGate(args []string, stdout io.Writer) int {
 		return fail(err)
 	}
 	pol, err := gate.LoadPolicy(*policy)
+	if *policyRef != "" {
+		pol, err = gate.LoadPolicyAt(*policyRef, *policy)
+	}
 	if err != nil {
 		return fail(err)
 	}
-	res := gate.Evaluate(p, sha, pol, strings.TrimSpace(*approvedBy))
+	approval := gate.Approval{By: strings.TrimSpace(*approvedBy), PlanSHA: strings.TrimSpace(*approvedPlan)}
+	if *approveAs != "" {
+		approval = gate.Approval{By: strings.TrimSpace(*approveAs), PlanSHA: sha}
+	}
+	res := gate.Evaluate(p, sha, pol, approval)
+	if res.ApprovalRejected != "" {
+		fmt.Fprintln(os.Stderr, "shipwitness:", res.ApprovalRejected)
+	}
 
 	switch *format {
 	case "json":
@@ -113,7 +131,21 @@ func cmdGate(args []string, stdout io.Writer) int {
 		fmt.Fprint(stdout, gate.Text(res))
 	}
 	if *report != "" {
-		if err := os.WriteFile(*report, []byte(gate.Markdown(res)), 0o644); err != nil {
+		if err := writeFile(*report, gate.Markdown(res)); err != nil {
+			return fail(err)
+		}
+	}
+	if *outputs != "" {
+		f, err := os.OpenFile(*outputs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(f, "decision=%s\nplan_sha256=%s\n", res.Decision, sha)
+		f.Close()
+	}
+	if *writeApproval != "" && res.ApprovedBy != "" {
+		env := fmt.Sprintf("SHIPWITNESS_APPROVED_BY=%s\nSHIPWITNESS_APPROVED_PLAN=%s\n", res.ApprovedBy, sha)
+		if err := writeFile(*writeApproval, env); err != nil {
 			return fail(err)
 		}
 	}
@@ -157,14 +189,20 @@ func cmdRun(args []string) int {
 		return fail(runErr)
 	}
 
-	rep := verify.Run(spec, started)
+	// The job's own failure is already the answer, so skip the checks and their retries.
+	var rep verify.Report
+	if exit == 0 {
+		rep = verify.Run(spec, started)
+		printChecks(rep)
+	} else {
+		rep = verify.Report{Started: started.UTC()}
+	}
 	rep.ExitCode, rep.Command = &exit, command
-	printChecks(rep)
 
 	outcome, code := "verified", exitOK
 	switch {
 	case exit != 0:
-		outcome, code = "failed", exit
+		outcome, code = "failed", exitJobFailed
 		fmt.Fprintf(os.Stderr, "shipwitness: the command failed with exit %d\n", exit)
 	case !rep.Passed:
 		outcome, code = "silent_failure", exitSilentFailed
@@ -179,7 +217,8 @@ func cmdRun(args []string) int {
 func cmdVerify(args []string) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	checks := fs.String("checks", "shipwitness.checks.yaml", "expected outcomes")
-	since := fs.Duration("since", 0, "treat the job as having started this long ago")
+	since := fs.Duration("since", 0, "the job being checked started this long ago")
+	startedAt := fs.String("started-at", os.Getenv("SHIPWITNESS_STARTED_AT"), "when the job being checked started (RFC 3339)")
 	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
 	if err := fs.Parse(args); err != nil {
 		return exitError
@@ -188,11 +227,22 @@ func cmdVerify(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	started := time.Now().Add(-*since)
-	if s := os.Getenv("CI_JOB_STARTED_AT"); *since == 0 && s != "" {
-		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			started = t
+	// verify runs after the job it checks, so its own start time is too late. Without an explicit
+	// start, use the pipeline's creation time; with none at all, age checks fail instead of guessing.
+	var started time.Time
+	switch {
+	case *since > 0:
+		started = time.Now().Add(-*since)
+	case *startedAt != "" || os.Getenv("CI_PIPELINE_CREATED_AT") != "":
+		s := *startedAt
+		if s == "" {
+			s = os.Getenv("CI_PIPELINE_CREATED_AT")
 		}
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			return fail(fmt.Errorf("bad start time %q: %w", s, err))
+		}
+		started = t
 	}
 	rep := verify.Run(spec, started)
 	printChecks(rep)
@@ -239,6 +289,13 @@ func printChecks(rep verify.Report) {
 		}
 		fmt.Fprintf(os.Stderr, "  [%s] %s: %s\n", mark, c.Name, c.Detail)
 	}
+}
+
+func writeFile(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content), 0o644)
 }
 
 func writeReceipt(dir, kind, outcome string, detail interface{}) error {

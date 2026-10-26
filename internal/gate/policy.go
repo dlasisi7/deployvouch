@@ -3,6 +3,8 @@ package gate
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -48,6 +50,25 @@ func LoadPolicy(path string) (Policy, error) {
 	if err != nil {
 		return pol, err
 	}
+	return parsePolicy(path, raw)
+}
+
+// LoadPolicyAt reads the policy as it is on a git ref, normally the target branch, so a
+// change can't waive or switch off the rules that are judging it.
+func LoadPolicyAt(ref, path string) (Policy, error) {
+	out, err := exec.Command("git", "show", ref+":"+filepath.ToSlash(path)).CombinedOutput()
+	if err != nil {
+		msg := string(out)
+		if strings.Contains(msg, "does not exist") || strings.Contains(msg, "exists on disk, but not in") {
+			return DefaultPolicy(), nil
+		}
+		return DefaultPolicy(), fmt.Errorf("reading %s from %s: %s", path, ref, strings.TrimSpace(msg))
+	}
+	return parsePolicy(ref+":"+path, out)
+}
+
+func parsePolicy(path string, raw []byte) (Policy, error) {
+	pol := DefaultPolicy()
 	var f file
 	f.Gate = pol
 	if err := yaml.Unmarshal(raw, &f); err != nil {
@@ -65,6 +86,9 @@ func LoadPolicy(path string) (Policy, error) {
 	for i, w := range pol.Waivers {
 		if w.Rule == "" || w.Address == "" || strings.TrimSpace(w.Reason) == "" {
 			return pol, fmt.Errorf("%s: waiver %d needs rule, address and a reason", path, i+1)
+		}
+		if w.Rule == "*" && strings.Trim(w.Address, "*") == "" {
+			return pol, fmt.Errorf("%s: waiver %d waives every rule on every resource; name a rule or a resource", path, i+1)
 		}
 		pol.Waivers[i].re = globToRegexp(w.Address)
 	}
