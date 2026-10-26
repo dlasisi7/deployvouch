@@ -180,6 +180,7 @@ func cmdRun(args []string) int {
 	started := time.Now()
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = verify.WithoutSecrets(os.Environ())
 	runErr := cmd.Run()
 	exit := 0
 	var ee *exec.ExitError

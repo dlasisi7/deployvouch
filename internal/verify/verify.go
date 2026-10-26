@@ -87,7 +87,7 @@ func expand(v string) string { return expandWith(v, func(s string) string { retu
 func expandWith(v string, quote func(string) string) string {
 	return braced.ReplaceAllStringFunc(v, func(m string) string {
 		if m == "$$" {
-			return quote("$")
+			return "$"
 		}
 		return quote(os.Getenv(m[2 : len(m)-1]))
 	})

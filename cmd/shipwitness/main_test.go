@@ -70,3 +70,17 @@ func TestRunExitCodes(t *testing.T) {
 		t.Errorf("a job that did its work must pass, got %d", code)
 	}
 }
+
+func TestWrappedJobCantSeeSecrets(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "env.txt")
+	checks := filepath.Join(dir, "c.yaml")
+	os.WriteFile(checks, []byte("checks:\n  - file: { path: "+out+" }\n"), 0o644)
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", "k")
+	t.Setenv("SHIPWITNESS_GITHUB_TOKEN", "t")
+	cmdRun([]string{"--checks", checks, "--receipts", "-", "--", "sh", "-c", "env > " + out})
+	b, _ := os.ReadFile(out)
+	if strings.Contains(string(b), "SHIPWITNESS_SIGNING_KEY") || strings.Contains(string(b), "SHIPWITNESS_GITHUB_TOKEN") {
+		t.Error("the wrapped job must not see the signing key or token")
+	}
+}

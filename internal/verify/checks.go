@@ -137,6 +137,7 @@ func (c *CommandCheck) check() (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	// A background child can keep stdout open after sh exits; don't wait on it forever.
 	cmd.WaitDelay = 5 * time.Second
+	cmd.Env = WithoutSecrets(os.Environ())
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -225,9 +226,13 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	if since && started.IsZero() {
 		return "", errors.New("since_start needs the job's start time; pass --since or --started-at, or set since_start: false")
 	}
+	// An explicit GITHUB_TOKEN (often a PAT) wins over the action's default token.
 	tokenEnv := g.TokenEnv
 	if tokenEnv == "" {
 		tokenEnv = "GITHUB_TOKEN"
+		if os.Getenv(tokenEnv) == "" {
+			tokenEnv = "SHIPWITNESS_GITHUB_TOKEN"
+		}
 	}
 	token := os.Getenv(tokenEnv)
 	base := fmt.Sprintf("%s/repos/%s", strings.TrimSuffix(api, "/"), repo)
@@ -246,7 +251,13 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	}
 	for _, u := range []string{comments, fmt.Sprintf("%s/pulls/%s/reviews?per_page=100", base, url.PathEscape(pr))} {
 		// GitHub lists oldest first, so follow every page; a busy pull request has more than 100.
-		for page := 0; u != "" && page < 50; page++ {
+		for page := 0; u != ""; page++ {
+			if page == 50 {
+				return "", fmt.Errorf("stopped after 50 pages of %s; the pull request has too many posts to check", u)
+			}
+			if !sameHost(u, api) {
+				return "", fmt.Errorf("GitHub pointed the next page at %s, which isn't %s, so the token was not sent", u, api)
+			}
 			req, _ := http.NewRequest(http.MethodGet, u, nil)
 			req.Header.Set("Accept", "application/vnd.github+json")
 			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -290,6 +301,12 @@ func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
 	return "", fmt.Errorf("no comment or review by %s on #%s since the job started, so the job reported success without posting", who, pr)
 }
 
+func sameHost(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && ua.Host == ub.Host
+}
+
 var linkNext = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 
 func nextLink(h string) string {
@@ -297,6 +314,18 @@ func nextLink(h string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// WithoutSecrets drops Shipwitness's own credentials from an environment, so the job or probe
+// being checked can't sign receipts or post as the checker.
+func WithoutSecrets(env []string) []string {
+	out := env[:0:0]
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "SHIPWITNESS_SIGNING_KEY=") && !strings.HasPrefix(kv, "SHIPWITNESS_GITHUB_TOKEN=") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 func firstLine(s string) string {

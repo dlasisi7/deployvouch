@@ -59,3 +59,11 @@ func TestDetectGitHub(t *testing.T) {
 		t.Errorf("actor %+v", a)
 	}
 }
+
+func TestBranchNamedMergeIsNotAPullRequest(t *testing.T) {
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("GITHUB_REF", "refs/heads/release/merge")
+	if pr := DetectCI().PullRequest; pr != "" {
+		t.Errorf("a branch is not a pull request, got %q", pr)
+	}
+}

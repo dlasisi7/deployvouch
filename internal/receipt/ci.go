@@ -28,8 +28,8 @@ func DetectCI() CI {
 		if ci.Project != "" && ci.Pipeline != "" {
 			ci.JobURL = strings.TrimSuffix(e("GITHUB_SERVER_URL"), "/") + "/" + ci.Project + "/actions/runs/" + ci.Pipeline
 		}
-		if strings.HasSuffix(e("GITHUB_REF"), "/merge") {
-			ci.PullRequest = strings.Split(strings.TrimPrefix(e("GITHUB_REF"), "refs/pull/"), "/")[0]
+		if ref := e("GITHUB_REF"); strings.HasPrefix(ref, "refs/pull/") && strings.HasSuffix(ref, "/merge") {
+			ci.PullRequest = strings.TrimSuffix(strings.TrimPrefix(ref, "refs/pull/"), "/merge")
 		}
 		return ci
 	}

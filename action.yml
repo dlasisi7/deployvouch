@@ -65,7 +65,7 @@ runs:
         SHIPWITNESS_APPROVED_BY: ${{ inputs.approved-by }}
         SHIPWITNESS_APPROVED_PLAN: ${{ inputs.approved-plan }}
         SHIPWITNESS_STARTED_AT: ${{ inputs.started-at }}
-        GITHUB_TOKEN: ${{ inputs.token }}
+        SHIPWITNESS_GITHUB_TOKEN: ${{ inputs.token }}
       run: |
         set +e
         case "$SW_COMMAND" in

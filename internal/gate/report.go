@@ -22,17 +22,22 @@ func Markdown(r Result) string {
 	fmt.Fprintf(&b, "Plan: %d to create, %d to update, %d to replace, %d to destroy. `sha256:%s`\n\n",
 		r.Changes.Create, r.Changes.Update, r.Changes.Replace, r.Changes.Delete, short(r.PlanSHA256))
 
-	active, waived := split(r.Findings)
-	if len(active) == 0 && len(waived) == 0 {
-		b.WriteString("No risky changes found.\n")
-		return b.String()
-	}
-	if len(active) > 0 {
+	active, notices, waived := split(r.Findings)
+	if len(active) == 0 {
+		b.WriteString("No risky changes found.\n\n")
+	} else {
 		b.WriteString("| | Rule | Resource | Action | Why |\n|---|---|---|---|---|\n")
 		for _, f := range active {
 			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", icon(f.Severity), f.Rule, f.Address, f.Action, f.Message)
 		}
 		b.WriteString("\n")
+	}
+	if len(notices) > 0 {
+		b.WriteString("<details><summary>Notices</summary>\n\n| Rule | Resource | Note |\n|---|---|---|\n")
+		for _, f := range notices {
+			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", f.Rule, f.Address, f.Message)
+		}
+		b.WriteString("\n</details>\n\n")
 	}
 	if len(waived) > 0 {
 		b.WriteString("<details><summary>Waived by policy</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
@@ -68,12 +73,17 @@ func Text(r Result) string {
 	return b.String()
 }
 
-func split(fs []Finding) (active, waived []Finding) {
+// split sorts findings for the report. Info findings show only for rules that are notices by
+// default; a rule a team lowered to info stays quiet, as they asked.
+func split(fs []Finding) (active, notices, waived []Finding) {
 	for _, f := range fs {
-		if f.Waived {
+		switch {
+		case f.Waived:
 			waived = append(waived, f)
-		} else {
+		case f.Severity != Info:
 			active = append(active, f)
+		case defaultSeverity[f.Rule] == Info:
+			notices = append(notices, f)
 		}
 	}
 	return

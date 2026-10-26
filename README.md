@@ -49,6 +49,7 @@ shipwitness gate: DENY (create 7, update 0, replace 0, destroy 0)
 | SW005 | deny | Making things public: public RDS, public bucket ACLs, disabled S3 public access blocks, public EKS endpoints. |
 | SW006 | review | Turning off encryption at rest. |
 | SW007 | review | Destroying many resources in one change (10 by default). |
+| SW008 | info | A security group whose inbound rules aren't known until apply. A plan can't tell a group with no inline rules from one built by a dynamic block, so this is a notice. Raise it to review in policy if you build rules dynamically. |
 
 Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update.
 
@@ -79,7 +80,7 @@ shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
 
 Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `github_comment` (a bot or reviewer really commented on or reviewed the pull request). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
 
-Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). Command probes are passed to the shell as written.
+Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). In `stdout_matches`, values from the environment are matched literally, not as regex. Command probes are passed to the shell as written, without Shipwitness's own signing key or token.
 
 `verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
 
