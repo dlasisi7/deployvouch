@@ -15,7 +15,7 @@ Shipwitness handles both, and writes a signed receipt for every decision so you 
 
 | Command | When | What it does |
 |---|---|---|
-| `shipwitness gate` | Before apply | Reads a real Terraform plan and returns **allow**, **review** (needs a human) or **deny**, with a report you can post on the merge request. |
+| `shipwitness gate` | Before apply | Reads a real Terraform plan and returns **allow**, **review** (needs a human) or **deny**, with a report you can post on the pull request. |
 | `shipwitness run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
 | `shipwitness verify` | After a job | The same checks, without wrapping the job. |
 | `shipwitness receipt verify` | Anytime | Confirms a receipt has not been edited, and checks its signature. |
@@ -60,7 +60,7 @@ When a value the rules care about isn't known until apply, such as a policy buil
 
 A **review** decision can be approved in the pipeline. An approval names the hash of the exact plan it was given for, so it doesn't carry over to a re-run or edited plan. A **deny** cannot be approved: the only way past it is a waiver in the policy file, so the exception is reviewed and recorded.
 
-In CI, read the policy from the target branch with `--policy-ref` (the GitLab template does this by default). Otherwise a change could add a waiver for itself in the same merge request. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
+In CI, read the policy from the target branch with `--policy-ref`. Otherwise a change could add a waiver for itself in the same pull request. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
 
 ## Proving a job did its work
 
@@ -70,22 +70,22 @@ checks:
   - name: tonight's backup was written by this job
     file: { path: backups/db.sql.gz, min_bytes: 1048576, newer_than_start: true }
   - name: the AI reviewer actually posted its review
-    gitlab_note: { project: "${CI_PROJECT_ID}", merge_request: "${CI_MERGE_REQUEST_IID}", author: review-bot }
+    github_comment: { pull_request: "${PR_NUMBER}", author: "review-bot[bot]" }
 ```
 
 ```sh
 shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
 ```
 
-Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `gitlab_note` (a bot or reviewer really commented). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
+Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `github_comment` (a bot or reviewer really commented on or reviewed the pull request). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
 
 `${VAR}` in URLs, paths and match strings is filled in from the environment (`$$` for a literal `$`). Command probes are passed to the shell as written.
 
-`verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, `--started-at <RFC 3339>`, or on GitLab the pipeline start time. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
+`verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
 
 ## Receipts
 
-Every gate and run writes a JSON receipt to `.shipwitness/receipts/`: who made the change, the CI pipeline, commit and merge request, the plan hash, every finding and waiver, every check result, and the approver.
+Every gate and run writes a JSON receipt to `.shipwitness/receipts/`: who made the change, the CI pipeline, commit and pull request, the plan hash, every finding and waiver, every check result, and the approver.
 
 - Set `SHIPWITNESS_SIGNING_KEY` and receipts are signed (HMAC-SHA256). `shipwitness receipt verify` catches any edit.
 - Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:claude-code` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
@@ -95,16 +95,6 @@ Receipts are designed as change-management evidence for SOC 2 and similar audits
 ## GitHub Actions
 
 `action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@v0.1.0` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision` and `plan-sha256`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved plan hash, so a different plan can't ride on the approval. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
-
-## GitLab CI
-
-For teams on GitLab, [templates/gate.yml](templates/gate.yml) is included straight from this repo with `include: remote:` and adds three pieces to a Terraform pipeline:
-
-- `shipwitness-gate` checks every plan, using the policy from the default branch, and saves the report.
-- `shipwitness-approve` is a manual job for review-level plans. By default whoever started the pipeline or authored the commit can't approve it.
-- `.shipwitness-guard` goes at the top of your apply job's script (`!reference [.shipwitness-guard, script]`). It re-reads the binary plan about to be applied and checks it again, so what is applied is what was checked and approved.
-
-See [examples/gitlab-ci.yml](examples/gitlab-ci.yml).
 
 ## Exit codes
 
@@ -120,7 +110,7 @@ See [examples/gitlab-ci.yml](examples/gitlab-ci.yml).
 ## Roadmap
 
 - Release binaries and a container image
-- Posting the gate report as a merge request comment
+- Posting the gate report as a pull request comment
 - Database migration checks (locks on large tables, destructive DDL)
 - More cloud rules (GCP, Azure) and Kubernetes manifests
 - Receipt export for compliance tools

@@ -4,7 +4,7 @@ checks:
   - name: the new version is live
     http:
       url: https://api.example.com/version
-      body_contains: "${CI_COMMIT_SHORT_SHA}"
+      body_contains: "${GITHUB_SHA}"
     retry: { attempts: 10, interval: 15s }
 
   - name: tonight's backup was written by this job
@@ -19,7 +19,6 @@ checks:
       number_min: 1
 
   - name: the AI reviewer actually posted its review
-    gitlab_note:
-      project: "${CI_PROJECT_ID}"
-      merge_request: "${CI_MERGE_REQUEST_IID}"
-      author: review-bot
+    github_comment:
+      pull_request: "${PR_NUMBER}"
+      author: review-bot[bot]

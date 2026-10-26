@@ -176,78 +176,97 @@ func (c *CommandCheck) check() (string, error) {
 	return fmt.Sprintf("probe passed: %s", firstLine(stdout)), nil
 }
 
-// GitLabNoteCheck proves a bot or reviewer actually posted on a merge request,
-// rather than trusting the job that was supposed to post it.
-type GitLabNoteCheck struct {
-	URL          string `yaml:"url"`
-	Project      string `yaml:"project"`
-	MergeRequest string `yaml:"merge_request"`
+// GitHubCommentCheck proves a bot or reviewer actually commented on or reviewed a pull request,
+// rather than trusting the job that was supposed to do it.
+type GitHubCommentCheck struct {
+	API          string `yaml:"api"`
+	Repo         string `yaml:"repo"`
+	PullRequest  string `yaml:"pull_request"`
 	Author       string `yaml:"author"`
 	BodyContains string `yaml:"body_contains"`
 	SinceStart   *bool  `yaml:"since_start"`
 	TokenEnv     string `yaml:"token_env"`
 }
 
-func (g *GitLabNoteCheck) check(started time.Time) (string, error) {
-	base := g.URL
-	if base == "" {
-		base = os.Getenv("CI_API_V4_URL")
+type ghPost struct {
+	Body        string    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+	SubmittedAt time.Time `json:"submitted_at"`
+	User        struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+func (g *GitHubCommentCheck) check(started time.Time) (string, error) {
+	api := g.API
+	if api == "" {
+		api = os.Getenv("GITHUB_API_URL")
 	}
-	if base == "" {
-		base = "https://gitlab.com/api/v4"
+	if api == "" {
+		api = "https://api.github.com"
 	}
-	if g.Project == "" || g.MergeRequest == "" {
-		return "", errors.New("gitlab_note needs project and merge_request")
+	repo := g.Repo
+	if repo == "" {
+		repo = os.Getenv("GITHUB_REPOSITORY")
 	}
-	tokenEnv := g.TokenEnv
-	if tokenEnv == "" {
-		tokenEnv = "SHIPWITNESS_GITLAB_TOKEN"
-	}
-	token := os.Getenv(tokenEnv)
-	if token == "" {
-		return "", fmt.Errorf("set %s to a token that can read merge request notes", tokenEnv)
-	}
-	u := fmt.Sprintf("%s/projects/%s/merge_requests/%s/notes?sort=desc&order_by=created_at&per_page=100",
-		strings.TrimSuffix(base, "/"), url.PathEscape(g.Project), g.MergeRequest)
-	req, _ := http.NewRequest(http.MethodGet, u, nil)
-	req.Header.Set("PRIVATE-TOKEN", token)
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("GitLab notes API returned %d", resp.StatusCode)
-	}
-	var notes []struct {
-		Body      string    `json:"body"`
-		System    bool      `json:"system"`
-		CreatedAt time.Time `json:"created_at"`
-		Author    struct {
-			Username string `json:"username"`
-		} `json:"author"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&notes); err != nil {
-		return "", err
+	if repo == "" || g.PullRequest == "" {
+		return "", errors.New("github_comment needs repo (or GITHUB_REPOSITORY) and pull_request")
 	}
 	since := g.SinceStart == nil || *g.SinceStart
 	if since && started.IsZero() {
 		return "", errors.New("since_start needs the job's start time; pass --since or --started-at, or set since_start: false")
 	}
-	for _, n := range notes {
-		if n.System || (g.Author != "" && n.Author.Username != g.Author) || (since && n.CreatedAt.Before(started)) {
+	tokenEnv := g.TokenEnv
+	if tokenEnv == "" {
+		tokenEnv = "GITHUB_TOKEN"
+	}
+	token := os.Getenv(tokenEnv)
+	base := fmt.Sprintf("%s/repos/%s", strings.TrimSuffix(api, "/"), repo)
+
+	var posts []ghPost
+	for _, u := range []string{
+		fmt.Sprintf("%s/issues/%s/comments?per_page=100", base, url.PathEscape(g.PullRequest)),
+		fmt.Sprintf("%s/pulls/%s/reviews?per_page=100", base, url.PathEscape(g.PullRequest)),
+	} {
+		req, _ := http.NewRequest(http.MethodGet, u, nil)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+		if err != nil {
+			return "", err
+		}
+		var page []ghPost
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		resp.Body.Close()
+		if resp.StatusCode != 200 {
+			return "", fmt.Errorf("GitHub API returned %d for %s (set %s to a token that can read the pull request)", resp.StatusCode, u, tokenEnv)
+		}
+		if err != nil {
+			return "", err
+		}
+		posts = append(posts, page...)
+	}
+	for _, p := range posts {
+		at := p.CreatedAt
+		if at.IsZero() {
+			at = p.SubmittedAt
+		}
+		if (g.Author != "" && p.User.Login != g.Author) || (since && at.Before(started)) {
 			continue
 		}
-		if g.BodyContains != "" && !strings.Contains(n.Body, g.BodyContains) {
+		if g.BodyContains != "" && !strings.Contains(p.Body, g.BodyContains) {
 			continue
 		}
-		return fmt.Sprintf("found a note by %s at %s", n.Author.Username, n.CreatedAt.UTC().Format(time.RFC3339)), nil
+		return fmt.Sprintf("found a comment or review by %s at %s", p.User.Login, at.UTC().Format(time.RFC3339)), nil
 	}
 	who := "anyone"
 	if g.Author != "" {
 		who = g.Author
 	}
-	return "", fmt.Errorf("no note by %s on !%s since the job started, so the job reported success without posting", who, g.MergeRequest)
+	return "", fmt.Errorf("no comment or review by %s on #%s since the job started, so the job reported success without posting", who, g.PullRequest)
 }
 
 func firstLine(s string) string {

@@ -43,15 +43,16 @@ func TestSealCheckAndTamper(t *testing.T) {
 	}
 }
 
-func TestDetectGitLab(t *testing.T) {
-	t.Setenv("GITHUB_ACTIONS", "")
-	t.Setenv("GITLAB_CI", "true")
-	t.Setenv("CI_PROJECT_PATH", "group/repo")
-	t.Setenv("CI_MERGE_REQUEST_IID", "42")
-	t.Setenv("GITLAB_USER_LOGIN", "jdoe")
+func TestDetectGitHub(t *testing.T) {
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("GITHUB_REPOSITORY", "me/infra")
+	t.Setenv("GITHUB_RUN_ID", "99")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	t.Setenv("GITHUB_REF", "refs/pull/12/merge")
+	t.Setenv("GITHUB_ACTOR", "jdoe")
 	t.Setenv("SHIPWITNESS_ACTOR", "")
 	ci := DetectCI()
-	if ci.Provider != "gitlab" || ci.Project != "group/repo" || ci.MergeRequest != "42" {
+	if ci.Provider != "github" || ci.PullRequest != "12" || ci.JobURL != "https://github.com/me/infra/actions/runs/99" {
 		t.Errorf("ci %+v", ci)
 	}
 	if a := detectActor(ci); a.Kind != "human" || a.Name != "jdoe" {

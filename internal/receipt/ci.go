@@ -6,26 +6,20 @@ import (
 )
 
 type CI struct {
-	Provider     string `json:"provider"`
-	Project      string `json:"project,omitempty"`
-	Pipeline     string `json:"pipeline,omitempty"`
-	Job          string `json:"job,omitempty"`
-	JobURL       string `json:"job_url,omitempty"`
-	Commit       string `json:"commit,omitempty"`
-	Ref          string `json:"ref,omitempty"`
-	MergeRequest string `json:"merge_request,omitempty"`
-	TriggeredBy  string `json:"triggered_by,omitempty"`
+	Provider    string `json:"provider"`
+	Project     string `json:"project,omitempty"`
+	Pipeline    string `json:"pipeline,omitempty"`
+	Job         string `json:"job,omitempty"`
+	JobURL      string `json:"job_url,omitempty"`
+	Commit      string `json:"commit,omitempty"`
+	Ref         string `json:"ref,omitempty"`
+	PullRequest string `json:"pull_request,omitempty"`
+	TriggeredBy string `json:"triggered_by,omitempty"`
 }
 
 func DetectCI() CI {
 	e := os.Getenv
 	switch {
-	case e("GITLAB_CI") == "true":
-		return CI{
-			Provider: "gitlab", Project: e("CI_PROJECT_PATH"), Pipeline: e("CI_PIPELINE_ID"), Job: e("CI_JOB_ID"),
-			JobURL: e("CI_JOB_URL"), Commit: e("CI_COMMIT_SHA"), Ref: e("CI_COMMIT_REF_NAME"),
-			MergeRequest: e("CI_MERGE_REQUEST_IID"), TriggeredBy: e("GITLAB_USER_LOGIN"),
-		}
 	case e("GITHUB_ACTIONS") == "true":
 		ci := CI{
 			Provider: "github", Project: e("GITHUB_REPOSITORY"), Pipeline: e("GITHUB_RUN_ID"), Job: e("GITHUB_JOB"),
@@ -35,7 +29,7 @@ func DetectCI() CI {
 			ci.JobURL = strings.TrimSuffix(e("GITHUB_SERVER_URL"), "/") + "/" + ci.Project + "/actions/runs/" + ci.Pipeline
 		}
 		if strings.HasSuffix(e("GITHUB_REF"), "/merge") {
-			ci.MergeRequest = strings.Split(strings.TrimPrefix(e("GITHUB_REF"), "refs/pull/"), "/")[0]
+			ci.PullRequest = strings.Split(strings.TrimPrefix(e("GITHUB_REF"), "refs/pull/"), "/")[0]
 		}
 		return ci
 	}

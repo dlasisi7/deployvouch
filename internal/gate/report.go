@@ -11,7 +11,7 @@ var headline = map[Decision]string{
 	Denied:      "⛔ Shipwitness: blocked",
 }
 
-// Markdown renders the result for a merge request comment or job summary.
+// Markdown renders the result for a pull request comment or job summary.
 func Markdown(r Result) string {
 	var b strings.Builder
 	title := headline[r.Decision]
@@ -43,7 +43,7 @@ func Markdown(r Result) string {
 	}
 	switch r.Decision {
 	case NeedsReview:
-		b.WriteString("To apply, a reviewer runs the approve job (it sets `SHIPWITNESS_APPROVED_BY`). The approval is recorded in the receipt.\n")
+		b.WriteString("To apply, a reviewer approves this exact plan (for example through a protected environment). The approval is recorded in the receipt and only counts for this plan.\n")
 	case Denied:
 		b.WriteString("Blocked changes can't be approved in the pipeline. Fix the change, or add a waiver with a reason to `shipwitness.yaml` so it goes through code review.\n")
 	}

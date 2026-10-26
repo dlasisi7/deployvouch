@@ -227,20 +227,16 @@ func cmdVerify(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	// verify runs after the job it checks, so its own start time is too late. Without an explicit
-	// start, use the pipeline's creation time; with none at all, age checks fail instead of guessing.
+	// verify runs after the job it checks, so its own start time is too late. With no start
+	// given, age checks fail instead of guessing.
 	var started time.Time
 	switch {
 	case *since > 0:
 		started = time.Now().Add(-*since)
-	case *startedAt != "" || os.Getenv("CI_PIPELINE_CREATED_AT") != "":
-		s := *startedAt
-		if s == "" {
-			s = os.Getenv("CI_PIPELINE_CREATED_AT")
-		}
-		t, err := time.Parse(time.RFC3339, s)
+	case *startedAt != "":
+		t, err := time.Parse(time.RFC3339, *startedAt)
 		if err != nil {
-			return fail(fmt.Errorf("bad start time %q: %w", s, err))
+			return fail(fmt.Errorf("bad --started-at %q: %w", *startedAt, err))
 		}
 		started = t
 	}

@@ -86,28 +86,40 @@ func TestHTTPWithRetry(t *testing.T) {
 	}
 }
 
-func TestGitLabNote(t *testing.T) {
+func TestGitHubComment(t *testing.T) {
 	start := time.Now().UTC()
+	posted := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("PRIVATE-TOKEN") != "t" || !strings.Contains(r.URL.EscapedPath(), "/projects/group%2Frepo/merge_requests/7/notes") {
+		if r.Header.Get("Authorization") != "Bearer t" {
 			w.WriteHeader(401)
 			return
 		}
-		fmt.Fprintf(w, `[{"body":"old review","system":false,"created_at":%q,"author":{"username":"review-bot"}},
-		               {"body":"changed the description","system":true,"created_at":%q,"author":{"username":"review-bot"}}]`,
-			start.Add(-time.Hour).Format(time.RFC3339), start.Add(time.Minute).Format(time.RFC3339))
+		switch r.URL.Path {
+		case "/repos/me/infra/issues/7/comments":
+			fmt.Fprintf(w, `[{"body":"old review","created_at":%q,"user":{"login":"review-bot"}}]`, start.Add(-time.Hour).Format(time.RFC3339))
+		case "/repos/me/infra/pulls/7/reviews":
+			if posted {
+				fmt.Fprintf(w, `[{"body":"LGTM with notes","submitted_at":%q,"user":{"login":"review-bot"}}]`, start.Add(time.Minute).Format(time.RFC3339))
+				return
+			}
+			fmt.Fprint(w, `[]`)
+		default:
+			w.WriteHeader(404)
+		}
 	}))
 	defer srv.Close()
-	t.Setenv("SHIPWITNESS_GITLAB_TOKEN", "t")
-	rep := Run(load(t, `checks:
+	t.Setenv("GITHUB_TOKEN", "t")
+	spec := load(t, `checks:
   - name: reviewer posted
-    gitlab_note: { url: `+srv.URL+`, project: group/repo, merge_request: "7", author: review-bot }
-`), start)
-	if rep.Passed {
-		t.Fatal("an old note and a system note must not count as this run's review")
+    github_comment: { api: `+srv.URL+`, repo: me/infra, pull_request: "7", author: review-bot }
+`)
+	rep := Run(spec, start)
+	if rep.Passed || !strings.Contains(rep.Checks[0].Detail, "reported success without posting") {
+		t.Fatalf("an old comment must not count as this run's review: %+v", rep.Checks[0])
 	}
-	if !strings.Contains(rep.Checks[0].Detail, "reported success without posting") {
-		t.Errorf("detail: %s", rep.Checks[0].Detail)
+	posted = true
+	if rep := Run(spec, start); !rep.Passed {
+		t.Errorf("a review submitted after the start should pass: %+v", rep.Checks[0])
 	}
 }
 

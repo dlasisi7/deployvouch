@@ -16,12 +16,12 @@ type Spec struct {
 
 // Check is one expected outcome. Exactly one of the kinds is set.
 type Check struct {
-	Name       string           `yaml:"name"`
-	HTTP       *HTTPCheck       `yaml:"http"`
-	File       *FileCheck       `yaml:"file"`
-	Command    *CommandCheck    `yaml:"command"`
-	GitLabNote *GitLabNoteCheck `yaml:"gitlab_note"`
-	Retry      Retry            `yaml:"retry"`
+	Name          string              `yaml:"name"`
+	HTTP          *HTTPCheck          `yaml:"http"`
+	File          *FileCheck          `yaml:"file"`
+	Command       *CommandCheck       `yaml:"command"`
+	GitHubComment *GitHubCommentCheck `yaml:"github_comment"`
+	Retry         Retry               `yaml:"retry"`
 }
 
 // Retry covers outcomes that land a little after the job, like a deploy rolling out.
@@ -63,13 +63,13 @@ func Load(path string) (Spec, error) {
 	}
 	for i, c := range s.Checks {
 		n := 0
-		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitLabNote != nil} {
+		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil} {
 			if set {
 				n++
 			}
 		}
 		if n != 1 {
-			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, gitlab_note", path, i+1, c.Name)
+			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment", path, i+1, c.Name)
 		}
 		if c.Name == "" {
 			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
@@ -102,8 +102,8 @@ func expandCheck(c *Check) {
 	if f := c.File; f != nil {
 		f.Path = expand(f.Path)
 	}
-	if g := c.GitLabNote; g != nil {
-		g.URL, g.Project, g.MergeRequest = expand(g.URL), expand(g.Project), expand(g.MergeRequest)
+	if g := c.GitHubComment; g != nil {
+		g.API, g.Repo, g.PullRequest = expand(g.API), expand(g.Repo), expand(g.PullRequest)
 		g.Author, g.BodyContains = expand(g.Author), expand(g.BodyContains)
 	}
 }
@@ -154,9 +154,9 @@ func run(c Check, started time.Time) Outcome {
 	case c.Command != nil:
 		kind = "command"
 		msg, err = c.Command.check()
-	case c.GitLabNote != nil:
-		kind = "gitlab_note"
-		msg, err = c.GitLabNote.check(started)
+	case c.GitHubComment != nil:
+		kind = "github_comment"
+		msg, err = c.GitHubComment.check(started)
 	}
 	if err != nil {
 		return Outcome{Kind: kind, Passed: false, Detail: err.Error()}
