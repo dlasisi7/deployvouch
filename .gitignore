@@ -6,5 +6,8 @@
 *.tfstate*
 site/public/deployvouch.wasm
 site/public/wasm_exec.js
+site/public/example-gcp-k8s-plan.json
+site/public/demo.gif
+site/public/demo.png
 site/.wrangler/
 /dist/
