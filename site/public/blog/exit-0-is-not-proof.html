@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My deploy exited 0 and published nothing · DeployVouch</title>
+<meta name="description" content="Three times a job of mine reported success without doing its work. What went wrong each time, and the small tool I wrote to catch it.">
+<meta property="og:title" content="My deploy exited 0 and published nothing">
+<meta property="og:description" content="Three times a job of mine reported success without doing its work. What went wrong each time, and the small tool I wrote to catch it.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://deployvouch.com/blog/exit-0-is-not-proof">
+<link rel="canonical" href="https://deployvouch.com/blog/exit-0-is-not-proof">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0a0e1a;--panel:#121a2e;--ink:#e9edf7;--muted:#93a0bd;--line:#232d48;--accent:#5eead4;--blue:#7aa2ff;--code:#070b14;--code-ink:#cdd6f4}
+@media (prefers-color-scheme:light){:root{--bg:#f5f7fb;--panel:#fff;--ink:#0f1830;--muted:#55607c;--line:#dfe5f0;--accent:#0f9f8c;--blue:#2f6df6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--blue)}
+.wrap{max-width:720px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;color:var(--ink);text-decoration:none}
+.mark{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--blue));display:grid;place-items:center}
+.mark svg{width:15px;height:15px}
+header a.gh{color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 12px;background:var(--panel);text-decoration:none;font-weight:500;font-size:14px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.15;letter-spacing:-.8px;margin:34px 0 10px}
+h2{font-size:22px;letter-spacing:-.3px;margin:38px 0 8px}
+.by{color:var(--muted);font-size:14px;margin:0 0 28px}
+p{margin:0 0 18px}
+pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:0 0 20px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
+.bad{color:#ff8092}.ok{color:#56dba6}.dim{color:#7f8bab}
+footer{border-top:1px solid var(--line);margin-top:44px;padding:24px 0 40px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
+    <a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a>
+  </header>
+
+  <article>
+    <h1>My deploy exited 0 and published nothing</h1>
+    <p class="by">Oluwafunsho Lasisi · December 2026</p>
+
+    <p>I work in DevOps, and I run a side project on AWS in my spare time. Over a few months, three different jobs on that project told me they had succeeded when they had not. None of them crashed or printed an error I noticed, and none of them turned a pipeline red.</p>
+
+    <h2>The three times</h2>
+
+    <p><b>The page went up before its files.</b> The front end is static files in a bucket behind a CDN. A deploy syncs the assets and then copies the page that points at them. One day the page was copied first and the asset sync failed on a shell quoting mistake in an exclude flag. The steps carried on. The live page was now asking for files that were not there.</p>
+
+    <p><b>A copy step copied nothing.</b> A list of files was held in a shell variable and passed to a copy command. I was in zsh, which does not split an unquoted variable into words the way bash does. The command got one long name that matched no file. Nothing was copied and the step finished without complaint.</p>
+
+    <p><b>A queue was dead for seven hours.</b> A background worker stopped picking up jobs. Every status I looked at during that time said it was healthy, because the status only said the process existed. It was not checking whether any work was coming out.</p>
+
+    <p>I do a lot of this work with AI coding agents now, and that makes it worse. An agent reports "done" in confident, tidy sentences. It is reading the same exit code I am.</p>
+
+    <h2>What these have in common</h2>
+
+    <p>In each case the job answered the question "did the script finish?" and I heard the answer to "did the change happen?". Those are different questions. Exit code 0 only answers the first one.</p>
+
+    <p>Monitoring did not help, because monitoring watches the system over time. I wanted something that ran at the moment of the deploy, knew what that deploy was meant to leave behind, and went to look.</p>
+
+    <h2>What I built</h2>
+
+    <p>DeployVouch is a small command line tool. You write down what "done" means in a short file: this URL serves this version, this Kubernetes rollout finished, this bucket exists, the Terraform state matches the plan that was approved. Then you either wrap your deploy command with it or run it afterwards. If the command exits 0 and the outcomes are missing, DeployVouch exits 4 and says which one is missing.</p>
+
+    <p>Here is a real run against a local Kubernetes cluster. The image tag does not exist, and <code>kubectl</code> is happy anyway:</p>
+
+<pre>$ kubectl set image deployment/shop web=nginx:1.29.9
+deployment.apps/shop image updated
+<span class="ok">exit 0</span>
+
+$ deployvouch verify --checks checks.yaml
+<span class="bad">  [FAIL] the rollout finished: deployment default/shop: 3 old replica(s) are still running
+  [FAIL] every shop pod is running: probe output: items[*].status.phase is "Pending", expected "Running"</span>
+<span class="dim">deployvouch: receipt .deployvouch/receipts/verify-20261209T222048Z-5599f536864f2e15.json</span>
+<span class="bad">exit 4</span></pre>
+
+    <p>It does two more things. Before an apply, it reads the Terraform plan and blocks the changes you would regret, such as a database open to the internet or an admin grant on a whole project. And every run writes a signed receipt that says who or which agent made the change, what was checked, and what was found, so someone else can verify it later.</p>
+
+    <h2>Two rules I held to</h2>
+
+    <p><b>A check that cannot see must fail.</b> If the credentials are wrong or the cluster is unreachable, that is a failure. It is never taken as "nothing to report". The same goes for checking that something is gone: only a clear "not found" from the API counts.</p>
+
+    <p><b>You can start without trusting it.</b> The <code>verify</code> command only reads. You deploy the way you do today, then run it and see what it says. Nothing has to wrap your production apply until you decide it should.</p>
+
+    <h2>Where it stands</h2>
+
+    <p>It is early. It is open source under Apache 2.0, a single Go binary, with checks for AWS, GCP, Kubernetes, HTTP and Terraform state. AWS has had the most use. The GCP live check has only been tested against recorded answers so far, and I say so in the README.</p>
+
+    <p>You can watch the full run and try the plan gate in your browser at <a href="/">deployvouch.com</a>. The code is at <a href="https://github.com/dlasisi7/deployvouch">github.com/dlasisi7/deployvouch</a>.</p>
+
+    <p>If a job of yours has ever said success when it wasn't, I would like to hear what happened and how you found out. That is the list of checks I want to build next.</p>
+  </article>
+
+  <footer>DeployVouch · open source, Apache 2.0 · <a href="/">deployvouch.com</a></footer>
+</div>
+</body>
+</html>
