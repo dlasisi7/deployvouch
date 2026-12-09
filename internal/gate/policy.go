@@ -18,6 +18,8 @@ type Policy struct {
 	MaxDeletes int                   `yaml:"max_deletes"`
 	Rules      map[string]RuleConfig `yaml:"rules"`
 	Waivers    []Waiver              `yaml:"waivers"`
+	// External sets how findings from other scanners count. Errors need a review by default.
+	External External `yaml:"external"`
 }
 
 type RuleConfig struct {
@@ -92,6 +94,11 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 	for id, rc := range pol.Rules {
 		if rc.Severity != "" && rc.Severity != Info && rc.Severity != Review && rc.Severity != Deny {
 			return pol, fmt.Errorf("%s: rule %s has unknown severity %q (use info, review or deny)", path, id, rc.Severity)
+		}
+	}
+	for _, sev := range []Severity{pol.External.Error, pol.External.Warning, pol.External.Note} {
+		if sev != "" && sev != Info && sev != Review && sev != Deny {
+			return pol, fmt.Errorf("%s: external has unknown severity %q (use info, review or deny)", path, sev)
 		}
 	}
 	for i, w := range pol.Waivers {

@@ -27,6 +27,7 @@ type HTTPCheck struct {
 	Headers      map[string]string `yaml:"headers"`
 	Status       int               `yaml:"status"`
 	BodyContains string            `yaml:"body_contains"`
+	JSON         []Assert          `yaml:"json"`
 	Timeout      time.Duration     `yaml:"timeout"`
 }
 
@@ -61,6 +62,12 @@ func (h *HTTPCheck) check() (string, error) {
 	}
 	if h.BodyContains != "" && !strings.Contains(string(body), h.BodyContains) {
 		return "", fmt.Errorf("%s returned %d but the body does not contain %q", h.URL, resp.StatusCode, h.BodyContains)
+	}
+	if len(h.JSON) > 0 {
+		if err := checkJSON(body, h.JSON); err != nil {
+			return "", fmt.Errorf("%s returned %d but %v", h.URL, resp.StatusCode, err)
+		}
+		return fmt.Sprintf("%s returned %d and meets %d expectation(s)", h.URL, resp.StatusCode, len(h.JSON)), nil
 	}
 	return fmt.Sprintf("%s returned %d", h.URL, resp.StatusCode), nil
 }
@@ -124,6 +131,7 @@ type CommandCheck struct {
 	StdoutMatches  string        `yaml:"stdout_matches"`
 	NumberMin      *float64      `yaml:"number_min"`
 	NumberMax      *float64      `yaml:"number_max"`
+	JSON           []Assert      `yaml:"json"`
 	Timeout        time.Duration `yaml:"timeout"`
 }
 
@@ -169,6 +177,11 @@ func (c *CommandCheck) check() (string, error) {
 			return "", fmt.Errorf("probe output %q does not match %s", firstLine(stdout), c.StdoutMatches)
 		}
 	}
+	if len(c.JSON) > 0 {
+		if err := checkJSON(out.Bytes(), c.JSON); err != nil {
+			return "", fmt.Errorf("probe output: %v", err)
+		}
+	}
 	if c.NumberMin != nil || c.NumberMax != nil {
 		n, err := strconv.ParseFloat(firstLine(stdout), 64)
 		if err != nil {
@@ -181,6 +194,9 @@ func (c *CommandCheck) check() (string, error) {
 			return "", fmt.Errorf("probe returned %g, expected at most %g", n, *c.NumberMax)
 		}
 		return fmt.Sprintf("probe returned %g", n), nil
+	}
+	if len(c.JSON) > 0 {
+		return fmt.Sprintf("probe output meets %d expectation(s)", len(c.JSON)), nil
 	}
 	return fmt.Sprintf("probe passed: %s", firstLine(stdout)), nil
 }

@@ -1,30 +1,146 @@
 # Shipwitness
 
-A gate before infrastructure changes, and proof after.
+Your pipeline said success. Shipwitness checks that it happened.
 
 More and more infrastructure changes are made by pipelines, scripts and AI agents. They fail in two quiet ways:
 
-1. **They apply something dangerous.** An agent runs `terraform apply` on a plan that destroys a database, or opens Postgres to the internet, and nobody reads the plan.
-2. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the backup was never written, the review was never posted, the rows never synced.
+1. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add a third version of this: a final message that says the work is done when it isn't.
+2. **They apply something dangerous.** An agent runs `terraform apply` on a plan that destroys a database, and nobody read the plan.
 
-Shipwitness handles both, and writes a signed receipt for every decision so you can prove to an auditor what happened.
+Shipwitness checks the outcome independently of the job that claims it, gates the plan before apply, and writes a signed, standard-format receipt of both.
 
-> Status: early (v0.1). The gate rules cover AWS first. Expect the format of receipts to settle before 1.0.
+> Status: early (v0.2, pre-release). The gate rules cover AWS first.
 
 ## What it does
 
 | Command | When | What it does |
 |---|---|---|
-| `shipwitness gate` | Before apply | Reads a real Terraform plan and returns **allow**, **review** (needs a human) or **deny**, with a report you can post on the pull request. |
 | `shipwitness run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
-| `shipwitness verify` | After a job | The same checks, without wrapping the job. |
-| `shipwitness receipt verify` | Anytime | Confirms a receipt has not been edited, and checks its signature. |
+| `shipwitness verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
+| `shipwitness gate` | Before apply | Reads a real Terraform plan, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
+| `shipwitness receipt verify` | Anytime | Checks a receipt's signature. |
 
 ## Quick start
 
 ```sh
 go install github.com/dlasisi7/shipwitness/cmd/shipwitness@latest
+```
 
+```yaml
+# shipwitness.checks.yaml
+checks:
+  - name: the plan that was approved is what the state now holds
+    terraform_applied: { plan: plan.json, dir: ., sha256: "${PLAN_SHA256}" }
+  - name: the new version is live
+    http:
+      url: https://example.com/release.json
+      json: [{ path: sha, equals: "${GITHUB_SHA}" }]
+```
+
+```sh
+shipwitness run --checks shipwitness.checks.yaml -- terraform apply -input=false tfplan
+```
+
+```
+  [FAIL] the plan that was approved is what the state now holds: the plan (sha256 00b9e1c030ef) was not fully applied, 4 problem(s): aws_ecs_service.service["jobs-schedule"] does not have the planned value for desired_count; ...
+shipwitness: the command exited 0, but its expected outcomes did not happen
+```
+
+## Proving a job did its work
+
+A check states one outcome. The job passes only if it exits 0 and every check passes.
+
+| Check | Proves |
+|---|---|
+| `terraform_applied` | Every resource the plan would create or change is in the state with the values the plan promised, and every resource it would destroy is gone. Catches a skipped apply, a half apply, and an apply of a different plan. |
+| `aws_resource` | A live AWS resource exists with the properties you expect, or is gone. Reads through the Cloud Control API, so one check type covers most resource types. |
+| `http` | A URL answers with the status, body or JSON fields you expect. Retries cover rollouts. |
+| `command` | Any probe (`aws`, `kubectl`, `psql`) returns the output, number or JSON fields you expect. |
+| `file` | A file or directory exists, has a minimum size, and was written by this job. |
+| `github_comment` | A bot or reviewer really commented on or reviewed the pull request. |
+
+See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
+
+### Did the approved plan land
+
+```yaml
+- terraform_applied:
+    plan: plan.json                          # terraform show -json tfplan, the plan that was gated
+    dir: .                                   # or state: state.json (terraform show -json, after apply)
+    sha256: "${PLAN_SHA256}"                 # optional: the plan hash the gate reported
+```
+
+For a create, every value the plan knew in advance is compared with the state. For an update, only the attributes the plan set out to change are compared, because providers carry read-only values (an RDS `latest_restorable_time`) through a plan and those move on their own. Attribute values are never printed, only names. `presence_only: true` skips values.
+
+Run it straight after the apply. It reads the state Terraform recorded, so pair it with an `aws_resource` or `http` check when you need proof from the live system as well.
+
+### Live AWS state
+
+```yaml
+- aws_resource:
+    type: AWS::S3::Bucket
+    id: my-bucket
+    expect: [{ path: PublicAccessBlockConfiguration.BlockPublicAcls, equals: true }]
+- aws_resource: { type: AWS::EKS::Cluster, id: old-cluster, absent: true }
+```
+
+Needs the `aws` CLI and credentials that can read the resource. If the read fails for any reason other than "not found" (expired credentials, access denied), the check fails: an error is never taken as proof that something is gone.
+
+### JSON expectations
+
+`http`, `command` and `aws_resource` take a list of expectations. Each has a `path` and one or more of `equals`, `not_equals`, `contains`, `matches`, `min`, `max`, `exists`.
+
+```yaml
+- command:
+    run: aws ecs describe-services --cluster prod --services api web --output json
+    json:
+      - { path: failures, equals: [] }
+      - { path: "services[*].deployments[0].rolloutState", equals: COMPLETED }
+      - { path: "services[serviceName=api].runningCount", min: 2 }
+```
+
+Paths: `a.b`, `a[0]`, `a[*]` (every element must pass), `a[any]` (at least one must pass), `a[name=web]` (elements whose field equals a value). A path that reaches nothing fails, so an empty list can't pass an "every element is healthy" check.
+
+Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers, ids and expected values (`$$` for a literal `$`). In `stdout_matches` and `matches`, values from the environment and `$$` are matched literally, not as regex. Command probes are passed to the shell as written.
+
+`verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
+
+## What it can and can't protect against
+
+Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps runs without any `SHIPWITNESS_` secret (the signing key, approvals, tokens), without the `github_comment` token, and without anything you list under `withhold:` in the checks file. Shipwitness doesn't guess which of your variables are secret, so list the credentials your checks use. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` pass through. Command probes are part of the checker, so they see the full environment.
+
+```yaml
+withhold: [API_TOKEN]
+checks:
+  - http: { url: https://api.example.com/version, headers: { Authorization: "Bearer ${API_TOKEN}" } }
+```
+
+A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
+
+That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps. If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
+
+## Receipts
+
+Every gate and run writes a receipt to `.shipwitness/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, signed with Ed25519, so supply-chain tooling that reads attestations can read these.
+
+- **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
+- **Predicate**: who made the change, the CI run and pull request, every finding and waiver, every check result, the approver, and the outcome.
+
+```sh
+shipwitness keygen                      # prints SHIPWITNESS_SIGNING_KEY and SHIPWITNESS_PUBLIC_KEY
+shipwitness receipt verify --public-key "$SHIPWITNESS_PUBLIC_KEY" .shipwitness/receipts/*.json
+shipwitness receipt show <receipt.json> # the statement, readable
+```
+
+Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit; anyone with it can verify a receipt and nobody can forge one. `receipt verify` without a key reports `UNVERIFIED` and exits 1, because nothing was proven.
+
+Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:claude-code` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
+
+Receipts from v0.1 used a different format and are not read by v0.2.
+
+## The gate
+
+```sh
 terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
 shipwitness gate --plan plan.json
@@ -33,12 +149,24 @@ shipwitness gate --plan plan.json
 ```
 shipwitness gate: DENY (create 7, update 0, replace 0, destroy 0)
   [DENY] SW005 aws_db_instance.orders (create): publicly_accessible becomes true, so the database gets a public endpoint.
-  [DENY] SW004 aws_iam_policy.admin (create): Grants every action on every resource (Action * and Resource *), which is full admin.
   [DENY] SW003 aws_security_group.db (create): Opens port 5432 (PostgreSQL) to 0.0.0.0/0, which is the whole internet.
   [REVIEW] SW006 aws_db_instance.orders (create): storage_encrypted is false, so data is stored unencrypted.
 ```
 
-## The gate rules
+An **allow** means no enabled rule found a change that needs review. It is a statement about these rules and this policy, not a guarantee that the change is safe.
+
+### Bring your own scanner
+
+The built-in rules are a short list aimed at destructive and exposing changes. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
+
+```sh
+checkov -f plan.json -o sarif --output-file-path .   # or trivy config --format sarif
+shipwitness gate --plan plan.json --sarif results_sarif.sarif
+```
+
+A scanner `error` needs a review by default; warnings and notes are recorded but don't block. Change that under `gate.external` in the policy (`error: deny`). Waive a finding by `rule: "Checkov:CKV_AWS_20"` and its `file:line` address. Suppressed and passing results are skipped. A SARIF file with no runs is refused, since it means the scanner didn't run. With `--sarif`, an approval names `approval_digest` (the plan and the scan results together), so it doesn't carry over to the same plan with different findings.
+
+### Built-in rules
 
 | Rule | Default | Catches |
 |---|---|---|
@@ -63,53 +191,9 @@ A **review** decision can be approved in the pipeline. An approval names the has
 
 In CI, read the policy from the target branch with `--policy-ref`. Otherwise a change could add a waiver for itself in the same pull request. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
 
-## Proving a job did its work
-
-```yaml
-# shipwitness.checks.yaml
-checks:
-  - name: tonight's backup was written by this job
-    file: { path: backups/db.sql.gz, min_bytes: 1048576, newer_than_start: true }
-  - name: the AI reviewer actually posted its review
-    github_comment: { author: "review-bot[bot]" }  # the pull request comes from the workflow
-```
-
-```sh
-shipwitness run --checks shipwitness.checks.yaml -- ./backup.sh
-```
-
-Check types: `http` (status and body, with retries for rollouts), `file` (exists, size, written by this job), `command` (any probe, such as a SQL count, with number bounds), `github_comment` (a bot or reviewer really commented on or reviewed the pull request). See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
-
-Only the `${VAR}` form is filled in from the environment, in URLs, paths, headers and match strings (`$$` for a literal `$`). In `stdout_matches`, values from the environment and `$$` are matched literally, not as regex. Command probes are passed to the shell as written.
-
-`verify` runs after the job it checks, so it needs to know when that job started: `--since 30m`, or `--started-at <RFC 3339>`. Without one, checks like `newer_than_start` fail with a clear message rather than guess.
-
-## What it can and can't protect against
-
-Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps runs without any `SHIPWITNESS_` secret (the signing key, approvals, tokens), without the `github_comment` token, and without anything you list under `withhold:` in the checks file. Shipwitness doesn't guess which of your variables are secret, so list the credentials your checks use. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` pass through. Command probes are part of the checker, so they see the full environment.
-
-```yaml
-withhold: [API_TOKEN]
-checks:
-  - http: { url: https://api.example.com/version, headers: { Authorization: "Bearer ${API_TOKEN}" } }
-```
-
-A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
-
-That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps. If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
-
-## Receipts
-
-Every gate and run writes a JSON receipt to `.shipwitness/receipts/`: who made the change, the CI pipeline, commit and pull request, the plan hash, every finding and waiver, every check result, and the approver.
-
-- Set `SHIPWITNESS_SIGNING_KEY` and receipts are signed (HMAC-SHA256). `shipwitness receipt verify` catches any edit.
-- Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:claude-code` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
-
-Receipts are designed as change-management evidence for SOC 2 and similar audits.
-
 ## GitHub Actions
 
-`action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@v0.1.0` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision` and `plan-sha256`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved plan hash, so a different plan can't ride on the approval. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
+`action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `shipwitness run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
 
 ## Exit codes
 
@@ -125,10 +209,10 @@ Receipts are designed as change-management evidence for SOC 2 and similar audits
 ## Roadmap
 
 - Release binaries and a container image
+- Receipt export to OSCAL assessment results for compliance tools
+- Registering receipts with a transparency log (SCITT)
+- Live-state checks for GCP, Azure and Kubernetes
 - Posting the gate report as a pull request comment
-- Database migration checks (locks on large tables, destructive DDL)
-- More cloud rules (GCP, Azure) and Kubernetes manifests
-- Receipt export for compliance tools
 
 ## License
 

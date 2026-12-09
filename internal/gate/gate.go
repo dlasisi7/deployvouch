@@ -1,4 +1,4 @@
-// Package gate decides whether a Terraform plan is safe to apply.
+// Package gate decides whether a Terraform plan may be applied under a policy.
 package gate
 
 import (
@@ -39,6 +39,8 @@ type Finding struct {
 	Waived   bool     `json:"waived,omitempty"`
 	Notice   bool     `json:"notice,omitempty"`
 	Reason   string   `json:"waiver_reason,omitempty"`
+	// External marks a finding that came from another scanner's SARIF, not a built-in rule.
+	External bool `json:"external,omitempty"`
 }
 
 type Result struct {
@@ -48,6 +50,10 @@ type Result struct {
 	Decision         Decision  `json:"decision"`
 	ApprovedBy       string    `json:"approved_by,omitempty"`
 	ApprovalRejected string    `json:"approval_rejected,omitempty"`
+	// ApprovalDigest is what an approval must name: the plan hash, combined with any scans.
+	ApprovalDigest string `json:"approval_digest,omitempty"`
+	// Scans are the sha256 of each external scanner result that was merged in.
+	Scans map[string]string `json:"scans,omitempty"`
 }
 
 // Approval is a human sign-off on one exact plan. It only counts for the plan whose hash it names.
@@ -91,7 +97,7 @@ func ParsePlan(name string, raw []byte) (*tfjson.Plan, string, error) {
 // Evaluate runs every enabled rule, applies waivers and severity overrides, and decides.
 // A review decision becomes allow with an approval for this exact plan; a deny never does,
 // because the only way past a deny is a waiver in the policy file.
-func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval) Result {
+func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval, external ...Finding) Result {
 	res := Result{PlanSHA256: planSHA, Findings: []Finding{}}
 	for _, rc := range p.ResourceChanges {
 		if rc == nil || rc.Change == nil || rc.Mode != tfjson.ManagedResourceMode {
@@ -117,18 +123,19 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval) Res
 		}
 		found = append(found, r.Check(p, pol)...)
 	}
+	found = append(found, external...)
 
 	worst := Info
 	for _, f := range found {
 		if s, ok := pol.severity(f.Rule); ok {
 			// An override retunes the rule's normal severity. It never lowers a finding the
 			// rule escalated itself, like a destroy with no final snapshot.
-			if rank[f.Severity] > rank[defaultSeverity[f.Rule]] && rank[s] < rank[f.Severity] {
+			if !f.External && rank[f.Severity] > rank[defaultSeverity[f.Rule]] && rank[s] < rank[f.Severity] {
 				s = f.Severity
 			}
 			f.Severity = s
 		}
-		f.Notice = f.Severity == Info && defaultSeverity[f.Rule] == Info
+		f.Notice = f.Severity == Info && !f.External && defaultSeverity[f.Rule] == Info
 		if reason, ok := pol.waiver(f.Rule, f.Address); ok {
 			f.Waived, f.Reason = true, reason
 		} else if rank[f.Severity] > rank[worst] {

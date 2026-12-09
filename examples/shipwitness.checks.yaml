@@ -1,11 +1,34 @@
 # Expected outcomes for `shipwitness run --checks shipwitness.checks.yaml -- <job>`.
 # The job passes only if it exits 0 AND every check passes.
 checks:
+  - name: the approved plan is what the state now holds
+    terraform_applied:
+      plan: plan.json
+      dir: .
+      sha256: "${PLAN_SHA256}"
+
   - name: the new version is live
     http:
-      url: https://api.example.com/version
-      body_contains: "${GITHUB_SHA}"
+      url: https://api.example.com/release.json
+      json: [{ path: sha, equals: "${GITHUB_SHA}" }]
     retry: { attempts: 10, interval: 15s }
+
+  - name: every service finished rolling out
+    command:
+      run: aws ecs describe-services --cluster prod --services api web --output json
+      json:
+        - { path: failures, equals: [] }
+        - { path: "services[*].deployments[0].rolloutState", equals: COMPLETED }
+    retry: { attempts: 20, interval: 15s }
+
+  - name: the bucket still blocks public access
+    aws_resource:
+      type: AWS::S3::Bucket
+      id: my-app-uploads
+      expect: [{ path: PublicAccessBlockConfiguration.BlockPublicAcls, equals: true }]
+
+  - name: the old cluster is really gone
+    aws_resource: { type: AWS::EKS::Cluster, id: legacy, absent: true }
 
   - name: tonight's backup was written by this job
     file:

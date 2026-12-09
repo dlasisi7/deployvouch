@@ -6,7 +6,7 @@ import (
 )
 
 var headline = map[Decision]string{
-	Allow:       "✅ Shipwitness: safe to apply",
+	Allow:       "✅ Shipwitness: no blocking findings under this policy",
 	NeedsReview: "⚠️ Shipwitness: needs a human approval before apply",
 	Denied:      "⛔ Shipwitness: blocked",
 }
@@ -24,25 +24,25 @@ func Markdown(r Result) string {
 
 	active, notices, waived := split(r.Findings)
 	if len(active) == 0 {
-		b.WriteString("No risky changes found.\n\n")
+		b.WriteString("None of the enabled rules found a change that needs review. This covers the rules listed in the README, not every possible risk.\n\n")
 	} else {
 		b.WriteString("| | Rule | Resource | Action | Why |\n|---|---|---|---|---|\n")
 		for _, f := range active {
-			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", icon(f.Severity), f.Rule, f.Address, f.Action, f.Message)
+			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", icon(f.Severity), cell(f.Rule), cell(f.Address), f.Action, cell(f.Message))
 		}
 		b.WriteString("\n")
 	}
 	if len(notices) > 0 {
 		b.WriteString("<details><summary>Notices</summary>\n\n| Rule | Resource | Note |\n|---|---|---|\n")
 		for _, f := range notices {
-			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", f.Rule, f.Address, f.Message)
+			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", cell(f.Rule), cell(f.Address), cell(f.Message))
 		}
 		b.WriteString("\n</details>\n\n")
 	}
 	if len(waived) > 0 {
 		b.WriteString("<details><summary>Waived by policy</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
 		for _, f := range waived {
-			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", f.Rule, f.Address, f.Reason)
+			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", cell(f.Rule), cell(f.Address), cell(f.Reason))
 		}
 		b.WriteString("\n</details>\n\n")
 	}
@@ -108,3 +108,8 @@ func short(sha string) string {
 	}
 	return sha
 }
+
+// cell keeps text from a scanner or a waiver inside one markdown table cell.
+var cellEscape = strings.NewReplacer("\r", " ", "\n", " ", "|", "\\|", "<", "&lt;", ">", "&gt;", "`", "'")
+
+func cell(s string) string { return cellEscape.Replace(s) }
