@@ -1,5 +1,9 @@
 # A deploy that exits 0 and publishes nothing
 
+![The deploy script exits 0 with nothing published, DeployVouch exits 4, and after the build is fixed it exits 0](demo.gif)
+
+To run it yourself:
+
 No cloud account needed.
 
 ```sh
