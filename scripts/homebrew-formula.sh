@@ -10,6 +10,10 @@ sum() {
   [ -n "$s" ] || { echo "no checksum for $1 in $sums" >&2; exit 1; }
   echo "$s"
 }
+mac_arm="$(sum darwin_arm64)"
+mac_intel="$(sum darwin_amd64)"
+linux_arm="$(sum linux_arm64)"
+linux_intel="$(sum linux_amd64)"
 cat <<RUBY
 class Deployvouch < Formula
   desc "Checks that a deploy really happened, gates Terraform plans, signs a receipt"
@@ -20,22 +24,22 @@ class Deployvouch < Formula
   on_macos do
     on_arm do
       url "$base/deployvouch_darwin_arm64.tar.gz"
-      sha256 "$(sum darwin_arm64)"
+      sha256 "$mac_arm"
     end
     on_intel do
       url "$base/deployvouch_darwin_amd64.tar.gz"
-      sha256 "$(sum darwin_amd64)"
+      sha256 "$mac_intel"
     end
   end
 
   on_linux do
     on_arm do
       url "$base/deployvouch_linux_arm64.tar.gz"
-      sha256 "$(sum linux_arm64)"
+      sha256 "$linux_arm"
     end
     on_intel do
       url "$base/deployvouch_linux_amd64.tar.gz"
-      sha256 "$(sum linux_amd64)"
+      sha256 "$linux_intel"
     end
   end
 
