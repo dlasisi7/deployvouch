@@ -35,8 +35,8 @@ brew install dlasisi7/tap/deployvouch
 A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
 
 ```sh
-curl -sSL https://github.com/dlasisi7/deployvouch/releases/latest/download/deployvouch_linux_amd64.tar.gz | tar xz deployvouch
-sudo mv deployvouch /usr/local/bin/
+curl -sSL https://github.com/dlasisi7/deployvouch/releases/latest/download/deployvouch_linux_amd64.tar.gz | tar xz deployvouch dv
+sudo mv deployvouch dv /usr/local/bin/
 ```
 
 Or with Go:
@@ -44,6 +44,8 @@ Or with Go:
 ```sh
 go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 ```
+
+Homebrew and the release archives also install `dv`, the same program under a shorter name: `dv verify --checks checks.yaml`. With `go install`, add `alias dv=deployvouch` to your shell if you want it.
 
 ## Quick start
 

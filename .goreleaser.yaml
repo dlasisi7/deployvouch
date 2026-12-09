@@ -1,13 +1,19 @@
 version: 2
 project_name: deployvouch
 builds:
-  - main: ./cmd/deployvouch
+  - &build
+    id: deployvouch
+    main: ./cmd/deployvouch
     binary: deployvouch
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version={{ .Version }}"]
+  # The same program under a short name.
+  - <<: *build
+    id: dv
+    binary: dv
 archives:
   - name_template: "deployvouch_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
