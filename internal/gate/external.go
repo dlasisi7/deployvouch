@@ -56,8 +56,11 @@ type sarif struct {
 			Message struct {
 				Text string `json:"text"`
 			} `json:"message"`
-			Suppressions []json.RawMessage `json:"suppressions"`
-			Locations    []struct {
+			Suppressions []struct {
+				Status        string `json:"status"`
+				Justification string `json:"justification"`
+			} `json:"suppressions"`
+			Locations []struct {
 				PhysicalLocation struct {
 					ArtifactLocation struct {
 						URI string `json:"uri"`
@@ -71,9 +74,7 @@ type sarif struct {
 	} `json:"runs"`
 }
 
-// LoadSARIF reads findings from another scanner (Checkov, Trivy, KICS, tfsec all write SARIF)
-// so they go through the same decision, waivers and receipt as the built-in rules. It returns
-// the file's sha256 for the receipt.
+// LoadSARIF reads another scanner's findings and returns the file's sha256 for the receipt.
 func LoadSARIF(path string, pol Policy) ([]Finding, string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -98,8 +99,18 @@ func LoadSARIF(path string, pol Policy) ([]Finding, string, error) {
 			defaults[r.ID] = r.DefaultConfiguration.Level
 		}
 		for _, r := range run.Results {
-			if len(r.Suppressions) > 0 || (r.Kind != "" && r.Kind != "fail") {
+			if r.Kind != "" && r.Kind != "fail" {
 				continue
+			}
+			// A skip comment in the scanned code still shows up, as waived, so it can't hide a finding.
+			suppressed, why := len(r.Suppressions) > 0, "suppressed in the scanner"
+			for _, s := range r.Suppressions {
+				if s.Status == "underReview" || s.Status == "rejected" {
+					suppressed = false
+				}
+				if s.Justification != "" {
+					why = "suppressed in the scanner: " + s.Justification
+				}
 			}
 			// SARIF lets a result name its rule by ruleId, rule.id, or an index into the rule list.
 			id := r.RuleID
@@ -132,6 +143,9 @@ func LoadSARIF(path string, pol Policy) ([]Finding, string, error) {
 				Rule: tool + ":" + id, Severity: pol.External.severity(level), Address: addr,
 				Action: "scan", Message: r.Message.Text, External: true,
 			})
+			if suppressed {
+				out[len(out)-1].Waived, out[len(out)-1].Reason = true, why
+			}
 		}
 	}
 	sum := sha256.Sum256(raw)

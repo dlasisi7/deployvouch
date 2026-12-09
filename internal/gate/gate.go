@@ -123,11 +123,16 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval, ext
 		}
 		found = append(found, r.Check(p, pol)...)
 	}
-	found = append(found, external...)
+	for _, f := range external {
+		if pol.enabled(f.Rule) {
+			found = append(found, f)
+		}
+	}
 
 	worst := Info
 	for _, f := range found {
-		if s, ok := pol.severity(f.Rule); ok {
+		s, tuned := pol.severity(f.Rule)
+		if tuned {
 			// An override retunes the rule's normal severity. It never lowers a finding the
 			// rule escalated itself, like a destroy with no final snapshot.
 			if !f.External && rank[f.Severity] > rank[defaultSeverity[f.Rule]] && rank[s] < rank[f.Severity] {
@@ -135,8 +140,9 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval, ext
 			}
 			f.Severity = s
 		}
-		f.Notice = f.Severity == Info && !f.External && defaultSeverity[f.Rule] == Info
-		if reason, ok := pol.waiver(f.Rule, f.Address); ok {
+		f.Notice = f.Severity == Info && ((f.External && !tuned) || (!f.External && defaultSeverity[f.Rule] == Info))
+		if f.Waived {
+		} else if reason, ok := pol.waiver(f.Rule, f.Address); ok {
 			f.Waived, f.Reason = true, reason
 		} else if rank[f.Severity] > rank[worst] {
 			worst = f.Severity
@@ -158,7 +164,7 @@ func Evaluate(p *tfjson.Plan, planSHA string, pol Policy, approval Approval, ext
 		switch {
 		case approval.By == "":
 		case approval.PlanSHA != planSHA:
-			res.ApprovalRejected = fmt.Sprintf("the approval from %s was for a different plan, so it does not count", approval.By)
+			res.ApprovalRejected = fmt.Sprintf("the approval from %s names a different plan or different scanner results, so it does not count", approval.By)
 		default:
 			res.Decision, res.ApprovedBy = Allow, approval.By
 		}

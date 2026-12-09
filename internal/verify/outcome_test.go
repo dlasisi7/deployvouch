@@ -339,3 +339,37 @@ func TestUnsetVariableDoesNotTurnAConditionOff(t *testing.T) {
 		}
 	}
 }
+
+func TestNullPathVariablesAndAbsence(t *testing.T) {
+	load := func(body string) (Spec, error) {
+		p := filepath.Join(t.TempDir(), "c.yaml")
+		os.WriteFile(p, []byte(body), 0o644)
+		return Load(p)
+	}
+	spec, err := load("checks:\n  - command:\n      run: echo\n      json:\n        - { path: a, equals: null }\n        - { path: b, not_equals: null }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := spec.Checks[0].Command.JSON
+	if as[0].check(map[string]any{"a": nil}) != nil || as[0].check(map[string]any{"a": 1.0}) == nil {
+		t.Error("equals: null should match only null")
+	}
+	if as[1].check(map[string]any{"b": "x"}) != nil || as[1].check(map[string]any{"b": nil}) == nil {
+		t.Error("not_equals: null should reject null")
+	}
+
+	t.Setenv("SW_STAGE", "prod")
+	os.Unsetenv("SW_UNSET_SVC")
+	if _, err := load("checks:\n  - command:\n      run: echo\n      json: [{ path: \"${SW_STAGE}.url\", exists: true }]\n"); err != nil {
+		t.Errorf("a variable in a path should load: %v", err)
+	}
+	for _, bad := range []string{
+		"json: [{ path: \"s[name=${SW_UNSET_SVC}].status\", equals: up }]",
+		"json: [{ path: a, exists: false, equals: 1 }]",
+		"json: [{ path: a, equal: 1 }]",
+	} {
+		if _, err := load("checks:\n  - command:\n      run: echo\n      " + bad + "\n"); err == nil {
+			t.Errorf("%s should be refused", bad)
+		}
+	}
+}

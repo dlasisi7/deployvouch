@@ -87,10 +87,7 @@ func (a *AWSResourceCheck) check() (string, error) {
 	return fmt.Sprintf("%s %s exists and meets %d expectation(s)", a.Type, a.ID, len(a.Expect)), nil
 }
 
-// TerraformAppliedCheck proves a plan was really applied: every resource the plan said it would
-// create or change is in the state with the values the plan promised, and every resource it
-// said it would destroy is gone. A job that skipped apply, applied half, or applied a
-// different plan fails here even when it exits 0.
+// TerraformAppliedCheck compares an approved plan with the state after apply.
 type TerraformAppliedCheck struct {
 	Plan string `yaml:"plan"`
 	// State is the output of `terraform show -json` after the apply. Leave it empty and set Dir
@@ -253,10 +250,8 @@ func collect(m *tfjson.StateModule, into map[string]map[string]any) {
 	}
 }
 
-// differing names the top-level attributes that do not hold what the plan promised. For an
-// update only the attributes the plan set out to change are compared: providers carry read-only
-// values such as an RDS latest_restorable_time through a plan unchanged, and those move on their
-// own. Values are never returned, since they may be secrets.
+// differing names attributes that do not hold what the plan promised. It never returns values.
+// Updates compare only what the plan changes, since read-only values drift on their own.
 func differing(c *tfjson.Change, got map[string]any) []string {
 	after, ok := c.After.(map[string]any)
 	if !ok {

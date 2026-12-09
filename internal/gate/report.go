@@ -22,6 +22,10 @@ func Markdown(r Result) string {
 	fmt.Fprintf(&b, "Plan: %d to create, %d to update, %d to replace, %d to destroy. `sha256:%s`\n\n",
 		r.Changes.Create, r.Changes.Update, r.Changes.Replace, r.Changes.Delete, short(r.PlanSHA256))
 
+	if r.ApprovalDigest != "" && r.ApprovalDigest != r.PlanSHA256 {
+		fmt.Fprintf(&b, "Scanner results were judged with this plan, so an approval names both: `%s`\n\n", r.ApprovalDigest)
+	}
+
 	active, notices, waived := split(r.Findings)
 	if len(active) == 0 {
 		b.WriteString("None of the enabled rules found a change that needs review. This covers the rules listed in the README, not every possible risk.\n\n")
@@ -40,7 +44,7 @@ func Markdown(r Result) string {
 		b.WriteString("\n</details>\n\n")
 	}
 	if len(waived) > 0 {
-		b.WriteString("<details><summary>Waived by policy</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
+		b.WriteString("<details><summary>Waived or suppressed</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
 		for _, f := range waived {
 			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", cell(f.Rule), cell(f.Address), cell(f.Reason))
 		}
@@ -72,6 +76,9 @@ func Text(r Result) string {
 	}
 	if r.ApprovedBy != "" {
 		fmt.Fprintf(&b, "  approved by %s\n", r.ApprovedBy)
+	}
+	if r.Decision == NeedsReview && r.ApprovalDigest != "" && r.ApprovalDigest != r.PlanSHA256 {
+		fmt.Fprintf(&b, "  an approval must name %s (the plan with its scanner results)\n", r.ApprovalDigest)
 	}
 	return b.String()
 }

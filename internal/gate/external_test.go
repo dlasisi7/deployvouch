@@ -35,8 +35,8 @@ func TestSARIFFindingsJoinTheDecision(t *testing.T) {
 	if err != nil || len(sum) != 64 {
 		t.Fatal(err)
 	}
-	if len(found) != 2 {
-		t.Fatalf("suppressed and passing results must be skipped, got %d", len(found))
+	if len(found) != 3 || !found[2].Waived {
+		t.Fatalf("a passing result is skipped and a suppressed one is kept as waived, got %+v", found)
 	}
 	res := Evaluate(p, sha, pol, Approval{}, found...)
 	if res.Decision != NeedsReview {
@@ -85,5 +85,37 @@ func TestSARIFRuleByIndexAndOddLocations(t *testing.T) {
 		if strings.Contains(line, "line one") && (strings.Count(line, "|")-strings.Count(line, `\|`)) != 6 {
 			t.Errorf("a scanner message must stay in one table cell: %q", line)
 		}
+	}
+}
+
+func TestScannerFindingsStayVisibleAndTunable(t *testing.T) {
+	p, sha, _ := ParsePlan("clean", []byte(`{"format_version":"1.2","terraform_version":"1.9.0","planned_values":{"root_module":{}},"resource_changes":[]}`))
+	pol := DefaultPolicy()
+	found, _, _ := LoadSARIF(write(t, checkov), pol)
+	res := Evaluate(p, "bound", pol, Approval{By: "sam", PlanSHA: sha}, found...)
+	res.PlanSHA256, res.ApprovalDigest = sha, "bound"
+	md := Markdown(res)
+	for _, want := range []string{"CKV_AWS_18", "CKV_AWS_21", "Waived or suppressed", "`bound`"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("the report should show %s:\n%s", want, md)
+		}
+	}
+	if !strings.Contains(res.ApprovalRejected, "scanner results") {
+		t.Errorf("approving only the plan hash should say scanner results differ, got %q", res.ApprovalRejected)
+	}
+
+	rejected := strings.Replace(checkov, `{"kind":"inSource"}`, `{"kind":"external","status":"rejected"}`, 1)
+	found, _, _ = LoadSARIF(write(t, rejected), pol)
+	if found[2].Waived {
+		t.Error("a rejected suppression does not suppress")
+	}
+
+	off, err := ParsePolicy("p", []byte("gate:\n  rules:\n    \"Checkov:CKV_AWS_20\": { enabled: false }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, _, _ = LoadSARIF(write(t, checkov), off)
+	if res := Evaluate(p, sha, off, Approval{}, found...); res.Decision != Allow {
+		t.Errorf("a scanner rule switched off in policy should not count, got %s", res.Decision)
 	}
 }

@@ -79,8 +79,8 @@ func New(kind, version, outcome string, detail interface{}, subjects []Subject) 
 	ci := DetectCI()
 	if ci.Commit != "" {
 		name := "git"
-		if ci.Project != "" {
-			name = "git+https://github.com/" + ci.Project
+		if server := strings.TrimSuffix(os.Getenv("GITHUB_SERVER_URL"), "/"); ci.Project != "" && server != "" {
+			name = "git+" + server + "/" + ci.Project
 		}
 		subjects = append(subjects, Subject{Name: name, Digest: map[string]string{"gitCommit": ci.Commit}})
 	}

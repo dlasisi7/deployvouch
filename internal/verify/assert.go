@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Assert is one expectation about a JSON document, such as the output of `aws ... --output json`.
@@ -22,6 +24,31 @@ type Assert struct {
 	Exists    *bool    `yaml:"exists"`
 	// blank names a condition whose ${VAR} expanded to nothing; it fails rather than being skipped.
 	blank string
+}
+
+var assertKeys = map[string]bool{"path": true, "equals": true, "not_equals": true, "contains": true, "matches": true, "min": true, "max": true, "exists": true}
+
+// UnmarshalYAML keeps an explicit null, which a plain decode can't tell from a missing key.
+func (a *Assert) UnmarshalYAML(n *yaml.Node) error {
+	type plain Assert
+	if err := n.Decode((*plain)(a)); err != nil {
+		return err
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		if !assertKeys[k] {
+			return fmt.Errorf("line %d: field %s not found in an expectation", n.Content[i].Line, k)
+		}
+		if v.Tag == "!!null" {
+			switch k {
+			case "equals":
+				a.Equals = new(any)
+			case "not_equals":
+				a.NotEquals = new(any)
+			}
+		}
+	}
+	return nil
 }
 
 type segment struct {
@@ -142,8 +169,11 @@ func normalize(v any) any {
 }
 
 func (a Assert) validate() error {
-	if _, err := parsePath(a.Path); err != nil {
+	if _, err := parsePath(braced.ReplaceAllString(a.Path, "x")); err != nil {
 		return err
+	}
+	if a.Exists != nil && !*a.Exists && (a.Equals != nil || a.NotEquals != nil || a.Contains != "" || a.Matches != "" || a.Min != nil || a.Max != nil) {
+		return fmt.Errorf("the expectation on %q says exists: false, so it can't also check a value", a.Path)
 	}
 	if a.Matches != "" {
 		if _, err := regexp.Compile(a.Matches); err != nil {
@@ -157,6 +187,11 @@ func (a Assert) validate() error {
 }
 
 func (a *Assert) expand() {
+	for _, v := range braced.FindAllString(a.Path, -1) {
+		if expand(v) == "" {
+			a.blank = "path"
+		}
+	}
 	a.Path = expand(a.Path)
 	for _, f := range []struct {
 		name string

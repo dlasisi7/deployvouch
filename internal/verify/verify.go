@@ -42,7 +42,19 @@ func unwithheld(s Spec) []string {
 			fields = append(fields, g.API, g.Repo)
 		}
 		if a := c.AWSResource; a != nil {
-			fields = append(fields, a.ID)
+			fields = append(fields, a.ID, a.Type, a.Region, a.Profile)
+		}
+		for _, list := range c.asserts() {
+			for _, a := range *list {
+				fields = append(fields, a.Path, a.Contains, a.Matches)
+				for _, p := range []*any{a.Equals, a.NotEquals} {
+					if p != nil {
+						if v, ok := (*p).(string); ok {
+							fields = append(fields, v)
+						}
+					}
+				}
+			}
 		}
 		for _, f := range fields {
 			for _, m := range braced.FindAllStringSubmatch(f, -1) {
@@ -196,6 +208,8 @@ func expandCheck(c *Check) error {
 			(*list)[i].expand()
 			if b := (*list)[i].blank; b != "" {
 				blank = append(blank, b+" for "+(*list)[i].Path)
+			} else if _, err := parsePath((*list)[i].Path); err != nil {
+				return err
 			}
 		}
 	}
