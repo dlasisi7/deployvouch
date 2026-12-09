@@ -16,7 +16,7 @@ type Rule struct {
 	Check   func(*tfjson.Plan, Policy) []Finding
 }
 
-// Rules lists the built-in checks, for docs and `shipwitness rules`.
+// Rules lists the built-in checks, for docs and `deployvouch rules`.
 func Rules() []Rule { return rules }
 
 var rules = []Rule{

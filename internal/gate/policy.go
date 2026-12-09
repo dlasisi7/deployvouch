@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Policy is the `gate:` section of shipwitness.yaml.
+// Policy is the `gate:` section of deployvouch.yaml.
 type Policy struct {
 	MaxDeletes int                   `yaml:"max_deletes"`
 	Rules      map[string]RuleConfig `yaml:"rules"`
@@ -37,7 +37,7 @@ type Waiver struct {
 
 func DefaultPolicy() Policy { return Policy{MaxDeletes: 10} }
 
-// LoadPolicy reads shipwitness.yaml. A missing file means the defaults.
+// LoadPolicy reads deployvouch.yaml. A missing file means the defaults.
 func LoadPolicy(path string) (Policy, error) {
 	pol := DefaultPolicy()
 	if path == "" {
@@ -67,7 +67,7 @@ func LoadPolicyAt(ref, path string) (Policy, error) {
 	return ParsePolicy(ref+":"+path, out)
 }
 
-// ParsePolicy reads a shipwitness.yaml already in memory; name is only used in errors.
+// ParsePolicy reads a deployvouch.yaml already in memory; name is only used in errors.
 func ParsePolicy(path string, raw []byte) (Policy, error) {
 	pol := DefaultPolicy()
 	// Other tools may keep their own sections in the file, so only the gate section is strict.

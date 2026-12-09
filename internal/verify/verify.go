@@ -59,7 +59,7 @@ func unwithheld(s Spec) []string {
 		for _, f := range fields {
 			for _, m := range braced.FindAllStringSubmatch(f, -1) {
 				up := strings.ToUpper(m[1])
-				if m[1] == "" || hidden[up] || (strings.HasPrefix(up, "SHIPWITNESS_") && !settingVars[up]) {
+				if m[1] == "" || hidden[up] || (strings.HasPrefix(up, "DEPLOYVOUCH_") && !settingVars[up]) {
 					continue
 				}
 				seen[m[1]] = true

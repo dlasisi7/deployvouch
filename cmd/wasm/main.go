@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"syscall/js"
 
-	"github.com/dlasisi7/shipwitness/internal/gate"
+	"github.com/dlasisi7/deployvouch/internal/gate"
 )
 
 func main() {
-	js.Global().Set("shipwitnessGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
+	js.Global().Set("deployvouchGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
 		out := map[string]any{}
 		// A panic would stop the Go runtime for the rest of the page, so turn it into an error.
 		defer func() {
@@ -26,7 +26,7 @@ func main() {
 		}
 		pol := gate.DefaultPolicy()
 		if len(args) > 1 && args[1].Type() == js.TypeString && args[1].String() != "" {
-			p, err := gate.ParsePolicy("shipwitness.yaml", []byte(args[1].String()))
+			p, err := gate.ParsePolicy("deployvouch.yaml", []byte(args[1].String()))
 			if err != nil {
 				out["error"] = err.Error()
 				return marshal(out)

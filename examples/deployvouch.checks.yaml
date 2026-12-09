@@ -1,4 +1,4 @@
-# Expected outcomes for `shipwitness run --checks shipwitness.checks.yaml -- <job>`.
+# Expected outcomes for `deployvouch run --checks deployvouch.checks.yaml -- <job>`.
 # The job passes only if it exits 0 AND every check passes.
 checks:
   - name: the approved plan is what the state now holds

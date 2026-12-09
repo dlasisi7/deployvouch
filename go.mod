@@ -1,4 +1,4 @@
-module github.com/dlasisi7/shipwitness
+module github.com/dlasisi7/deployvouch
 
 go 1.22
 

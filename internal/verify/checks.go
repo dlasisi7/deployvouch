@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dlasisi7/shipwitness/internal/receipt"
+	"github.com/dlasisi7/deployvouch/internal/receipt"
 )
 
 type HTTPCheck struct {
@@ -227,7 +227,7 @@ func (g *GitHubCommentCheck) tokenEnv() string {
 	if g.TokenEnv != "" {
 		return g.TokenEnv
 	}
-	return "SHIPWITNESS_GITHUB_TOKEN"
+	return "DEPLOYVOUCH_GITHUB_TOKEN"
 }
 
 // Comments carry created_at and reviews submitted_at.
@@ -344,10 +344,10 @@ func nextLink(h string) string {
 	return ""
 }
 
-// Settings a job may legitimately pass on; every other SHIPWITNESS_ variable is treated as secret.
-var settingVars = map[string]bool{"SHIPWITNESS_ACTOR": true, "SHIPWITNESS_POLICY_REF": true, "SHIPWITNESS_STARTED_AT": true}
+// Settings a job may legitimately pass on; every other DEPLOYVOUCH_ variable is treated as secret.
+var settingVars = map[string]bool{"DEPLOYVOUCH_ACTOR": true, "DEPLOYVOUCH_POLICY_REF": true, "DEPLOYVOUCH_STARTED_AT": true}
 
-// WithoutSecrets drops SHIPWITNESS_ secrets (key, approvals, tokens) and the named variables from
+// WithoutSecrets drops DEPLOYVOUCH_ secrets (key, approvals, tokens) and the named variables from
 // the environment of the job being checked. Names are compared without case, as Windows does.
 // A same-user process can still read its parent's memory; see the README.
 func WithoutSecrets(env []string, withhold ...string) []string {
@@ -359,7 +359,7 @@ func WithoutSecrets(env []string, withhold ...string) []string {
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
 		up := strings.ToUpper(name)
-		if drop[up] || (strings.HasPrefix(up, "SHIPWITNESS_") && !settingVars[up]) {
+		if drop[up] || (strings.HasPrefix(up, "DEPLOYVOUCH_") && !settingVars[up]) {
 			continue
 		}
 		out = append(out, kv)

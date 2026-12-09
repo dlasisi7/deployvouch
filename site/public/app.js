@@ -5,7 +5,7 @@ function loadGate() {
   if (!ready) {
     ready = (async () => {
       const go = new Go();
-      const res = await fetch('shipwitness.wasm');
+      const res = await fetch('deployvouch.wasm');
       const { instance } = 'instantiateStreaming' in WebAssembly && res.headers.get('content-type') === 'application/wasm'
         ? await WebAssembly.instantiateStreaming(res, go.importObject)
         : await WebAssembly.instantiate(await res.arrayBuffer(), go.importObject);
@@ -63,7 +63,7 @@ $('run').addEventListener('click', async () => {
   }
   try {
     $('status').textContent = '';
-    render(JSON.parse(globalThis.shipwitnessGate(plan, '')));
+    render(JSON.parse(globalThis.deployvouchGate(plan, '')));
   } catch (e) {
     $('result').innerHTML = `<p class="error">Something went wrong reading that plan: ${esc(e.message)}</p>`;
   } finally {
@@ -94,7 +94,7 @@ $('wl').addEventListener('submit', async e => {
 });
 
 const DEMO = [
-  ['cmd', '$ shipwitness run --checks checks.yaml -- ./deploy.sh', 500],
+  ['cmd', '$ deployvouch run --checks checks.yaml -- ./deploy.sh', 500],
   ['dim', 'deploy.sh: uploading assets...', 500],
   ['dim', 'deploy.sh: release published', 350],
   ['dim', 'deploy.sh: done (exit 0)', 700],
@@ -103,8 +103,8 @@ const DEMO = [
   ['ok', '  [PASS] all 18 services run the new image', 380],
   ['bad', '  [FAIL] site serves this release: sha is "4e2497a5", expected "7a89b98c"', 520],
   ['', '', 150],
-  ['warn', 'shipwitness: the command exited 0, but its expected outcomes did not happen', 450],
-  ['dim', 'shipwitness: signed receipt run-20261209T191655Z.json', 300],
+  ['warn', 'deployvouch: the command exited 0, but its expected outcomes did not happen', 450],
+  ['dim', 'deployvouch: signed receipt run-20261209T191655Z.json', 300],
   ['bad', 'exit 4', 0],
 ];
 

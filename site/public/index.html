@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shipwitness</title>
+<title>DeployVouch</title>
 <meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
@@ -113,15 +113,15 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <body>
 <div class="wrap">
   <header>
-    <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Shipwitness</a>
-    <nav><a href="#how">How it works</a><a href="#try">Try it</a><a href="#install">Install</a><a class="gh" href="https://github.com/dlasisi7/shipwitness">GitHub</a></nav>
+    <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
+    <nav><a href="#how">How it works</a><a href="#try">Try it</a><a href="#install">Install</a><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
   </header>
 
   <div class="hero">
     <div>
       <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
       <h1>Your pipeline said success. <em>Did it?</em></h1>
-      <p class="lede">Exit code 0 only means the script ended. Shipwitness checks that the approved change is really live, and signs a record of what it saw.</p>
+      <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform and AWS</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
@@ -176,9 +176,9 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
-<pre>go install github.com/dlasisi7/shipwitness/cmd/shipwitness@main
+<pre>go install github.com/dlasisi7/deployvouch/cmd/deployvouch@main
 
-# shipwitness.checks.yaml
+# deployvouch.checks.yaml
 checks:
   - name: the plan was really applied
     terraform_applied:
@@ -189,25 +189,25 @@ checks:
       url: https://example.com/release.json
       json: [{ path: sha, equals: "${GIT_SHA}" }]</pre></div>
       <div><h3>2. Wrap the job</h3>
-<pre>shipwitness gate --plan plan.json
+<pre>deployvouch gate --plan plan.json
 
-shipwitness run --checks shipwitness.checks.yaml \
+deployvouch run --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan
 
 # exit 0  the change is live
 # exit 4  the job said success, the checks disagree
 
-shipwitness receipt verify --public-key "$KEY" \
-  .shipwitness/receipts/*.json</pre></div>
+deployvouch receipt verify --public-key "$KEY" \
+  .deployvouch/receipts/*.json</pre></div>
     </div>
-    <div class="row"><a class="btn" href="https://github.com/dlasisi7/shipwitness#readme">Read the docs on GitHub</a></div>
+    <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
 
   <section id="waitlist">
     <div class="ask">
       <div class="kicker">Talk to me</div>
       <h2>Had a job say "success" when it wasn't?</h2>
-      <p class="sub">I'm collecting real cases to decide what Shipwitness checks next. Tell me yours and I'll reply.</p>
+      <p class="sub">I'm collecting real cases to decide what DeployVouch checks next. Tell me yours and I'll reply.</p>
       <form class="wl" id="wl">
         <label>Work email<input type="email" name="email" required autocomplete="email"></label>
         <label>Your role<select name="role"><option value="platform">Platform engineering</option><option value="devops">DevOps</option><option value="sre">SRE</option><option value="security">Security</option><option value="eng-lead">Engineering lead</option><option value="developer">Developer</option><option value="other">Other</option></select></label>
@@ -219,7 +219,7 @@ shipwitness receipt verify --public-key "$KEY" \
     </div>
   </section>
 
-  <footer><span>Shipwitness · open source, Apache 2.0</span><a href="https://github.com/dlasisi7/shipwitness">github.com/dlasisi7/shipwitness</a></footer>
+  <footer><span>DeployVouch · open source, Apache 2.0</span><a href="https://github.com/dlasisi7/deployvouch">github.com/dlasisi7/deployvouch</a></footer>
 </div>
 <script src="wasm_exec.js"></script>
 <script src="app.js"></script>

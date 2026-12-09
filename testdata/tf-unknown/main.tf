@@ -15,7 +15,7 @@ provider "aws" {
 }
 
 resource "aws_s3_bucket" "data" {
-  bucket = "shipwitness-unknown-test"
+  bucket = "deployvouch-unknown-test"
 }
 
 resource "aws_iam_policy" "admin_on_new_bucket" {
