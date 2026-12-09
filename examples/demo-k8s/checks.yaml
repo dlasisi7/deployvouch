@@ -1,0 +1,16 @@
+# What a deploy of the shop must leave behind.
+checks:
+  - name: the rollout finished
+    k8s_resource:
+      kind: deployment
+      name: shop
+      namespace: default
+      rolled_out: true
+    retry: { attempts: 15, interval: 1s }
+  - name: every shop pod is running
+    command:
+      run: kubectl get pods -l app=shop -o json
+      json:
+        - path: "items[*].status.phase"
+          equals: Running
+    retry: { attempts: 3, interval: 1s }

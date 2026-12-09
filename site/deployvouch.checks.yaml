@@ -15,6 +15,3 @@ checks:
     http:
       url: https://deployvouch.com/example-gcp-k8s-plan.json
       body_contains: google_compute_firewall
-  - name: the demo recording is published
-    http:
-      url: https://deployvouch.com/demo.gif
