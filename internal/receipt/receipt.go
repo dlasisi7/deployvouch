@@ -50,7 +50,7 @@ type Predicate struct {
 }
 
 // Actor says who made the change. Agents identify themselves with SHIPWITNESS_ACTOR,
-// e.g. "agent:claude-code" or "human:jdoe".
+// e.g. "agent:deploy-bot" or "human:jdoe".
 type Actor struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`

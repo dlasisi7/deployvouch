@@ -8,14 +8,14 @@ import (
 )
 
 func TestSealOpenAndTamper(t *testing.T) {
-	t.Setenv("SHIPWITNESS_ACTOR", "agent:claude-code")
+	t.Setenv("SHIPWITNESS_ACTOR", "agent:deploy-bot")
 	t.Setenv("GITHUB_ACTIONS", "")
 	subj := []Subject{{Name: "plan.json", Digest: map[string]string{"sha256": "abc"}}}
 	s, err := New("gate", "test", "deny", map[string]string{"plan_sha256": "abc"}, subj)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Predicate.Actor.Kind != "agent" || s.Predicate.Actor.Name != "claude-code" {
+	if s.Predicate.Actor.Kind != "agent" || s.Predicate.Actor.Name != "deploy-bot" {
 		t.Errorf("actor %+v", s.Predicate.Actor)
 	}
 	privB64, pubB64, err := GenerateKey()

@@ -50,7 +50,7 @@ Usage:
 Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
 Receipts go to .shipwitness/receipts (change with --receipts, "-" to skip).
 Receipts are in-toto statements in DSSE envelopes. Set SHIPWITNESS_SIGNING_KEY (from keygen) to sign them,
-SHIPWITNESS_PUBLIC_KEY to verify them, and SHIPWITNESS_ACTOR (e.g. agent:claude-code) to say who made the change.
+SHIPWITNESS_PUBLIC_KEY to verify them, and SHIPWITNESS_ACTOR (e.g. agent:deploy-bot) to say who made the change.
 `
 
 func main() {

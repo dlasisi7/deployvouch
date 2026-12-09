@@ -134,7 +134,7 @@ shipwitness receipt show <receipt.json> # the statement, readable
 
 Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit; anyone with it can verify a receipt and nobody can forge one. `receipt verify` without a key reports `UNVERIFIED` and exits 1, because nothing was proven.
 
-Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:claude-code` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
+Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
 
 Receipts from v0.1 used a different format and are not read by v0.2.
 
