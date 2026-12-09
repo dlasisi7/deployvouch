@@ -37,7 +37,7 @@ func DetectCI() CI {
 }
 
 func detectActor(ci CI) Actor {
-	if a := os.Getenv("SHIPWITNESS_ACTOR"); a != "" {
+	if a := os.Getenv("DEPLOYVOUCH_ACTOR"); a != "" {
 		if kind, name, ok := strings.Cut(a, ":"); ok {
 			return Actor{Kind: kind, Name: name}
 		}

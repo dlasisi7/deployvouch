@@ -1,13 +1,13 @@
-# Shipwitness
+# DeployVouch
 
-Your pipeline said success. Shipwitness checks that it happened.
+Your pipeline said success. DeployVouch checks that it happened.
 
 More and more infrastructure changes are made by pipelines, scripts and AI agents. They fail in two quiet ways:
 
 1. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add a third version of this: a final message that says the work is done when it isn't.
 2. **They apply something dangerous.** An agent runs `terraform apply` on a plan that destroys a database, and nobody read the plan.
 
-Shipwitness checks the outcome independently of the job that claims it, gates the plan before apply, and writes a signed, standard-format receipt of both.
+DeployVouch checks the outcome independently of the job that claims it, gates the plan before apply, and writes a signed, standard-format receipt of both.
 
 > Status: early (v0.2, pre-release). The gate rules cover AWS first.
 
@@ -15,19 +15,19 @@ Shipwitness checks the outcome independently of the job that claims it, gates th
 
 | Command | When | What it does |
 |---|---|---|
-| `shipwitness run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
-| `shipwitness verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
-| `shipwitness gate` | Before apply | Reads a real Terraform plan, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
-| `shipwitness receipt verify` | Anytime | Checks a receipt's signature. |
+| `deployvouch run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
+| `deployvouch verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
+| `deployvouch gate` | Before apply | Reads a real Terraform plan, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
+| `deployvouch receipt verify` | Anytime | Checks a receipt's signature. |
 
 ## Quick start
 
 ```sh
-go install github.com/dlasisi7/shipwitness/cmd/shipwitness@latest
+go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 ```
 
 ```yaml
-# shipwitness.checks.yaml
+# deployvouch.checks.yaml
 checks:
   - name: the plan that was approved is what the state now holds
     terraform_applied: { plan: plan.json, dir: ., sha256: "${PLAN_SHA256}" }
@@ -38,12 +38,12 @@ checks:
 ```
 
 ```sh
-shipwitness run --checks shipwitness.checks.yaml -- terraform apply -input=false tfplan
+deployvouch run --checks deployvouch.checks.yaml -- terraform apply -input=false tfplan
 ```
 
 ```
   [FAIL] the plan that was approved is what the state now holds: the plan (sha256 00b9e1c030ef) was not fully applied, 4 problem(s): aws_ecs_service.service["jobs-schedule"] does not have the planned value for desired_count; ...
-shipwitness: the command exited 0, but its expected outcomes did not happen
+deployvouch: the command exited 0, but its expected outcomes did not happen
 ```
 
 ## Proving a job did its work
@@ -59,7 +59,7 @@ A check states one outcome. The job passes only if it exits 0 and every check pa
 | `file` | A file or directory exists, has a minimum size, and was written by this job. |
 | `github_comment` | A bot or reviewer really commented on or reviewed the pull request. |
 
-See [examples/shipwitness.checks.yaml](examples/shipwitness.checks.yaml).
+See [examples/deployvouch.checks.yaml](examples/deployvouch.checks.yaml).
 
 ### Did the approved plan land
 
@@ -107,7 +107,7 @@ Only the `${VAR}` form is filled in from the environment, in URLs, paths, header
 
 ## What it can and can't protect against
 
-Shipwitness is built to catch jobs and agents that are broken or report success wrongly. The job it wraps runs without any `SHIPWITNESS_` secret (the signing key, approvals, tokens), without the `github_comment` token, and without anything you list under `withhold:` in the checks file. Shipwitness doesn't guess which of your variables are secret, so list the credentials your checks use. The settings `SHIPWITNESS_ACTOR`, `SHIPWITNESS_POLICY_REF` and `SHIPWITNESS_STARTED_AT` pass through. Command probes are part of the checker, so they see the full environment.
+DeployVouch is built to catch jobs and agents that are broken or report success wrongly. The job it wraps runs without any `DEPLOYVOUCH_` secret (the signing key, approvals, tokens), without the `github_comment` token, and without anything you list under `withhold:` in the checks file. DeployVouch doesn't guess which of your variables are secret, so list the credentials your checks use. The settings `DEPLOYVOUCH_ACTOR`, `DEPLOYVOUCH_POLICY_REF` and `DEPLOYVOUCH_STARTED_AT` pass through. Command probes are part of the checker, so they see the full environment.
 
 ```yaml
 withhold: [API_TOKEN]
@@ -117,24 +117,24 @@ checks:
 
 A `github_comment` check proves a post exists by a given author. If the job holds a token for that same account, such as the workflow's default token and `github-actions[bot]`, the job could post it itself. Check for the reviewer's own account, and give the checker a token the job doesn't have.
 
-That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps. If you treat the job or agent as hostile, run it in one CI job, and run `shipwitness verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
+That isn't a sandbox. Anything running as the same user on the same machine can read the checker's memory, replace files the check reads, change the program itself, or set variables for later steps. If you treat the job or agent as hostile, run it in one CI job, and run `deployvouch verify` in a separate job on a fresh runner that alone holds the signing key, checking outcomes the agent can't touch from there (the live service, the bucket, the pull request).
 
 ## Receipts
 
-Every gate and run writes a receipt to `.shipwitness/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, signed with Ed25519, so supply-chain tooling that reads attestations can read these.
+Every gate and run writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, signed with Ed25519, so supply-chain tooling that reads attestations can read these.
 
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
 - **Predicate**: who made the change, the CI run and pull request, every finding and waiver, every check result, the approver, and the outcome.
 
 ```sh
-shipwitness keygen                      # prints SHIPWITNESS_SIGNING_KEY and SHIPWITNESS_PUBLIC_KEY
-shipwitness receipt verify --public-key "$SHIPWITNESS_PUBLIC_KEY" .shipwitness/receipts/*.json
-shipwitness receipt show <receipt.json> # the statement, readable
+deployvouch keygen                      # prints DEPLOYVOUCH_SIGNING_KEY and DEPLOYVOUCH_PUBLIC_KEY
+deployvouch receipt verify --public-key "$DEPLOYVOUCH_PUBLIC_KEY" .deployvouch/receipts/*.json
+deployvouch receipt show <receipt.json> # the statement, readable
 ```
 
 Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit; anyone with it can verify a receipt and nobody can forge one. `receipt verify` without a key reports `UNVERIFIED` and exits 1, because nothing was proven.
 
-Set `SHIPWITNESS_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
+Set `DEPLOYVOUCH_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
 
 Receipts from v0.1 used a different format and are not read by v0.2.
 
@@ -143,11 +143,11 @@ Receipts from v0.1 used a different format and are not read by v0.2.
 ```sh
 terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
-shipwitness gate --plan plan.json
+deployvouch gate --plan plan.json
 ```
 
 ```
-shipwitness gate: DENY (create 7, update 0, replace 0, destroy 0)
+deployvouch gate: DENY (create 7, update 0, replace 0, destroy 0)
   [DENY] SW005 aws_db_instance.orders (create): publicly_accessible becomes true, so the database gets a public endpoint.
   [DENY] SW003 aws_security_group.db (create): Opens port 5432 (PostgreSQL) to 0.0.0.0/0, which is the whole internet.
   [REVIEW] SW006 aws_db_instance.orders (create): storage_encrypted is false, so data is stored unencrypted.
@@ -161,7 +161,7 @@ The built-in rules are a short list aimed at destructive and exposing changes. I
 
 ```sh
 checkov -f plan.json -o sarif --output-file-path .   # or trivy config --format sarif
-shipwitness gate --plan plan.json --sarif results_sarif.sarif
+deployvouch gate --plan plan.json --sarif results_sarif.sarif
 ```
 
 A scanner `error` needs a review by default; warnings and notes are recorded but don't block. Change that under `gate.external` in the policy (`error: deny`). Waive a finding by `rule: "Checkov:CKV_AWS_20"` and its `file:line` address. Suppressed and passing results are skipped. A SARIF file with no runs is refused, since it means the scanner didn't run. With `--sarif`, an approval names `approval_digest` (the plan and the scan results together), so it doesn't carry over to the same plan with different findings.
@@ -185,7 +185,7 @@ When a value the rules care about isn't known until apply, such as a policy buil
 
 ### Policy
 
-`shipwitness.yaml` changes severities, turns rules off, and records waivers. A waiver needs a reason, goes through code review like any other change, and shows up in every receipt. See [examples/shipwitness.yaml](examples/shipwitness.yaml).
+`deployvouch.yaml` changes severities, turns rules off, and records waivers. A waiver needs a reason, goes through code review like any other change, and shows up in every receipt. See [examples/deployvouch.yaml](examples/deployvouch.yaml).
 
 A **review** decision can be approved in the pipeline. An approval names the hash of the exact plan it was given for, so it doesn't carry over to a re-run or edited plan. A **deny** cannot be approved: the only way past it is a waiver in the policy file, so the exception is reviewed and recorded.
 
@@ -193,7 +193,7 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 
 ## GitHub Actions
 
-`action.yml` makes Shipwitness a step in any workflow: `uses: dlasisi7/shipwitness@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `shipwitness run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
+`action.yml` makes DeployVouch a step in any workflow: `uses: dlasisi7/deployvouch@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `deployvouch run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
 
 ## Exit codes
 

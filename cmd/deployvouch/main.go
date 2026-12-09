@@ -1,4 +1,4 @@
-// Command shipwitness gates infrastructure changes before they apply and proves jobs did their work after.
+// Command deployvouch gates infrastructure changes before they apply and proves jobs did their work after.
 package main
 
 import (
@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dlasisi7/shipwitness/internal/gate"
-	"github.com/dlasisi7/shipwitness/internal/receipt"
-	"github.com/dlasisi7/shipwitness/internal/verify"
+	"github.com/dlasisi7/deployvouch/internal/gate"
+	"github.com/dlasisi7/deployvouch/internal/receipt"
+	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
 var version = "0.2.0-dev"
@@ -34,28 +34,32 @@ const (
 	exitJobFailed    = 5
 )
 
-const usage = `shipwitness: a gate before infrastructure changes, and proof after.
+const usage = `deployvouch: a gate before infrastructure changes, and proof after.
 
 Usage:
-  shipwitness gate    --plan plan.json [--sarif checkov.sarif]... [--policy shipwitness.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
+  deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
-  shipwitness run     --checks checks.yaml -- <command> [args...]
-  shipwitness verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
-  shipwitness receipt verify [--public-key KEY] <receipt.json>...
-  shipwitness receipt show <receipt.json>
-  shipwitness keygen
-  shipwitness rules
-  shipwitness version
+  deployvouch run     --checks checks.yaml -- <command> [args...]
+  deployvouch verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
+  deployvouch receipt verify [--public-key KEY] <receipt.json>...
+  deployvouch receipt show <receipt.json>
+  deployvouch keygen
+  deployvouch rules
+  deployvouch version
 
 Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
-Receipts go to .shipwitness/receipts (change with --receipts, "-" to skip).
-Receipts are in-toto statements in DSSE envelopes. Set SHIPWITNESS_SIGNING_KEY (from keygen) to sign them,
-SHIPWITNESS_PUBLIC_KEY to verify them, and SHIPWITNESS_ACTOR (e.g. agent:deploy-bot) to say who made the change.
+Receipts go to .deployvouch/receipts (change with --receipts, "-" to skip).
+Receipts are in-toto statements in DSSE envelopes. Set DEPLOYVOUCH_SIGNING_KEY (from keygen) to sign them,
+DEPLOYVOUCH_PUBLIC_KEY to verify them, and DEPLOYVOUCH_ACTOR (e.g. agent:deploy-bot) to say who made the change.
 `
 
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
+		os.Exit(exitError)
+	}
+	if old := oldSettings(os.Environ()); len(old) > 0 {
+		fmt.Fprintf(os.Stderr, "deployvouch: %s is set, but settings now start with DEPLOYVOUCH_. Rename it, or it would be ignored.\n", strings.Join(old, ", "))
 		os.Exit(exitError)
 	}
 	var code int
@@ -75,7 +79,7 @@ func main() {
 			fmt.Printf("%s  %-7s %s\n", r.ID, r.Default, r.Title)
 		}
 	case "version", "--version", "-v":
-		fmt.Println("shipwitness", version)
+		fmt.Println("deployvouch", version)
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
@@ -91,20 +95,20 @@ func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
 func fail(err error) int {
-	fmt.Fprintln(os.Stderr, "shipwitness:", err)
+	fmt.Fprintln(os.Stderr, "deployvouch:", err)
 	return exitError
 }
 
 func cmdGate(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	plan := fs.String("plan", "", "output of `terraform show -json tfplan`")
-	policy := fs.String("policy", "shipwitness.yaml", "policy file (optional)")
+	policy := fs.String("policy", "deployvouch.yaml", "policy file (optional)")
 	format := fs.String("format", "text", "text, markdown or json")
 	report := fs.String("report", "", "also write the markdown report to this file")
-	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
-	policyRef := fs.String("policy-ref", os.Getenv("SHIPWITNESS_POLICY_REF"), "read the policy from this git ref (the target branch) instead of the working tree")
-	approvedBy := fs.String("approved-by", os.Getenv("SHIPWITNESS_APPROVED_BY"), "an earlier approval: who approved")
-	approvedPlan := fs.String("approved-plan", os.Getenv("SHIPWITNESS_APPROVED_PLAN"), "an earlier approval: the digest it was for (the plan sha256, or approval_digest when --sarif is used)")
+	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
+	policyRef := fs.String("policy-ref", os.Getenv("DEPLOYVOUCH_POLICY_REF"), "read the policy from this git ref (the target branch) instead of the working tree")
+	approvedBy := fs.String("approved-by", os.Getenv("DEPLOYVOUCH_APPROVED_BY"), "an earlier approval: who approved")
+	approvedPlan := fs.String("approved-plan", os.Getenv("DEPLOYVOUCH_APPROVED_PLAN"), "an earlier approval: the digest it was for (the plan sha256, or approval_digest when --sarif is used)")
 	approveAs := fs.String("approve-as", "", "approve this exact plan as NAME")
 	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
 	outputs := fs.String("outputs", "", "append decision= and plan_sha256= lines to this file (e.g. $GITHUB_OUTPUT)")
@@ -168,7 +172,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 		res.Scans = scans
 	}
 	if res.ApprovalRejected != "" {
-		fmt.Fprintln(os.Stderr, "shipwitness:", res.ApprovalRejected)
+		fmt.Fprintln(os.Stderr, "deployvouch:", res.ApprovalRejected)
 	}
 
 	switch *format {
@@ -195,7 +199,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 		f.Close()
 	}
 	if *writeApproval != "" && res.ApprovedBy != "" {
-		env := fmt.Sprintf("SHIPWITNESS_APPROVED_BY=%s\nSHIPWITNESS_APPROVED_PLAN=%s\n", res.ApprovedBy, bound)
+		env := fmt.Sprintf("DEPLOYVOUCH_APPROVED_BY=%s\nDEPLOYVOUCH_APPROVED_PLAN=%s\n", res.ApprovedBy, bound)
 		if err := writeFile(*writeApproval, env); err != nil {
 			return fail(err)
 		}
@@ -214,14 +218,14 @@ func cmdGate(args []string, stdout io.Writer) int {
 
 func cmdRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	checks := fs.String("checks", "shipwitness.checks.yaml", "expected outcomes")
-	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
+	checks := fs.String("checks", "deployvouch.checks.yaml", "expected outcomes")
+	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
 	command := fs.Args()
 	if len(command) == 0 {
-		return fail(errors.New("run needs a command after --, e.g. shipwitness run --checks c.yaml -- ./deploy.sh"))
+		return fail(errors.New("run needs a command after --, e.g. deployvouch run --checks c.yaml -- ./deploy.sh"))
 	}
 	key, err := signingKey()
 	if err != nil {
@@ -232,7 +236,7 @@ func cmdRun(args []string) int {
 		return fail(err)
 	}
 	for _, w := range spec.Warnings {
-		fmt.Fprintln(os.Stderr, "shipwitness: warning:", w)
+		fmt.Fprintln(os.Stderr, "deployvouch: warning:", w)
 	}
 
 	started := time.Now()
@@ -262,10 +266,10 @@ func cmdRun(args []string) int {
 	switch {
 	case exit != 0:
 		outcome, code = "failed", exitJobFailed
-		fmt.Fprintf(os.Stderr, "shipwitness: the command failed with exit %d\n", exit)
+		fmt.Fprintf(os.Stderr, "deployvouch: the command failed with exit %d\n", exit)
 	case !rep.Passed:
 		outcome, code = "silent_failure", exitSilentFailed
-		fmt.Fprintln(os.Stderr, "shipwitness: the command exited 0, but its expected outcomes did not happen")
+		fmt.Fprintln(os.Stderr, "deployvouch: the command exited 0, but its expected outcomes did not happen")
 	}
 	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec)...); err != nil {
 		return fail(err)
@@ -275,10 +279,10 @@ func cmdRun(args []string) int {
 
 func cmdVerify(args []string) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
-	checks := fs.String("checks", "shipwitness.checks.yaml", "expected outcomes")
+	checks := fs.String("checks", "deployvouch.checks.yaml", "expected outcomes")
 	since := fs.Duration("since", 0, "the job being checked started this long ago")
-	startedAt := fs.String("started-at", os.Getenv("SHIPWITNESS_STARTED_AT"), "when the job being checked started (RFC 3339)")
-	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
+	startedAt := fs.String("started-at", os.Getenv("DEPLOYVOUCH_STARTED_AT"), "when the job being checked started (RFC 3339)")
+	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
@@ -317,7 +321,7 @@ func cmdVerify(args []string) int {
 
 func cmdReceipt(args []string) int {
 	if len(args) < 2 || (args[0] != "verify" && args[0] != "show") {
-		return fail(errors.New("usage: shipwitness receipt verify [--public-key KEY] <receipt.json>... | shipwitness receipt show <receipt.json>"))
+		return fail(errors.New("usage: deployvouch receipt verify [--public-key KEY] <receipt.json>... | deployvouch receipt show <receipt.json>"))
 	}
 	if args[0] == "show" {
 		env, err := receipt.Read(args[1])
@@ -334,7 +338,7 @@ func cmdReceipt(args []string) int {
 		return exitOK
 	}
 	fs := flag.NewFlagSet("receipt verify", flag.ContinueOnError)
-	pubFlag := fs.String("public-key", os.Getenv("SHIPWITNESS_PUBLIC_KEY"), "public key from `shipwitness keygen`")
+	pubFlag := fs.String("public-key", os.Getenv("DEPLOYVOUCH_PUBLIC_KEY"), "public key from `deployvouch keygen`")
 	if err := fs.Parse(args[1:]); err != nil {
 		return exitError
 	}
@@ -349,8 +353,8 @@ func cmdReceipt(args []string) int {
 			return fail(err)
 		}
 		pub = k
-	case os.Getenv("SHIPWITNESS_SIGNING_KEY") != "":
-		k, err := receipt.ParsePrivateKey(os.Getenv("SHIPWITNESS_SIGNING_KEY"))
+	case os.Getenv("DEPLOYVOUCH_SIGNING_KEY") != "":
+		k, err := receipt.ParsePrivateKey(os.Getenv("DEPLOYVOUCH_SIGNING_KEY"))
 		if err != nil {
 			return fail(err)
 		}
@@ -385,7 +389,7 @@ func cmdKeygen() int {
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Printf("SHIPWITNESS_SIGNING_KEY=%s\nSHIPWITNESS_PUBLIC_KEY=%s\n", priv, pub)
+	fmt.Printf("DEPLOYVOUCH_SIGNING_KEY=%s\nDEPLOYVOUCH_PUBLIC_KEY=%s\n", priv, pub)
 	fmt.Fprintln(os.Stderr, "Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit.")
 	return exitOK
 }
@@ -418,10 +422,10 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// signingKey reads SHIPWITNESS_SIGNING_KEY. Commands call it first, so a bad key stops them
+// signingKey reads DEPLOYVOUCH_SIGNING_KEY. Commands call it first, so a bad key stops them
 // before a job runs rather than after, when the receipt is written.
 func signingKey() (ed25519.PrivateKey, error) {
-	k := os.Getenv("SHIPWITNESS_SIGNING_KEY")
+	k := os.Getenv("DEPLOYVOUCH_SIGNING_KEY")
 	if k == "" {
 		return nil, nil
 	}
@@ -442,7 +446,19 @@ func writeReceipt(dir string, key ed25519.PrivateKey, kind, outcome string, deta
 	}
 	path, err := receipt.Write(dir, st, env)
 	if err == nil {
-		fmt.Fprintln(os.Stderr, "shipwitness: receipt", path)
+		fmt.Fprintln(os.Stderr, "deployvouch: receipt", path)
 	}
 	return err
+}
+
+// oldSettings names variables that still use the project's earlier prefix.
+func oldSettings(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "SHIP"+"WITNESS_") {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

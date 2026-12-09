@@ -1,9 +1,9 @@
 /bin/
-.shipwitness/
+.deployvouch/
 **/.terraform/
 **/.terraform.lock.hcl
 **/tfplan
 *.tfstate*
-site/public/shipwitness.wasm
+site/public/deployvouch.wasm
 site/public/wasm_exec.js
 site/.wrangler/

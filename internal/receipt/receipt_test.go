@@ -8,7 +8,7 @@ import (
 )
 
 func TestSealOpenAndTamper(t *testing.T) {
-	t.Setenv("SHIPWITNESS_ACTOR", "agent:deploy-bot")
+	t.Setenv("DEPLOYVOUCH_ACTOR", "agent:deploy-bot")
 	t.Setenv("GITHUB_ACTIONS", "")
 	subj := []Subject{{Name: "plan.json", Digest: map[string]string{"sha256": "abc"}}}
 	s, err := New("gate", "test", "deny", map[string]string{"plan_sha256": "abc"}, subj)
@@ -82,7 +82,7 @@ func TestNeedsSubject(t *testing.T) {
 
 func TestOldFormatIsRefused(t *testing.T) {
 	p := t.TempDir() + "/old.json"
-	os.WriteFile(p, []byte(`{"schema":"shipwitness.receipt/v1","outcome":"allow"}`), 0o644)
+	os.WriteFile(p, []byte(`{"schema":"deployvouch.receipt/v1","outcome":"allow"}`), 0o644)
 	if _, err := Read(p); err == nil {
 		t.Error("a v0.1 receipt must not be read as valid")
 	}
@@ -96,7 +96,7 @@ func TestDetectGitHub(t *testing.T) {
 	t.Setenv("GITHUB_REF", "refs/pull/12/merge")
 	t.Setenv("GITHUB_ACTOR", "jdoe")
 	t.Setenv("GITHUB_SHA", "deadbeef")
-	t.Setenv("SHIPWITNESS_ACTOR", "")
+	t.Setenv("DEPLOYVOUCH_ACTOR", "")
 	ci := DetectCI()
 	if ci.Provider != "github" || ci.PullRequest != "12" || ci.JobURL != "https://github.com/me/infra/actions/runs/99" {
 		t.Errorf("ci %+v", ci)
@@ -118,5 +118,23 @@ func TestBranchNamedMergeIsNotAPullRequest(t *testing.T) {
 	t.Setenv("GITHUB_REF", "refs/heads/release/merge")
 	if pr := DetectCI().PullRequest; pr != "" {
 		t.Errorf("a branch is not a pull request, got %q", pr)
+	}
+}
+
+func TestReceiptFromBeforeTheRenameStillOpens(t *testing.T) {
+	priv, pub, _ := GenerateKey()
+	key, _ := ParsePrivateKey(priv)
+	s, err := New("verify", "0.2.0", "verified", map[string]string{}, []Subject{{Name: "x", Digest: map[string]string{"sha256": "00"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.PredicateType = oldPredicateType
+	env, err := s.Seal(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, _ := ParsePublicKey(pub)
+	if _, err := env.Open(pk); err != nil {
+		t.Errorf("a receipt written under the old name should verify: %v", err)
 	}
 }

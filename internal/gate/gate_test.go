@@ -146,7 +146,7 @@ func TestApprovalWaiverAndOverrides(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "shipwitness.yaml")
+	path := filepath.Join(dir, "deployvouch.yaml")
 	os.WriteFile(path, []byte(`gate:
   rules:
     SW006: { enabled: false }
@@ -237,7 +237,7 @@ func TestOverrideCannotSoftenEscalation(t *testing.T) {
 }
 
 func TestPolicyRejectsBlanketWaiver(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "shipwitness.yaml")
+	path := filepath.Join(t.TempDir(), "deployvouch.yaml")
 	os.WriteFile(path, []byte("gate:\n  waivers:\n    - rule: \"*\"\n      address: \"*\"\n      reason: trust me\n"), 0o644)
 	if _, err := LoadPolicy(path); err == nil {
 		t.Error("a waiver for every rule on every resource must be rejected")
@@ -255,15 +255,15 @@ func TestPolicyFromGitRef(t *testing.T) {
 		}
 	}
 	git("init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(dir, "shipwitness.yaml"), []byte("gate:\n  max_deletes: 3\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "deployvouch.yaml"), []byte("gate:\n  max_deletes: 3\n"), 0o644)
 	git("add", ".")
 	git("commit", "-q", "-m", "policy")
-	os.WriteFile(filepath.Join(dir, "shipwitness.yaml"), []byte("gate:\n  rules:\n    SW005: { enabled: false }\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "deployvouch.yaml"), []byte("gate:\n  rules:\n    SW005: { enabled: false }\n"), 0o644)
 
 	wd, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(wd)
-	pol, err := LoadPolicyAt("main", "shipwitness.yaml")
+	pol, err := LoadPolicyAt("main", "deployvouch.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestSecurityGroupFalsePositives(t *testing.T) {
 }
 
 func TestPolicyRejectsUnknownKeys(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "shipwitness.yaml")
+	path := filepath.Join(t.TempDir(), "deployvouch.yaml")
 	os.WriteFile(path, []byte("gate:\n  waviers:\n    - rule: SW001\n"), 0o644)
 	if _, err := LoadPolicy(path); err == nil {
 		t.Error("a misspelled key must be an error, not ignored")

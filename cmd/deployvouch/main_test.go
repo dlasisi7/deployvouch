@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/dlasisi7/shipwitness/internal/receipt"
+	"github.com/dlasisi7/deployvouch/internal/receipt"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,7 +11,7 @@ import (
 
 func TestGateWritesReportIntoNewDirectory(t *testing.T) {
 	dir := t.TempDir()
-	report := filepath.Join(dir, ".shipwitness", "gate-report.md")
+	report := filepath.Join(dir, ".deployvouch", "gate-report.md")
 	code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--report", report, "--receipts", filepath.Join(dir, "r")}, io.Discard)
 	if code != exitDenied {
 		t.Fatalf("exit %d, want %d", code, exitDenied)
@@ -41,7 +41,7 @@ func TestApproveAndReuse(t *testing.T) {
 	raw, _ := os.ReadFile(env)
 	var sha string
 	for _, l := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(l, "SHIPWITNESS_APPROVED_PLAN="); ok {
+		if v, ok := strings.CutPrefix(l, "DEPLOYVOUCH_APPROVED_PLAN="); ok {
 			sha = v
 		}
 	}
@@ -79,19 +79,19 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	if err := os.WriteFile(checks, []byte("withhold: [API_TOKEN]\nchecks:\n  - file: { path: "+out+" }\n  - github_comment: { api: \"http://127.0.0.1:1\", repo: a/b, pull_request: \"1\", token_env: MY_PAT, since_start: false }\n  - github_comment: { api: \"http://127.0.0.1:1\", repo: a/b, pull_request: \"1\", since_start: false }\n  - http: { url: \"http://127.0.0.1:1\", headers: { Authorization: \"Bearer ${API_TOKEN}\" } }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "SHIPWITNESS_APPROVED_PLAN", "SHIPWITNESS_DEPLOY_TOKEN", "Shipwitness_Mixed_Case", "MY_PAT", "API_TOKEN"} {
+	for _, k := range []string{"DEPLOYVOUCH_SIGNING_KEY", "DEPLOYVOUCH_GITHUB_TOKEN", "DEPLOYVOUCH_APPROVED_BY", "DEPLOYVOUCH_APPROVED_PLAN", "DEPLOYVOUCH_DEPLOY_TOKEN", "DeployVouch_Mixed_Case", "MY_PAT", "API_TOKEN"} {
 		t.Setenv(k, "secret-"+k)
 	}
 	signing, _, _ := receipt.GenerateKey()
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", signing)
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", signing)
 	t.Setenv("CANARY", "visible")
-	t.Setenv("SHIPWITNESS_ACTOR", "agent:test")
-	t.Setenv("SHIPWITNESS_POLICY_REF", "origin/main")
+	t.Setenv("DEPLOYVOUCH_ACTOR", "agent:test")
+	t.Setenv("DEPLOYVOUCH_POLICY_REF", "origin/main")
 	t.Setenv("GITHUB_SHA", "abc")
 	t.Setenv("GITHUB_REPOSITORY", "")
 	cmdRun([]string{"--checks", checks, "--receipts", "-", "--", "sh", "-c", "env > " + out})
 	b, err := os.ReadFile(out)
-	if err != nil || !strings.Contains(string(b), "CANARY=visible") || !strings.Contains(string(b), "SHIPWITNESS_ACTOR=agent:test") || !strings.Contains(string(b), "SHIPWITNESS_POLICY_REF=origin/main") || !strings.Contains(string(b), "GITHUB_SHA=abc") {
+	if err != nil || !strings.Contains(string(b), "CANARY=visible") || !strings.Contains(string(b), "DEPLOYVOUCH_ACTOR=agent:test") || !strings.Contains(string(b), "DEPLOYVOUCH_POLICY_REF=origin/main") || !strings.Contains(string(b), "GITHUB_SHA=abc") {
 		t.Fatalf("the job did not run or its env was not captured: %v", err)
 	}
 	if strings.Contains(string(b), "secret-") || strings.Contains(string(b), signing) {
@@ -119,7 +119,7 @@ func TestApprovalDoesNotCarryToDifferentScanResults(t *testing.T) {
 	raw, _ := os.ReadFile(env)
 	var digest string
 	for _, l := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(l, "SHIPWITNESS_APPROVED_PLAN="); ok {
+		if v, ok := strings.CutPrefix(l, "DEPLOYVOUCH_APPROVED_PLAN="); ok {
 			digest = v
 		}
 	}
@@ -135,8 +135,8 @@ func TestApprovalDoesNotCarryToDifferentScanResults(t *testing.T) {
 func TestReceiptVerifyNeedsAKey(t *testing.T) {
 	dir := t.TempDir()
 	priv, pub, _ := receipt.GenerateKey()
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", priv)
-	t.Setenv("SHIPWITNESS_PUBLIC_KEY", "")
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", priv)
+	t.Setenv("DEPLOYVOUCH_PUBLIC_KEY", "")
 	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--policy", filepath.Join(dir, "none.yaml"), "--receipts", dir}, io.Discard); code != exitDenied {
 		t.Fatalf("exit %d", code)
 	}
@@ -147,11 +147,11 @@ func TestReceiptVerifyNeedsAKey(t *testing.T) {
 	if code := cmdReceipt([]string{"verify", "--public-key", pub, files[0]}); code != exitOK {
 		t.Errorf("the right key should verify, got %d", code)
 	}
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", "")
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", "")
 	if code := cmdReceipt([]string{"verify", files[0]}); code == exitOK {
 		t.Error("verifying with no key proves nothing and must not exit 0")
 	}
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", "not-a-key")
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", "not-a-key")
 	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--receipts", dir}, io.Discard); code != exitError {
 		t.Errorf("a malformed signing key must be an error, not an unsigned receipt, got %d", code)
 	}
@@ -162,11 +162,18 @@ func TestBadSigningKeyStopsBeforeTheJobRuns(t *testing.T) {
 	marker := filepath.Join(dir, "ran")
 	checks := filepath.Join(dir, "c.yaml")
 	os.WriteFile(checks, []byte("checks:\n  - file: { path: "+marker+" }\n"), 0o644)
-	t.Setenv("SHIPWITNESS_SIGNING_KEY", "an-old-hmac-secret")
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", "an-old-hmac-secret")
 	if code := cmdRun([]string{"--checks", checks, "--receipts", dir, "--", "touch", marker}); code != exitError {
 		t.Fatalf("exit %d, want %d", code, exitError)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the job ran even though its receipt could never be signed")
+	}
+}
+
+func TestOldSettingNamesAreCaught(t *testing.T) {
+	got := oldSettings([]string{"PATH=/bin", "SHIP" + "WITNESS_SIGNING_KEY=x", "DEPLOYVOUCH_ACTOR=a"})
+	if len(got) != 1 || !strings.HasSuffix(got[0], "_SIGNING_KEY") {
+		t.Errorf("a setting with the old prefix should be reported, got %v", got)
 	}
 }

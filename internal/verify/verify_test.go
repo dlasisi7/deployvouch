@@ -108,7 +108,7 @@ func TestGitHubComment(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	t.Setenv("SHIPWITNESS_GITHUB_TOKEN", "t")
+	t.Setenv("DEPLOYVOUCH_GITHUB_TOKEN", "t")
 	spec := load(t, `checks:
   - name: reviewer posted
     github_comment: { api: `+srv.URL+`, repo: me/infra, pull_request: "7", author: review-bot }

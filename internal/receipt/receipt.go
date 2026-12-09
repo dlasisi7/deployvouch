@@ -21,8 +21,10 @@ import (
 
 const (
 	StatementType = "https://in-toto.io/Statement/v1"
-	PredicateType = "https://github.com/dlasisi7/shipwitness/receipt/v2"
-	PayloadType   = "application/vnd.in-toto+json"
+	PredicateType = "https://github.com/dlasisi7/deployvouch/receipt/v2"
+	// Receipts written before the project was renamed still verify.
+	oldPredicateType = "https://github.com/dlasisi7/ship" + "witness/receipt/v2"
+	PayloadType      = "application/vnd.in-toto+json"
 )
 
 // Subject is the thing the receipt is about: the plan, the commit, the checks file.
@@ -49,7 +51,7 @@ type Predicate struct {
 	Detail      json.RawMessage `json:"detail"`
 }
 
-// Actor says who made the change. Agents identify themselves with SHIPWITNESS_ACTOR,
+// Actor says who made the change. Agents identify themselves with DEPLOYVOUCH_ACTOR,
 // e.g. "agent:deploy-bot" or "human:jdoe".
 type Actor struct {
 	Kind string `json:"kind"`
@@ -128,11 +130,11 @@ func GenerateKey() (private, public string, err error) {
 	return base64.StdEncoding.EncodeToString(priv.Seed()), base64.StdEncoding.EncodeToString(pub), nil
 }
 
-// ParsePrivateKey reads the value of SHIPWITNESS_SIGNING_KEY: a base64 Ed25519 seed.
+// ParsePrivateKey reads the value of DEPLOYVOUCH_SIGNING_KEY: a base64 Ed25519 seed.
 func ParsePrivateKey(s string) (ed25519.PrivateKey, error) {
 	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, errors.New("the signing key is not a key from `shipwitness keygen` (base64, 32 bytes)")
+		return nil, errors.New("the signing key is not a key from `deployvouch keygen` (base64, 32 bytes)")
 	}
 	return ed25519.NewKeyFromSeed(seed), nil
 }
@@ -140,7 +142,7 @@ func ParsePrivateKey(s string) (ed25519.PrivateKey, error) {
 func ParsePublicKey(s string) (ed25519.PublicKey, error) {
 	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return nil, errors.New("the public key is not a key from `shipwitness keygen` (base64, 32 bytes)")
+		return nil, errors.New("the public key is not a key from `deployvouch keygen` (base64, 32 bytes)")
 	}
 	return ed25519.PublicKey(pub), nil
 }
@@ -196,8 +198,8 @@ func (e *Envelope) Open(pub ed25519.PublicKey) (*Statement, error) {
 	if err := json.Unmarshal(payload, &s); err != nil {
 		return nil, err
 	}
-	if s.Type != StatementType || s.PredicateType != PredicateType {
-		return nil, fmt.Errorf("not a Shipwitness receipt (%s, %s)", s.Type, s.PredicateType)
+	if s.Type != StatementType || (s.PredicateType != PredicateType && s.PredicateType != oldPredicateType) {
+		return nil, fmt.Errorf("not a DeployVouch receipt (%s, %s)", s.Type, s.PredicateType)
 	}
 	return &s, nil
 }
