@@ -29,8 +29,7 @@ That recording is [examples/demo](examples/demo): a deploy script that exits 0 w
 Homebrew, on macOS or Linux:
 
 ```sh
-brew tap dlasisi7/deployvouch https://github.com/dlasisi7/deployvouch
-brew install deployvouch
+brew install dlasisi7/tap/deployvouch
 ```
 
 A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
@@ -149,7 +148,7 @@ Needs the `aws` CLI and credentials that can read the resource. If the read fail
 - gcp_resource: { describe: compute instances describe old-vm --zone us-central1-a, project: shop-prod, absent: true }
 ```
 
-`describe` is a `gcloud` describe command without the word `gcloud`. Anything that isn't a describe is refused, so the check can only read. Needs the `gcloud` CLI and credentials that can read the resource. A permission error, a login error or a project that can't be found fails the check; none of them is taken as proof that the resource is gone.
+`describe` is a `gcloud` describe command without the word `gcloud`. Anything that isn't a describe is refused, so the check can only read. Needs the `gcloud` CLI and credentials that can read the resource. A permission error, a login error or a project that can't be found fails the check; none of them is taken as proof that the resource is gone. The same goes for an `absent` check whose command names a parent in a flag, such as `--instance`: unless `gcloud` names the resource itself in its answer, the check fails, because a typo in the parent also answers "not found".
 
 ### JSON expectations
 

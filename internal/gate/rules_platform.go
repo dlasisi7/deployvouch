@@ -63,6 +63,22 @@ func first(m map[string]interface{}, keys ...string) map[string]interface{} {
 	return m
 }
 
+// unknownAt reports whether the value at path.key is computed at apply time.
+func unknownAt(au map[string]interface{}, key string, path ...string) bool {
+	cur := au
+	for _, p := range path {
+		if b, ok := cur[p].(bool); ok {
+			return b
+		}
+		l := objList(cur[p])
+		if len(l) == 0 {
+			return false
+		}
+		cur = l[0]
+	}
+	return anyTrue(cur[key])
+}
+
 func k8sType(typ, base string) bool {
 	return typ == "kubernetes_"+base || typ == "kubernetes_"+base+"_v1"
 }
@@ -78,14 +94,12 @@ func platformProtection(rc *tfjson.ResourceChange, before, after map[string]inte
 		if a, ok := boolAttr(first(after, path...), key); ok {
 			return !a
 		}
-		top := key
-		if len(path) > 0 {
-			top = path[0]
-		}
-		if anyTrue(au[top]) {
+		if unknownAt(au, key, path...) {
 			unk(what)
+			return false
 		}
-		return false
+		// The setting or its whole block was removed, which puts it back to off.
+		return true
 	}
 	switch rc.Type {
 	case "google_sql_database_instance":
@@ -123,11 +137,12 @@ func gcpFirewallRules(m map[string]interface{}) []ingress {
 		}
 		for _, a := range objList(m["allow"]) {
 			proto, _ := strAttr(a, "protocol")
+			proto = strings.ToLower(proto)
 			ports := strList(a["ports"])
 			switch {
 			case proto == "all":
 				res = append(res, ingress{cidr: c, allProto: true})
-			case proto != "tcp" && proto != "udp" && proto != "sctp" && proto != "6" && proto != "17":
+			case proto != "tcp" && proto != "udp" && proto != "sctp" && proto != "6" && proto != "17" && proto != "132":
 				// icmp and the like carry no ports.
 			case len(ports) == 0:
 				res = append(res, ingress{cidr: c, from: 0, to: 65535, proto: proto})
@@ -203,6 +218,11 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 		if !(a.Create() || a.Update() || a.Replace()) {
 			return
 		}
+		// A replacement is a new object, often on another project, bucket or namespace,
+		// so nothing it grants counts as already there.
+		if a.Replace() {
+			before = nil
+		}
 		add := func(sev Severity, msg string) {
 			out = append(out, Finding{Rule: "SW004", Severity: sev, Address: rc.Address, Action: actionName(a), Message: msg})
 		}
@@ -238,7 +258,15 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 				}
 			}
 		case k8sType(rc.Type, "cluster_role_binding"), k8sType(rc.Type, "role_binding"):
-			if unknown(rc, "role_ref", "subject") {
+			au := obj(rc.Change.AfterUnknown)
+			subjectUnknown := false
+			if b, ok := au["subject"].(bool); ok && b {
+				subjectUnknown = true
+			}
+			for _, su := range objList(au["subject"]) {
+				subjectUnknown = subjectUnknown || anyTrue(su["kind"]) || anyTrue(su["name"])
+			}
+			if unknownAt(au, "name", "role_ref") || subjectUnknown {
 				out = append(out, unknownFinding("SW004", rc, "The role being bound, or who it is bound to"))
 			}
 			name, _ := strAttr(first(after, "role_ref"), "name")
@@ -336,6 +364,11 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 		if !(a.Create() || a.Update() || a.Replace()) {
 			return
 		}
+		// A replacement is a new object, often on another project, bucket or namespace,
+		// so nothing it grants counts as already there.
+		if a.Replace() {
+			before = nil
+		}
 		add := func(sev Severity, msg string) {
 			out = append(out, Finding{Rule: "SW005", Severity: sev, Address: rc.Address, Action: actionName(a), Message: msg})
 		}
@@ -413,8 +446,16 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 				}
 			}
 		case k8sType(rc.Type, "service"):
-			spec := first(after, "spec")
-			if typ, _ := strAttr(spec, "type"); typ != "LoadBalancer" {
+			au := obj(rc.Change.AfterUnknown)
+			if unknownAt(au, "type", "spec") {
+				out = append(out, unknownFinding("SW005", rc, "The Service type"))
+				return
+			}
+			if typ, _ := strAttr(first(after, "spec"), "type"); typ != "LoadBalancer" {
+				return
+			}
+			if unknownAt(au, "load_balancer_source_ranges", "spec") || unknownAt(au, "annotations", "metadata") {
+				out = append(out, unknownFinding("SW005", rc, "Who can reach this LoadBalancer Service"))
 				return
 			}
 			if lbIsPublic(before) {

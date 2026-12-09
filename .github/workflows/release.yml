@@ -19,3 +19,22 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Update the Homebrew tap
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          umask 077
+          key="$RUNNER_TEMP/tap_key"
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone --depth 1 git@github.com:dlasisi7/homebrew-tap.git "$RUNNER_TEMP/tap"
+          scripts/homebrew-formula.sh "$version" dist/checksums.txt > "$RUNNER_TEMP/tap/Formula/deployvouch.rb"
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "Oluwafunsho Lasisi"
+          git config user.email "generallacc@yahoo.com"
+          git add Formula/deployvouch.rb
+          git diff --cached --quiet || git commit -m "deployvouch $version"
+          git push
+          rm -f "$key"

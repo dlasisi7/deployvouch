@@ -237,3 +237,71 @@ func TestGCPEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceIsANewGrant(t *testing.T) {
+	r := Evaluate(plan(
+		change("google_project_iam_member", "google_project_iam_member.moved", replace,
+			m{"project": "sandbox", "role": "roles/owner", "member": "user:x@example.com"}, m{"project": "prod", "role": "roles/owner", "member": "user:x@example.com"}),
+		change("google_storage_bucket_iam_member", "google_storage_bucket_iam_member.moved", replace,
+			m{"bucket": "scratch", "role": "roles/storage.objectViewer", "member": "allUsers"}, m{"bucket": "customer-data", "role": "roles/storage.objectViewer", "member": "allUsers"}),
+		change("google_storage_bucket_acl", "google_storage_bucket_acl.moved", replace, m{"predefined_acl": "publicRead"}, m{"predefined_acl": "publicRead"}),
+		change("kubernetes_role_binding_v1", "kubernetes_role_binding_v1.moved", replace,
+			m{"role_ref": l{m{"name": "cluster-admin"}}, "subject": l{m{"kind": "User", "name": "dev"}}},
+			m{"role_ref": l{m{"name": "cluster-admin"}}, "subject": l{m{"kind": "User", "name": "dev"}}}),
+	), "", DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	want := map[string]Severity{
+		"SW004 google_project_iam_member.moved":        Deny,
+		"SW005 google_storage_bucket_iam_member.moved": Deny,
+		"SW005 google_storage_bucket_acl.moved":        Deny,
+		"SW004 kubernetes_role_binding_v1.moved":       Review,
+	}
+	for k, sev := range want {
+		if got[k] != sev {
+			t.Errorf("%s = %q, want %q", k, got[k], sev)
+		}
+	}
+}
+
+func TestPlatformUnknowns(t *testing.T) {
+	binding := change("kubernetes_cluster_role_binding_v1", "kubernetes_cluster_role_binding_v1.plain", create, nil,
+		m{"role_ref": l{m{"name": "view"}}, "subject": l{m{"kind": "ServiceAccount", "name": "ci"}}})
+	binding.Change.AfterUnknown = m{"id": true, "subject": l{m{"api_group": true}}}
+	lateName := change("kubernetes_cluster_role_binding_v1", "kubernetes_cluster_role_binding_v1.late", create, nil,
+		m{"role_ref": l{m{"name": "view"}}, "subject": l{m{"kind": "ServiceAccount"}}})
+	lateName.Change.AfterUnknown = m{"subject": l{m{"name": true}}}
+	lateType := change("kubernetes_service_v1", "kubernetes_service_v1.late", create, nil, m{"metadata": l{m{}}, "spec": l{m{}}})
+	lateType.Change.AfterUnknown = m{"spec": l{m{"type": true}}}
+	lateRanges := change("kubernetes_service_v1", "kubernetes_service_v1.ranges", create, nil, m{"metadata": l{m{}}, "spec": l{m{"type": "LoadBalancer"}}})
+	lateRanges.Change.AfterUnknown = m{"spec": l{m{"load_balancer_source_ranges": true}}}
+	sqlOn := m{"settings": l{m{"backup_configuration": l{m{"enabled": true}}}}}
+	blockGone := change("google_sql_database_instance", "google_sql_database_instance.gone", update, sqlOn, m{"settings": l{m{"backup_configuration": l{}}}})
+	blockGone.Change.AfterUnknown = m{"settings": l{m{"version": true}}}
+
+	r := Evaluate(plan(binding, lateName, lateType, lateRanges, blockGone,
+		change("google_compute_firewall", "google_compute_firewall.sctp", create, nil, m{"source_ranges": l{"0.0.0.0/0"}, "allow": l{m{"protocol": "132"}}}),
+		change("google_compute_firewall", "google_compute_firewall.upper", create, nil, m{"source_ranges": l{"0.0.0.0/0"}, "allow": l{m{"protocol": "TCP", "ports": l{"22"}}}}),
+	), "", DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	want := map[string]Severity{
+		"SW004 kubernetes_cluster_role_binding_v1.late": Review,
+		"SW005 kubernetes_service_v1.late":              Review,
+		"SW005 kubernetes_service_v1.ranges":            Review,
+		"SW002 google_sql_database_instance.gone":       Review,
+		"SW003 google_compute_firewall.sctp":            Deny,
+		"SW003 google_compute_firewall.upper":           Deny,
+	}
+	for k, sev := range want {
+		if got[k] != sev {
+			t.Errorf("%s = %q, want %q", k, got[k], sev)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("a binding whose only unknown is api_group is not a finding: %v", got)
+	}
+	for _, f := range r.Findings {
+		if f.Address == "google_sql_database_instance.gone" && strings.Contains(f.Message, "not known until apply") {
+			t.Errorf("a removed backup block is turned off, not unknown: %s", f.Message)
+		}
+	}
+}

@@ -31,7 +31,12 @@ func readCLI(bin, what string, timeout time.Duration, notFound func(stderr strin
 	cmd := exec.CommandContext(ctx, bin, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// gcloud is a wrapper around a child process that can outlive it and hold the output open.
+	cmd.WaitDelay = 3 * time.Second
 	runErr := cmd.Run()
+	if errors.Is(runErr, exec.ErrWaitDelay) {
+		runErr = nil
+	}
 	if ctx.Err() != nil {
 		return nil, false, fmt.Errorf("reading %s timed out after %s", what, timeout)
 	}
@@ -206,6 +211,9 @@ func rolledOut(raw []byte) (string, error) {
 		}
 		return fmt.Sprintf("%d of %d replicas updated and ready", s.ReadyReplicas, want), nil
 	case "DaemonSet":
+		if o.Spec.UpdateStrategy.Type == "OnDelete" {
+			return "", errors.New("this DaemonSet uses the OnDelete strategy, so pods only change when someone deletes them; check the pods with expect instead of rolled_out")
+		}
 		want = s.DesiredNumberScheduled
 		switch {
 		case s.UpdatedNumberScheduled < want:
@@ -234,10 +242,12 @@ var (
 	gcloudWord = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	// Verbs that change things. A resource can be named "describe", so the word alone proves nothing.
 	gcloudWrites = regexp.MustCompile(`^(add|remove|set|clear|create|delete|update|patch|replace|apply|deploy|destroy|import|export|restore|start|stop|restart|reset|resize|move|migrate|run|enable|disable|promote|failover|rollback|undelete|attach|detach|submit|cancel|approve|reject|rotate|sign|ssh|scp|copy|cp|mv|rm)(-.*)?$`)
+	// Command groups that only look like one of those verbs.
+	gcloudGroups = map[string]bool{"resize-requests": true}
 )
 
 // describeArgs keeps gcp_resource read-only. The command must read as
-// <group...> describe <name> [flags], with describe as the verb.
+// <group...> describe [name] [flags], with describe as the verb.
 func describeArgs(s string) ([]string, error) {
 	words := strings.Fields(s)
 	if len(words) > 0 && words[0] == "gcloud" {
@@ -249,8 +259,8 @@ func describeArgs(s string) ([]string, error) {
 		group++
 	}
 	for i, w := range words {
-		if strings.HasPrefix(w, "--format") || strings.HasPrefix(w, "--project") {
-			return nil, fmt.Errorf("leave %s out of describe; set project in the check, and the output is always JSON", strings.SplitN(w, "=", 2)[0])
+		if flag := strings.SplitN(w, "=", 2)[0]; flag == "--format" || flag == "--project" {
+			return nil, fmt.Errorf("leave %s out of describe; set project in the check, and the output is always JSON", flag)
 		}
 		if verb >= 0 {
 			continue
@@ -261,15 +271,46 @@ func describeArgs(s string) ([]string, error) {
 		case !gcloudWord.MatchString(w):
 			// A flag or a name came first, so describe is not the command.
 			return nil, refuse
-		case i > group && (gcloudWrites.MatchString(w) || w == "list"):
+		case i > group && !gcloudGroups[w] && (gcloudWrites.MatchString(w) || w == "list"):
 			// Products such as "run" and "deploy" are named like verbs, so the first word is exempt.
 			return nil, refuse
 		}
 	}
-	if verb <= group || verb == len(words)-1 {
+	if verb <= group {
 		return nil, refuse
 	}
 	return words, nil
+}
+
+// describedName is the resource a describe command names, if it names one.
+func describedName(args []string) string {
+	for i, w := range args {
+		if w == "describe" && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+// parentFlags reports flags that point at something other than a place, such as --instance
+// or --keyring. A typo there also answers "not found".
+func parentFlags(args []string) bool {
+	seen := false
+	for _, w := range args {
+		if w == "describe" {
+			seen = true
+			continue
+		}
+		if !seen || !strings.HasPrefix(w, "--") {
+			continue
+		}
+		switch strings.SplitN(w, "=", 2)[0] {
+		case "--zone", "--region", "--location", "--global", "--regional":
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func (g *GCPResourceCheck) check() (string, error) {
@@ -278,6 +319,7 @@ func (g *GCPResourceCheck) check() (string, error) {
 		return "", err
 	}
 	what := "gcloud " + strings.Join(args, " ")
+	described := append([]string(nil), args...)
 	args = append(args, "--format=json", "--quiet")
 	if g.Project != "" {
 		args = append(args, "--project", g.Project)
@@ -295,9 +337,15 @@ func (g *GCPResourceCheck) check() (string, error) {
 		}
 		return false
 	}
-	raw, missing, err := readCLI(gcloudCLI, what, g.Timeout, notFound, args...)
+	var said string
+	raw, missing, err := readCLI(gcloudCLI, what, g.Timeout, func(stderr string) bool { said = stderr; return notFound(stderr) }, args...)
 	if err != nil {
 		return "", err
+	}
+	// "Not found" can be about a parent named in a flag. Unless gcloud names the resource
+	// itself, that proves nothing about whether the resource is gone.
+	if name := describedName(described); missing && g.Absent && parentFlags(described) && (name == "" || !strings.Contains(said, name)) {
+		return "", fmt.Errorf("%s: gcloud said not found without naming %q, so it may be a parent that is missing: %s", what, name, errorLine(said))
 	}
 	return judge(what, raw, missing, g.Absent, g.Expect)
 }

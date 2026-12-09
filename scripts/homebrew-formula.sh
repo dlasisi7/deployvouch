@@ -1,6 +1,6 @@
 #!/bin/sh
-# Prints the Homebrew formula for a release. After a release:
-#   scripts/homebrew-formula.sh 0.2.1 checksums.txt > Formula/deployvouch.rb
+# Prints the Homebrew formula for a release. The release workflow pushes it to dlasisi7/homebrew-tap.
+#   scripts/homebrew-formula.sh 0.2.1 dist/checksums.txt
 set -eu
 version="$1"
 sums="$2"

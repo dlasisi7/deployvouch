@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fakeCLI(t *testing.T, target *string, script string) {
@@ -100,14 +101,15 @@ func TestGCPResource(t *testing.T) {
 		t.Error("absent must fail while the resource exists")
 	}
 
-	for _, ok := range []string{"sql instances describe main-db", "gcloud compute instances describe vm --zone us-central1-a", "run services describe site --region us-central1", "beta run services describe site", "deploy releases describe r1 --delivery-pipeline p --region us-central1"} {
+	for _, ok := range []string{"sql instances describe main-db", "gcloud compute instances describe vm --zone us-central1-a", "run services describe site --region us-central1", "beta run services describe site", "deploy releases describe r1 --delivery-pipeline p --region us-central1",
+		"compute project-info describe", "app describe", "compute instance-groups managed resize-requests describe rr-1 --group g --zone z", "projects describe p --project-number-hint=1"} {
 		if _, err := describeArgs(ok); err != nil {
 			t.Errorf("%q should be allowed: %v", ok, err)
 		}
 	}
 	for _, bad := range []string{"sql instances delete main-db", "compute instances list", "sql instances describe x --format=yaml", "sql instances describe x --project=p", "",
 		"compute instances delete describe --zone us-central1-a", "compute instances stop vm describe", "compute instances list --filter name=describe",
-		"compute instances add-iam-policy-binding describe --member allUsers", "describe", "sql instances describe", "compute instances --zone z describe vm"} {
+		"compute instances add-iam-policy-binding describe --member allUsers", "describe", "compute instances --zone z describe vm"} {
 		if _, err := (&GCPResourceCheck{Describe: bad}).check(); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
@@ -223,5 +225,40 @@ func TestPlatformFieldsAreWarnedAbout(t *testing.T) {
 	}
 	if got := strings.Join(s.Warnings, "\n"); !strings.Contains(got, "VERIFY_KUBECONFIG") || !strings.Contains(got, "GCP_PROJECT") {
 		t.Errorf("warnings = %q", got)
+	}
+}
+
+func TestGCPAbsentIsAboutTheResource(t *testing.T) {
+	// The instance named in a flag is the thing that is missing, not the database.
+	fakeCLI(t, &gcloudCLI, `echo "ERROR: (gcloud.sql.databases.describe) HTTPError 404: The Cloud SQL instance does not exist." >&2; exit 1`)
+	child := &GCPResourceCheck{Describe: "sql databases describe orders --instance=main-bd", Absent: true}
+	if _, err := child.check(); err == nil || !strings.Contains(err.Error(), "parent") {
+		t.Errorf("a missing parent must not pass an absent check: %v", err)
+	}
+	fakeCLI(t, &gcloudCLI, `echo "ERROR: (gcloud.sql.databases.describe) HTTPError 404: Not Found: database orders" >&2; exit 1`)
+	if _, err := child.check(); err != nil {
+		t.Errorf("absent should pass when gcloud names the resource: %v", err)
+	}
+	// With only a place in the flags there is no parent to mistype.
+	fakeCLI(t, &gcloudCLI, `echo "ERROR: (gcloud.compute.instances.describe) Could not fetch resource: was not found" >&2; exit 1`)
+	if _, err := (&GCPResourceCheck{Describe: "compute instances describe old-vm --zone us-central1-a", Absent: true}).check(); err != nil {
+		t.Errorf("absent should pass: %v", err)
+	}
+}
+
+func TestSlowCLIRespectsTimeout(t *testing.T) {
+	// The wrapper exits when killed; its child keeps the output open, as gcloud's Python does.
+	fakeCLI(t, &gcloudCLI, `sleep 30 & wait`)
+	start := time.Now()
+	_, err := (&GCPResourceCheck{Describe: "sql instances describe main-db", Timeout: time.Second}).check()
+	if err == nil || time.Since(start) > 10*time.Second {
+		t.Errorf("the timeout must hold: %v after %s", err, time.Since(start))
+	}
+}
+
+func TestDaemonSetOnDelete(t *testing.T) {
+	_, err := rolledOut([]byte(`{"kind":"DaemonSet","metadata":{"generation":1},"spec":{"updateStrategy":{"type":"OnDelete"}},"status":{"observedGeneration":1,"desiredNumberScheduled":3}}`))
+	if err == nil || !strings.Contains(err.Error(), "OnDelete") {
+		t.Errorf("OnDelete needs its own message: %v", err)
 	}
 }
