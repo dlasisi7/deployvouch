@@ -46,35 +46,51 @@ function render(out) {
       </div>`).join('')}`;
 }
 
-$('run').addEventListener('click', async () => {
-  const plan = $('plan').value.trim();
-  if (!plan) {
+const busy = on => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.disabled = on; };
+
+async function runGate() {
+  if (!$('plan').value.trim()) {
     $('status').textContent = 'Paste a plan first.';
     return;
   }
-  $('run').disabled = true;
+  busy(true);
   $('status').textContent = 'Loading the gate…';
   try {
     await loadGate();
   } catch (e) {
     $('status').textContent = 'Could not load the gate. Refresh and try again.';
-    $('run').disabled = false;
+    busy(false);
     return;
   }
   try {
     $('status').textContent = '';
-    render(JSON.parse(globalThis.deployvouchGate(plan, '')));
+    render(JSON.parse(globalThis.deployvouchGate($('plan').value.trim(), '')));
   } catch (e) {
     $('result').innerHTML = `<p class="error">Something went wrong reading that plan: ${esc(e.message)}</p>`;
   } finally {
-    $('run').disabled = false;
+    busy(false);
   }
-});
+}
 
-$('example').addEventListener('click', async () => {
-  $('plan').value = JSON.stringify(await (await fetch('example-plan.json')).json(), null, 2);
-  $('run').click();
-});
+$('run').addEventListener('click', runGate);
+
+for (const btn of document.querySelectorAll('[data-plan]')) {
+  btn.addEventListener('click', async () => {
+    busy(true);
+    $('status').textContent = 'Loading the example…';
+    try {
+      const res = await fetch(btn.dataset.plan);
+      if (!res.ok) throw new Error(res.status);
+      $('plan').value = JSON.stringify(await res.json(), null, 2);
+    } catch {
+      $('status').textContent = 'Could not load the example. Refresh and try again.';
+      $('result').innerHTML = '';
+      busy(false);
+      return;
+    }
+    await runGate();
+  });
+}
 
 $('wl').addEventListener('submit', async e => {
   e.preventDefault();
