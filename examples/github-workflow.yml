@@ -1,4 +1,4 @@
-# A Terraform workflow with Shipwitness in front of apply.
+# A Terraform workflow with Shipwitness in front of apply and checking the result after it.
 # Review-level plans wait for a reviewer on the "production" environment
 # (Settings > Environments > Required reviewers). GitHub records who approved on the run.
 name: terraform
@@ -10,12 +10,13 @@ jobs:
     outputs:
       decision: ${{ steps.gate.outputs.decision }}
       plan-sha256: ${{ steps.gate.outputs.plan-sha256 }}
+      approval-digest: ${{ steps.gate.outputs.approval-digest }}
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - run: terraform init -input=false && terraform plan -input=false -out=tfplan && terraform show -json tfplan > plan.json
       - id: gate
-        uses: dlasisi7/shipwitness@v0.1.0
+        uses: dlasisi7/shipwitness@v0.2.0
         with: { command: gate, plan: plan.json }
         continue-on-error: true
       - if: steps.gate.outputs.decision == 'deny' || steps.gate.outputs.decision == ''
@@ -34,10 +35,18 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       # Re-read the exact plan about to be applied, and check it again.
       - run: terraform init -input=false && terraform show -json tfplan > plan.json
-      - uses: dlasisi7/shipwitness@v0.1.0
+      - uses: dlasisi7/shipwitness@v0.2.0
         with:
           command: gate
           plan: plan.json
           approved-by: ${{ needs.plan.outputs.decision == 'review' && format('environment production, run {0}', github.run_id) || '' }}
-          approved-plan: ${{ needs.plan.outputs.plan-sha256 }}
-      - run: terraform apply -input=false tfplan
+          approved-plan: ${{ needs.plan.outputs.approval-digest }}
+      # Apply, then check the state holds what the approved plan promised. A step that exits 0
+      # without applying fails here. See shipwitness.checks.yaml in this directory.
+      - uses: dlasisi7/shipwitness@v0.2.0
+        env:
+          PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
+          SHIPWITNESS_SIGNING_KEY: ${{ secrets.SHIPWITNESS_SIGNING_KEY }}
+        with:
+          command: run
+          run: terraform apply -input=false tfplan

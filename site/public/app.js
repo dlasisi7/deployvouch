@@ -20,7 +20,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const VERDICT = {
   deny: 'Blocked. This plan should not be applied.',
   review: 'Needs a human approval before apply.',
-  allow: 'Safe to apply. No risky changes found.',
+  allow: 'No blocking findings under this policy.',
 };
 
 function render(out) {

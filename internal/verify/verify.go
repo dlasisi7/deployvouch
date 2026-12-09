@@ -3,6 +3,7 @@ package verify
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -40,6 +41,21 @@ func unwithheld(s Spec) []string {
 		if g := c.GitHubComment; g != nil {
 			fields = append(fields, g.API, g.Repo)
 		}
+		if a := c.AWSResource; a != nil {
+			fields = append(fields, a.ID, a.Type, a.Region, a.Profile)
+		}
+		for _, list := range c.asserts() {
+			for _, a := range *list {
+				fields = append(fields, a.Path, a.Contains, a.Matches)
+				for _, p := range []*any{a.Equals, a.NotEquals} {
+					if p != nil {
+						if v, ok := (*p).(string); ok {
+							fields = append(fields, v)
+						}
+					}
+				}
+			}
+		}
 		for _, f := range fields {
 			for _, m := range braced.FindAllStringSubmatch(f, -1) {
 				up := strings.ToUpper(m[1])
@@ -60,12 +76,14 @@ func unwithheld(s Spec) []string {
 
 // Check is one expected outcome. Exactly one of the kinds is set.
 type Check struct {
-	Name          string              `yaml:"name"`
-	HTTP          *HTTPCheck          `yaml:"http"`
-	File          *FileCheck          `yaml:"file"`
-	Command       *CommandCheck       `yaml:"command"`
-	GitHubComment *GitHubCommentCheck `yaml:"github_comment"`
-	Retry         Retry               `yaml:"retry"`
+	Name             string                 `yaml:"name"`
+	HTTP             *HTTPCheck             `yaml:"http"`
+	File             *FileCheck             `yaml:"file"`
+	Command          *CommandCheck          `yaml:"command"`
+	GitHubComment    *GitHubCommentCheck    `yaml:"github_comment"`
+	AWSResource      *AWSResourceCheck      `yaml:"aws_resource"`
+	TerraformApplied *TerraformAppliedCheck `yaml:"terraform_applied"`
+	Retry            Retry                  `yaml:"retry"`
 }
 
 // Retry covers outcomes that land a little after the job, like a deploy rolling out.
@@ -110,13 +128,16 @@ func Load(path string) (Spec, error) {
 	}
 	for i, c := range s.Checks {
 		n := 0
-		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil} {
+		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil, c.AWSResource != nil, c.TerraformApplied != nil} {
 			if set {
 				n++
 			}
 		}
 		if n != 1 {
-			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment", path, i+1, c.Name)
+			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment, aws_resource, terraform_applied", path, i+1, c.Name)
+		}
+		if err := c.validate(); err != nil {
+			return s, fmt.Errorf("%s: check %d (%q): %w", path, i+1, c.Name, err)
 		}
 		if c.Name == "" {
 			s.Checks[i].Name = fmt.Sprintf("check %d", i+1)
@@ -124,7 +145,9 @@ func Load(path string) (Spec, error) {
 	}
 	s.Warnings = unwithheld(s)
 	for i := range s.Checks {
-		expandCheck(&s.Checks[i])
+		if err := expandCheck(&s.Checks[i]); err != nil {
+			return s, fmt.Errorf("%s: check %d (%q): %w", path, i+1, s.Checks[i].Name, err)
+		}
 	}
 	return s, nil
 }
@@ -143,24 +166,109 @@ func expandWith(v string, quote func(string) string) string {
 	})
 }
 
-func expandCheck(c *Check) {
+// expandCheck fills in ${VAR}. A field that decides what the check looks for must not expand to
+// nothing: an unset variable would otherwise turn the condition off and let the check pass.
+func expandCheck(c *Check) error {
+	var blank []string
+	need := func(name, v string, fn func(string) string) string {
+		out := fn(v)
+		if v != "" && out == "" {
+			blank = append(blank, name)
+		}
+		return out
+	}
+	quoted := func(v string) string { return expandWith(v, regexp.QuoteMeta) }
 	c.Name = expand(c.Name)
 	if h := c.HTTP; h != nil {
-		h.URL, h.BodyContains = expand(h.URL), expand(h.BodyContains)
+		h.URL, h.BodyContains = need("url", h.URL, expand), need("body_contains", h.BodyContains, expand)
 		for k, v := range h.Headers {
 			h.Headers[k] = expand(v)
 		}
 	}
 	if f := c.File; f != nil {
-		f.Path = expand(f.Path)
+		f.Path = need("path", f.Path, expand)
 	}
 	if cmd := c.Command; cmd != nil {
-		cmd.StdoutContains, cmd.StdoutMatches = expand(cmd.StdoutContains), expandWith(cmd.StdoutMatches, regexp.QuoteMeta)
+		cmd.StdoutContains, cmd.StdoutMatches = need("stdout_contains", cmd.StdoutContains, expand), need("stdout_matches", cmd.StdoutMatches, quoted)
 	}
 	if g := c.GitHubComment; g != nil {
 		g.API, g.Repo, g.PullRequest = expand(g.API), expand(g.Repo), expand(g.PullRequest)
-		g.Author, g.BodyContains = expand(g.Author), expand(g.BodyContains)
+		g.Author, g.BodyContains = need("author", g.Author, expand), need("body_contains", g.BodyContains, expand)
 	}
+	if a := c.AWSResource; a != nil {
+		a.Type, a.ID = need("type", a.Type, expand), need("id", a.ID, expand)
+		a.Region, a.Profile = expand(a.Region), expand(a.Profile)
+	}
+	if t := c.TerraformApplied; t != nil {
+		t.pinned = t.SHA256 != ""
+		t.Plan, t.State, t.Dir, t.SHA256 = need("plan", t.Plan, expand), need("state", t.State, expand), need("dir", t.Dir, expand), need("sha256", t.SHA256, expand)
+	}
+	for _, list := range c.asserts() {
+		for i := range *list {
+			(*list)[i].expand()
+			if b := (*list)[i].blank; b != "" {
+				blank = append(blank, b+" for "+(*list)[i].Path)
+			} else if _, err := parsePath((*list)[i].Path); err != nil {
+				return err
+			}
+		}
+	}
+	if len(blank) > 0 {
+		return fmt.Errorf("%s is empty after filling in ${...}; is the variable set?", strings.Join(blank, ", "))
+	}
+	return nil
+}
+
+func (c *Check) asserts() []*[]Assert {
+	var out []*[]Assert
+	if c.HTTP != nil {
+		out = append(out, &c.HTTP.JSON)
+	}
+	if c.Command != nil {
+		out = append(out, &c.Command.JSON)
+	}
+	if c.AWSResource != nil {
+		out = append(out, &c.AWSResource.Expect)
+	}
+	return out
+}
+
+func (c *Check) validate() error {
+	for _, list := range c.asserts() {
+		for _, a := range *list {
+			if err := a.validate(); err != nil {
+				return err
+			}
+		}
+	}
+	if a := c.AWSResource; a != nil {
+		if a.Type == "" || a.ID == "" {
+			return errors.New("aws_resource needs type (such as AWS::S3::Bucket) and id")
+		}
+		if a.Absent && len(a.Expect) > 0 {
+			return errors.New("aws_resource can't set both absent and expect")
+		}
+	}
+	if t := c.TerraformApplied; t != nil {
+		if t.Plan == "" {
+			return errors.New("terraform_applied needs plan, the JSON plan that was applied")
+		}
+		if (t.State == "") == (t.Dir == "") {
+			return errors.New("terraform_applied needs exactly one of state (terraform show -json output) or dir (the Terraform directory)")
+		}
+	}
+	return nil
+}
+
+// PlanFiles lists the plans the spec checks against, for the receipt.
+func PlanFiles(s Spec) []string {
+	var out []string
+	for _, c := range s.Checks {
+		if c.TerraformApplied != nil {
+			out = append(out, c.TerraformApplied.Plan)
+		}
+	}
+	return out
 }
 
 // Run evaluates every check. started is when the job began; checks that look for
@@ -212,6 +320,12 @@ func run(c Check, started time.Time) Outcome {
 	case c.GitHubComment != nil:
 		kind = "github_comment"
 		msg, err = c.GitHubComment.check(started)
+	case c.AWSResource != nil:
+		kind = "aws_resource"
+		msg, err = c.AWSResource.check()
+	case c.TerraformApplied != nil:
+		kind = "terraform_applied"
+		msg, err = c.TerraformApplied.check()
 	}
 	if err != nil {
 		return Outcome{Kind: kind, Passed: false, Detail: err.Error()}

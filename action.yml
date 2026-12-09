@@ -1,5 +1,5 @@
 name: Shipwitness
-description: A gate before infrastructure changes, and proof after.
+description: Proof that an infrastructure change happened, and a gate before it.
 branding: { icon: shield, color: blue }
 
 inputs:
@@ -11,6 +11,12 @@ inputs:
     default: plan.json
   policy:
     default: shipwitness.yaml
+  sarif:
+    description: SARIF results from another scanner (Checkov, Trivy, KICS) to judge with the plan. One path per line.
+    default: ""
+  artifact-suffix:
+    description: Added to the receipt artifact name. Set it when one job runs the same command twice.
+    default: ""
   policy-ref:
     description: Git ref to read the policy from, so a pull request can't waive its own findings. Fetch it first.
     default: ""
@@ -18,7 +24,7 @@ inputs:
     description: Who approved a review-level plan
     default: ""
   approved-plan:
-    description: The plan sha256 that approval was for. Required with approved-by.
+    description: The approval-digest that approval was for. Required with approved-by.
     default: ""
   checks:
     description: Checks file for run and verify
@@ -43,6 +49,9 @@ outputs:
   plan-sha256:
     description: Hash of the plan that was checked (gate only)
     value: ${{ steps.sw.outputs.plan_sha256 }}
+  approval-digest:
+    description: What an approval of this result must name. The plan hash, combined with any scanner results (gate only)
+    value: ${{ steps.sw.outputs.approval_digest }}
 
 runs:
   using: composite
@@ -61,6 +70,7 @@ runs:
         SW_POLICY: ${{ inputs.policy }}
         SW_CHECKS: ${{ inputs.checks }}
         SW_RUN: ${{ inputs.run }}
+        SW_SARIF: ${{ inputs.sarif }}
         SHIPWITNESS_POLICY_REF: ${{ inputs.policy-ref }}
         SHIPWITNESS_APPROVED_BY: ${{ inputs.approved-by }}
         SHIPWITNESS_APPROVED_PLAN: ${{ inputs.approved-plan }}
@@ -70,7 +80,9 @@ runs:
         set +e
         case "$SW_COMMAND" in
           gate)
-            shipwitness gate --plan "$SW_PLAN" --policy "$SW_POLICY" --report .shipwitness/gate-report.md --outputs "$GITHUB_OUTPUT"
+            sarif=()
+            while IFS= read -r f; do [ -n "$f" ] && sarif+=(--sarif "$f"); done <<< "$SW_SARIF"
+            shipwitness gate --plan "$SW_PLAN" --policy "$SW_POLICY" "${sarif[@]}" --report .shipwitness/gate-report.md --outputs "$GITHUB_OUTPUT"
             code=$?
             cat .shipwitness/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
             ;;
@@ -85,6 +97,6 @@ runs:
     - if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: shipwitness-${{ github.job }}-${{ github.run_attempt }}
+        name: shipwitness-${{ github.job }}-${{ strategy.job-index }}-${{ inputs.command }}${{ inputs.artifact-suffix }}-${{ github.run_attempt }}
         path: .shipwitness/
         if-no-files-found: ignore

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/dlasisi7/shipwitness/internal/receipt"
 	"io"
 	"os"
 	"path/filepath"
@@ -81,6 +82,8 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	for _, k := range []string{"SHIPWITNESS_SIGNING_KEY", "SHIPWITNESS_GITHUB_TOKEN", "SHIPWITNESS_APPROVED_BY", "SHIPWITNESS_APPROVED_PLAN", "SHIPWITNESS_DEPLOY_TOKEN", "Shipwitness_Mixed_Case", "MY_PAT", "API_TOKEN"} {
 		t.Setenv(k, "secret-"+k)
 	}
+	signing, _, _ := receipt.GenerateKey()
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", signing)
 	t.Setenv("CANARY", "visible")
 	t.Setenv("SHIPWITNESS_ACTOR", "agent:test")
 	t.Setenv("SHIPWITNESS_POLICY_REF", "origin/main")
@@ -91,7 +94,79 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "CANARY=visible") || !strings.Contains(string(b), "SHIPWITNESS_ACTOR=agent:test") || !strings.Contains(string(b), "SHIPWITNESS_POLICY_REF=origin/main") || !strings.Contains(string(b), "GITHUB_SHA=abc") {
 		t.Fatalf("the job did not run or its env was not captured: %v", err)
 	}
-	if strings.Contains(string(b), "secret-") {
+	if strings.Contains(string(b), "secret-") || strings.Contains(string(b), signing) {
 		t.Errorf("the wrapped job saw a secret:\n%s", b)
+	}
+}
+
+func TestApprovalDoesNotCarryToDifferentScanResults(t *testing.T) {
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "plan.json")
+	os.WriteFile(plan, []byte(`{"format_version":"1.2","terraform_version":"1.9.0","planned_values":{"root_module":{}},"resource_changes":[]}`), 0o644)
+	scan := func(msg string) string {
+		p := filepath.Join(dir, "scan.sarif")
+		os.WriteFile(p, []byte(`{"runs":[{"tool":{"driver":{"name":"Checkov"}},"results":[{"ruleId":"CKV_1","level":"error","message":{"text":"`+msg+`"}}]}]}`), 0o644)
+		return p
+	}
+	env := filepath.Join(dir, "approval.env")
+	args := []string{"--plan", plan, "--policy", filepath.Join(dir, "none.yaml"), "--receipts", "-", "--sarif", scan("first")}
+	if code := cmdGate(args, io.Discard); code != exitNeedsReview {
+		t.Fatalf("a scanner error should need review, got %d", code)
+	}
+	if code := cmdGate(append(args, "--approve-as", "bob", "--write-approval", env), io.Discard); code != exitOK {
+		t.Fatalf("approving should allow, got %d", code)
+	}
+	raw, _ := os.ReadFile(env)
+	var digest string
+	for _, l := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(l, "SHIPWITNESS_APPROVED_PLAN="); ok {
+			digest = v
+		}
+	}
+	if code := cmdGate(append(args, "--approved-by", "bob", "--approved-plan", digest), io.Discard); code != exitOK {
+		t.Errorf("the approval should hold for the same plan and scan, got %d", code)
+	}
+	scan("a different finding")
+	if code := cmdGate(append(args, "--approved-by", "bob", "--approved-plan", digest), io.Discard); code != exitNeedsReview {
+		t.Errorf("the approval must not carry over to different scan results, got %d", code)
+	}
+}
+
+func TestReceiptVerifyNeedsAKey(t *testing.T) {
+	dir := t.TempDir()
+	priv, pub, _ := receipt.GenerateKey()
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", priv)
+	t.Setenv("SHIPWITNESS_PUBLIC_KEY", "")
+	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--policy", filepath.Join(dir, "none.yaml"), "--receipts", dir}, io.Discard); code != exitDenied {
+		t.Fatalf("exit %d", code)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "gate-*.json"))
+	if len(files) != 1 {
+		t.Fatalf("want one receipt, got %v", files)
+	}
+	if code := cmdReceipt([]string{"verify", "--public-key", pub, files[0]}); code != exitOK {
+		t.Errorf("the right key should verify, got %d", code)
+	}
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", "")
+	if code := cmdReceipt([]string{"verify", files[0]}); code == exitOK {
+		t.Error("verifying with no key proves nothing and must not exit 0")
+	}
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", "not-a-key")
+	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--receipts", dir}, io.Discard); code != exitError {
+		t.Errorf("a malformed signing key must be an error, not an unsigned receipt, got %d", code)
+	}
+}
+
+func TestBadSigningKeyStopsBeforeTheJobRuns(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	checks := filepath.Join(dir, "c.yaml")
+	os.WriteFile(checks, []byte("checks:\n  - file: { path: "+marker+" }\n"), 0o644)
+	t.Setenv("SHIPWITNESS_SIGNING_KEY", "an-old-hmac-secret")
+	if code := cmdRun([]string{"--checks", checks, "--receipts", dir, "--", "touch", marker}); code != exitError {
+		t.Fatalf("exit %d, want %d", code, exitError)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the job ran even though its receipt could never be signed")
 	}
 }

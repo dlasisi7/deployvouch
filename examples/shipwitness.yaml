@@ -7,6 +7,9 @@ gate:
     SW001: { severity: deny }      # never destroy stateful resources without a waiver
     SW006: { enabled: true }
 
+  # How findings passed with --sarif (Checkov, Trivy, KICS) count. Defaults: error review, others info.
+  external: { error: review, warning: info }
+
   # Waivers go through code review like any other change, and every receipt records them.
   waivers:
     - rule: SW005

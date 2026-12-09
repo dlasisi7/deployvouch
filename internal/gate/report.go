@@ -6,7 +6,7 @@ import (
 )
 
 var headline = map[Decision]string{
-	Allow:       "✅ Shipwitness: safe to apply",
+	Allow:       "✅ Shipwitness: no blocking findings under this policy",
 	NeedsReview: "⚠️ Shipwitness: needs a human approval before apply",
 	Denied:      "⛔ Shipwitness: blocked",
 }
@@ -22,27 +22,31 @@ func Markdown(r Result) string {
 	fmt.Fprintf(&b, "Plan: %d to create, %d to update, %d to replace, %d to destroy. `sha256:%s`\n\n",
 		r.Changes.Create, r.Changes.Update, r.Changes.Replace, r.Changes.Delete, short(r.PlanSHA256))
 
+	if r.ApprovalDigest != "" && r.ApprovalDigest != r.PlanSHA256 {
+		fmt.Fprintf(&b, "Scanner results were judged with this plan, so an approval names both: `%s`\n\n", r.ApprovalDigest)
+	}
+
 	active, notices, waived := split(r.Findings)
 	if len(active) == 0 {
-		b.WriteString("No risky changes found.\n\n")
+		b.WriteString("None of the enabled rules found a change that needs review. This covers the rules listed in the README, not every possible risk.\n\n")
 	} else {
 		b.WriteString("| | Rule | Resource | Action | Why |\n|---|---|---|---|---|\n")
 		for _, f := range active {
-			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", icon(f.Severity), f.Rule, f.Address, f.Action, f.Message)
+			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", icon(f.Severity), cell(f.Rule), cell(f.Address), f.Action, cell(f.Message))
 		}
 		b.WriteString("\n")
 	}
 	if len(notices) > 0 {
 		b.WriteString("<details><summary>Notices</summary>\n\n| Rule | Resource | Note |\n|---|---|---|\n")
 		for _, f := range notices {
-			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", f.Rule, f.Address, f.Message)
+			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", cell(f.Rule), cell(f.Address), cell(f.Message))
 		}
 		b.WriteString("\n</details>\n\n")
 	}
 	if len(waived) > 0 {
-		b.WriteString("<details><summary>Waived by policy</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
+		b.WriteString("<details><summary>Waived or suppressed</summary>\n\n| Rule | Resource | Reason |\n|---|---|---|\n")
 		for _, f := range waived {
-			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", f.Rule, f.Address, f.Reason)
+			fmt.Fprintf(&b, "| %s | `%s` | %s |\n", cell(f.Rule), cell(f.Address), cell(f.Reason))
 		}
 		b.WriteString("\n</details>\n\n")
 	}
@@ -72,6 +76,9 @@ func Text(r Result) string {
 	}
 	if r.ApprovedBy != "" {
 		fmt.Fprintf(&b, "  approved by %s\n", r.ApprovedBy)
+	}
+	if r.Decision == NeedsReview && r.ApprovalDigest != "" && r.ApprovalDigest != r.PlanSHA256 {
+		fmt.Fprintf(&b, "  an approval must name %s (the plan with its scanner results)\n", r.ApprovalDigest)
 	}
 	return b.String()
 }
@@ -108,3 +115,8 @@ func short(sha string) string {
 	}
 	return sha
 }
+
+// cell keeps text from a scanner or a waiver inside one markdown table cell.
+var cellEscape = strings.NewReplacer("\r", " ", "\n", " ", "|", "\\|", "<", "&lt;", ">", "&gt;", "`", "'")
+
+func cell(s string) string { return cellEscape.Replace(s) }

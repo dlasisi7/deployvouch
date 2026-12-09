@@ -97,15 +97,15 @@ footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);f
   </div>
 
   <section id="how">
-    <h2>A gate before, proof after, receipts always</h2>
+    <h2>Proof after, a gate before, receipts always</h2>
     <p class="sub">Monitoring tells you a job ran. It doesn't tell you the job did the right thing, or that the change was safe to make in the first place.</p>
     <div class="cols">
       <div class="card"><span class="tag">Before</span><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Full-admin or public IAM policies</li><li>Values it can't know until apply</li></ul></div>
       <div class="card"><span class="tag">After</span><h3>Prove the work</h3><p>Wrap any job and check what it was supposed to produce. Exit 0 with nothing done is a failure.</p>
-        <ul><li>The new version is actually live</li><li>The backup was written by this run</li><li>The sync really moved rows</li><li>The bot really commented on the pull request</li></ul></div>
+        <ul><li>The approved plan is what the state now holds</li><li>The live AWS resource has the settings you expect</li><li>The new version is actually live</li><li>The backup was written by this run</li><li>The bot really commented on the pull request</li></ul></div>
       <div class="card"><span class="tag">Always</span><h3>Keep receipts</h3><p>Every decision becomes a signed record your auditor can check.</p>
-        <ul><li>Who or which AI agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>Edits to a receipt are detected</li></ul></div>
+        <ul><li>Who or which AI agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>Standard in-toto format, Ed25519 signed</li></ul></div>
     </div>
   </section>
 

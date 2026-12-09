@@ -2,6 +2,9 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,7 +22,7 @@ import (
 	"github.com/dlasisi7/shipwitness/internal/verify"
 )
 
-var version = "0.1.0-dev"
+var version = "0.2.0-dev"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -33,17 +37,20 @@ const (
 const usage = `shipwitness: a gate before infrastructure changes, and proof after.
 
 Usage:
-  shipwitness gate    --plan plan.json [--policy shipwitness.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
+  shipwitness gate    --plan plan.json [--sarif checkov.sarif]... [--policy shipwitness.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   shipwitness run     --checks checks.yaml -- <command> [args...]
   shipwitness verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
-  shipwitness receipt verify <receipt.json>...
+  shipwitness receipt verify [--public-key KEY] <receipt.json>...
+  shipwitness receipt show <receipt.json>
+  shipwitness keygen
   shipwitness rules
   shipwitness version
 
 Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
 Receipts go to .shipwitness/receipts (change with --receipts, "-" to skip).
-Set SHIPWITNESS_SIGNING_KEY to sign them and SHIPWITNESS_ACTOR (e.g. agent:claude-code) to say who made the change.
+Receipts are in-toto statements in DSSE envelopes. Set SHIPWITNESS_SIGNING_KEY (from keygen) to sign them,
+SHIPWITNESS_PUBLIC_KEY to verify them, and SHIPWITNESS_ACTOR (e.g. agent:deploy-bot) to say who made the change.
 `
 
 func main() {
@@ -61,6 +68,8 @@ func main() {
 		code = cmdVerify(os.Args[2:])
 	case "receipt":
 		code = cmdReceipt(os.Args[2:])
+	case "keygen":
+		code = cmdKeygen()
 	case "rules":
 		for _, r := range gate.Rules() {
 			fmt.Printf("%s  %-7s %s\n", r.ID, r.Default, r.Title)
@@ -76,6 +85,11 @@ func main() {
 	os.Exit(code)
 }
 
+type multi []string
+
+func (m *multi) String() string     { return strings.Join(*m, ",") }
+func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
+
 func fail(err error) int {
 	fmt.Fprintln(os.Stderr, "shipwitness:", err)
 	return exitError
@@ -90,15 +104,21 @@ func cmdGate(args []string, stdout io.Writer) int {
 	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
 	policyRef := fs.String("policy-ref", os.Getenv("SHIPWITNESS_POLICY_REF"), "read the policy from this git ref (the target branch) instead of the working tree")
 	approvedBy := fs.String("approved-by", os.Getenv("SHIPWITNESS_APPROVED_BY"), "an earlier approval: who approved")
-	approvedPlan := fs.String("approved-plan", os.Getenv("SHIPWITNESS_APPROVED_PLAN"), "an earlier approval: the plan sha256 it was for")
+	approvedPlan := fs.String("approved-plan", os.Getenv("SHIPWITNESS_APPROVED_PLAN"), "an earlier approval: the digest it was for (the plan sha256, or approval_digest when --sarif is used)")
 	approveAs := fs.String("approve-as", "", "approve this exact plan as NAME")
 	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
 	outputs := fs.String("outputs", "", "append decision= and plan_sha256= lines to this file (e.g. $GITHUB_OUTPUT)")
+	var sarifs multi
+	fs.Var(&sarifs, "sarif", "also judge findings from another scanner's SARIF output (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
 	if *plan == "" {
 		return fail(errors.New("gate needs --plan"))
+	}
+	key, err := signingKey()
+	if err != nil {
+		return fail(err)
 	}
 	p, sha, err := gate.LoadPlan(*plan)
 	if err != nil {
@@ -115,7 +135,38 @@ func cmdGate(args []string, stdout io.Writer) int {
 	if *approveAs != "" {
 		approval = gate.Approval{By: strings.TrimSpace(*approveAs), PlanSHA: sha}
 	}
-	res := gate.Evaluate(p, sha, pol, approval)
+	var external []gate.Finding
+	scans := map[string]string{}
+	subj := []receipt.Subject{{Name: filepath.ToSlash(*plan), Digest: map[string]string{"sha256": sha}}}
+	for _, f := range sarifs {
+		found, sum, err := gate.LoadSARIF(f, pol)
+		if err != nil {
+			return fail(err)
+		}
+		external = append(external, found...)
+		scans[filepath.ToSlash(f)] = sum
+		subj = append(subj, receipt.Subject{Name: filepath.ToSlash(f), Digest: map[string]string{"sha256": sum}})
+	}
+	// An approval covers the plan and the scanner results it was given with, so it does not
+	// carry over to the same plan with different findings.
+	bound := sha
+	if len(scans) > 0 {
+		sums := make([]string, 0, len(scans))
+		for _, v := range scans {
+			sums = append(sums, v)
+		}
+		sort.Strings(sums)
+		h := sha256.Sum256([]byte(sha + "\n" + strings.Join(sums, "\n")))
+		bound = hex.EncodeToString(h[:])
+	}
+	if *approveAs != "" {
+		approval.PlanSHA = bound
+	}
+	res := gate.Evaluate(p, bound, pol, approval, external...)
+	res.PlanSHA256, res.ApprovalDigest = sha, bound
+	if len(scans) > 0 {
+		res.Scans = scans
+	}
 	if res.ApprovalRejected != "" {
 		fmt.Fprintln(os.Stderr, "shipwitness:", res.ApprovalRejected)
 	}
@@ -140,16 +191,16 @@ func cmdGate(args []string, stdout io.Writer) int {
 		if err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(f, "decision=%s\nplan_sha256=%s\n", res.Decision, sha)
+		fmt.Fprintf(f, "decision=%s\nplan_sha256=%s\napproval_digest=%s\n", res.Decision, sha, bound)
 		f.Close()
 	}
 	if *writeApproval != "" && res.ApprovedBy != "" {
-		env := fmt.Sprintf("SHIPWITNESS_APPROVED_BY=%s\nSHIPWITNESS_APPROVED_PLAN=%s\n", res.ApprovedBy, sha)
+		env := fmt.Sprintf("SHIPWITNESS_APPROVED_BY=%s\nSHIPWITNESS_APPROVED_PLAN=%s\n", res.ApprovedBy, bound)
 		if err := writeFile(*writeApproval, env); err != nil {
 			return fail(err)
 		}
 	}
-	if err := writeReceipt(*receipts, "gate", string(res.Decision), res); err != nil {
+	if err := writeReceipt(*receipts, key, "gate", string(res.Decision), res, subj...); err != nil {
 		return fail(err)
 	}
 	switch res.Decision {
@@ -171,6 +222,10 @@ func cmdRun(args []string) int {
 	command := fs.Args()
 	if len(command) == 0 {
 		return fail(errors.New("run needs a command after --, e.g. shipwitness run --checks c.yaml -- ./deploy.sh"))
+	}
+	key, err := signingKey()
+	if err != nil {
+		return fail(err)
 	}
 	spec, err := verify.Load(*checks)
 	if err != nil {
@@ -212,7 +267,7 @@ func cmdRun(args []string) int {
 		outcome, code = "silent_failure", exitSilentFailed
 		fmt.Fprintln(os.Stderr, "shipwitness: the command exited 0, but its expected outcomes did not happen")
 	}
-	if err := writeReceipt(*receipts, "run", outcome, rep); err != nil {
+	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec)...); err != nil {
 		return fail(err)
 	}
 	return code
@@ -226,6 +281,10 @@ func cmdVerify(args []string) int {
 	receipts := fs.String("receipts", ".shipwitness/receipts", `receipt directory, "-" to skip`)
 	if err := fs.Parse(args); err != nil {
 		return exitError
+	}
+	key, err := signingKey()
+	if err != nil {
+		return fail(err)
 	}
 	spec, err := verify.Load(*checks)
 	if err != nil {
@@ -250,35 +309,96 @@ func cmdVerify(args []string) int {
 	if !rep.Passed {
 		outcome, code = "silent_failure", exitSilentFailed
 	}
-	if err := writeReceipt(*receipts, "verify", outcome, rep); err != nil {
+	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec)...); err != nil {
 		return fail(err)
 	}
 	return code
 }
 
 func cmdReceipt(args []string) int {
-	if len(args) < 2 || args[0] != "verify" {
-		return fail(errors.New("usage: shipwitness receipt verify <receipt.json>..."))
+	if len(args) < 2 || (args[0] != "verify" && args[0] != "show") {
+		return fail(errors.New("usage: shipwitness receipt verify [--public-key KEY] <receipt.json>... | shipwitness receipt show <receipt.json>"))
 	}
-	key := []byte(os.Getenv("SHIPWITNESS_SIGNING_KEY"))
+	if args[0] == "show" {
+		env, err := receipt.Read(args[1])
+		if err != nil {
+			return fail(err)
+		}
+		st, err := env.Open(nil)
+		if err != nil {
+			return fail(err)
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		enc.Encode(st)
+		return exitOK
+	}
+	fs := flag.NewFlagSet("receipt verify", flag.ContinueOnError)
+	pubFlag := fs.String("public-key", os.Getenv("SHIPWITNESS_PUBLIC_KEY"), "public key from `shipwitness keygen`")
+	if err := fs.Parse(args[1:]); err != nil {
+		return exitError
+	}
+	if fs.NArg() == 0 {
+		return fail(errors.New("receipt verify needs at least one receipt"))
+	}
+	var pub ed25519.PublicKey
+	switch {
+	case *pubFlag != "":
+		k, err := receipt.ParsePublicKey(*pubFlag)
+		if err != nil {
+			return fail(err)
+		}
+		pub = k
+	case os.Getenv("SHIPWITNESS_SIGNING_KEY") != "":
+		k, err := receipt.ParsePrivateKey(os.Getenv("SHIPWITNESS_SIGNING_KEY"))
+		if err != nil {
+			return fail(err)
+		}
+		pub = k.Public().(ed25519.PublicKey)
+	}
 	code := exitOK
-	for _, path := range args[1:] {
-		r, err := receipt.Read(path)
+	for _, path := range fs.Args() {
+		env, err := receipt.Read(path)
+		var st *receipt.Statement
 		if err == nil {
-			err = r.Check(key)
+			st, err = env.Open(pub)
 		}
 		if err != nil {
 			fmt.Printf("FAIL  %s: %v\n", path, err)
 			code = exitError
 			continue
 		}
-		signed := "digest only"
-		if len(key) > 0 {
-			signed = "signature valid"
+		p := st.Predicate
+		if pub == nil {
+			// Without a key nothing was proven, so this must not look like a pass.
+			fmt.Printf("UNVERIFIED  %s: %s %s by %s:%s (no public key given, signature not checked)\n", path, p.Kind, p.Outcome, p.Actor.Kind, p.Actor.Name)
+			code = exitError
+			continue
 		}
-		fmt.Printf("OK    %s: %s %s by %s:%s (%s)\n", path, r.Kind, r.Outcome, r.Actor.Kind, r.Actor.Name, signed)
+		fmt.Printf("OK    %s: %s %s by %s:%s (signature valid)\n", path, p.Kind, p.Outcome, p.Actor.Kind, p.Actor.Name)
 	}
 	return code
+}
+
+func cmdKeygen() int {
+	priv, pub, err := receipt.GenerateKey()
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Printf("SHIPWITNESS_SIGNING_KEY=%s\nSHIPWITNESS_PUBLIC_KEY=%s\n", priv, pub)
+	fmt.Fprintln(os.Stderr, "Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit.")
+	return exitOK
+}
+
+// subjects names what a run or verify receipt is about: the checks file and any plan it checked.
+func subjects(checks string, spec verify.Spec) []receipt.Subject {
+	var out []receipt.Subject
+	for _, f := range append([]string{checks}, verify.PlanFiles(spec)...) {
+		if s, err := receipt.FileSubject(f); err == nil {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func printChecks(rep verify.Report) {
@@ -298,18 +418,29 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-func writeReceipt(dir, kind, outcome string, detail interface{}) error {
+// signingKey reads SHIPWITNESS_SIGNING_KEY. Commands call it first, so a bad key stops them
+// before a job runs rather than after, when the receipt is written.
+func signingKey() (ed25519.PrivateKey, error) {
+	k := os.Getenv("SHIPWITNESS_SIGNING_KEY")
+	if k == "" {
+		return nil, nil
+	}
+	return receipt.ParsePrivateKey(k)
+}
+
+func writeReceipt(dir string, key ed25519.PrivateKey, kind, outcome string, detail interface{}, subjects ...receipt.Subject) error {
 	if dir == "-" {
 		return nil
 	}
-	r, err := receipt.New(kind, version, outcome, detail)
+	st, err := receipt.New(kind, version, outcome, detail, subjects)
 	if err != nil {
 		return err
 	}
-	if err := r.Seal([]byte(os.Getenv("SHIPWITNESS_SIGNING_KEY"))); err != nil {
+	env, err := st.Seal(key)
+	if err != nil {
 		return err
 	}
-	path, err := r.Write(dir)
+	path, err := receipt.Write(dir, st, env)
 	if err == nil {
 		fmt.Fprintln(os.Stderr, "shipwitness: receipt", path)
 	}
