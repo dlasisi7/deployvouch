@@ -1,5 +1,7 @@
 # One deploy, start to finish, on a real cluster
 
+![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](../../docs/demo.gif)
+
 Gate a plan, watch a Kubernetes deploy exit 0 without rolling out, catch it, fix it, and check the signed receipts. Needs Docker, [kind](https://kind.sigs.k8s.io), `kubectl` and `deployvouch`. The cluster is a throwaway with its own kubeconfig, so your default context is never touched.
 
 ```sh
