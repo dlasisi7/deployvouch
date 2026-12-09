@@ -8,5 +8,7 @@ rm -f site/public/demo.gif site/public/demo.png
 root="$(go env GOROOT)"
 cp "$root/lib/wasm/wasm_exec.js" site/public/ 2>/dev/null || cp "$root/misc/wasm/wasm_exec.js" site/public/
 if [ "$1" = deploy ]; then
-  cd site && npx --yes wrangler@4.152.0 deploy
+  cd site
+  npx --yes wrangler@4.152.0 d1 execute shipwitness --remote --file schema.sql
+  npx --yes wrangler@4.152.0 deploy
 fi
