@@ -135,3 +135,31 @@ async function playDemo() {
 }
 $('replay').addEventListener('click', playDemo);
 playDemo();
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    // In-app browsers often block the clipboard API.
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+    return ok;
+  }
+}
+for (const btn of document.querySelectorAll('.code .copy')) {
+  btn.addEventListener('click', async () => {
+    const ok = await copyText(btn.closest('.code').querySelector('pre').textContent);
+    btn.textContent = ok ? 'Copied' : 'Select and copy';
+    btn.classList.toggle('done', ok);
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+  });
+}

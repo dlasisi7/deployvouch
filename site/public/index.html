@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,-apple-s
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(700px 380px at 85% -5%,color-mix(in srgb,var(--blue) 22%,transparent),transparent 70%),radial-gradient(600px 360px at 0% 10%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%)}
 a{color:var(--blue)}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header{display:flex;align-items:center;justify-content:space-between;padding:16px 0;position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px)}
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 0;position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(10px)}
 .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:-.2px;color:var(--ink);text-decoration:none}
 .mark{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--blue));display:grid;place-items:center}
 .mark svg{width:15px;height:15px}
@@ -70,6 +70,13 @@ h2{font-size:clamp(21px,2.6vw,27px);letter-spacing:-.4px;font-weight:700;margin:
 pre,code,textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 code{font-size:.88em;background:var(--soft);padding:1px 6px;border-radius:5px}
 pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:12.5px;line-height:1.6;margin:0}
+.code{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--code);margin-bottom:10px}
+.code .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 14px;border-bottom:1px solid #1b2440;background:#0c1220;color:#7f8bab;font:12px ui-monospace,Menlo,monospace}
+.code .copy{background:#18223c;border:1px solid #2a3554;border-radius:8px;color:#cdd6f4;font:600 12px system-ui,sans-serif;padding:7px 12px;min-width:64px;cursor:pointer}
+.code .copy:hover{background:#22305a}.code .copy.done{color:#56dba6;border-color:#56dba6}
+.code pre{border:0;border-radius:0;background:none}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+.exits{font-size:13px;color:var(--muted);margin:0 0 10px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .two h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
 .play{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
@@ -106,7 +113,7 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:11.5px;padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -176,29 +183,34 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
-<pre>go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
-
-# deployvouch.checks.yaml
-checks:
-  - name: the state holds what the plan promised
+<div class="code"><div class="bar"><span>terminal</span><button type="button" class="copy" aria-label="Copy terminal">Copy</button></div>
+<pre class="wrap">go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest</pre></div>
+<div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml">Copy</button></div>
+<pre>checks:
+  - name: the state matches the plan
     terraform_applied:
       plan: plan.json
       dir: infra
   - name: the new version is live
     http:
       url: https://example.com/release.json
-      json: [{ path: sha, equals: "${GIT_SHA}" }]</pre></div>
+      json:
+        - path: sha
+          equals: "${GIT_SHA}"</pre></div>
+</div>
       <div><h3>2. Wrap the job</h3>
-<pre>deployvouch gate --plan plan.json
-
-deployvouch run --checks deployvouch.checks.yaml \
-  -- terraform -chdir=infra apply tfplan
-
-# exit 0  the change is live
-# exit 4  the job said success, the checks disagree
-
-deployvouch receipt verify --public-key "$KEY" \
+<div class="code"><div class="bar"><span>gate the plan</span><button type="button" class="copy" aria-label="Copy gate the plan">Copy</button></div>
+<pre>deployvouch gate --plan plan.json</pre></div>
+<div class="code"><div class="bar"><span>apply and check</span><button type="button" class="copy" aria-label="Copy apply and check">Copy</button></div>
+<pre>deployvouch run \
+  --checks deployvouch.checks.yaml \
+  -- terraform -chdir=infra apply tfplan</pre></div>
+<p class="exits"><code>exit 0</code> the change is live. <code>exit 4</code> the job said success, the checks disagree.</p>
+<div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt">Copy</button></div>
+<pre>deployvouch receipt verify \
+  --public-key "$KEY" \
   .deployvouch/receipts/*.json</pre></div>
+</div>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
