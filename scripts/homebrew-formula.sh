@@ -44,11 +44,12 @@ class Deployvouch < Formula
   end
 
   def install
-    bin.install "deployvouch"
+    bin.install "deployvouch", "dv"
   end
 
   test do
     assert_match "deployvouch", shell_output("#{bin}/deployvouch version")
+    assert_match "deployvouch", shell_output("#{bin}/dv version")
   end
 end
 RUBY

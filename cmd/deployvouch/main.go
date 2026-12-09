@@ -22,7 +22,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.3.0"
+var version = "0.3.1"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -46,6 +46,8 @@ Usage:
   deployvouch keygen
   deployvouch rules
   deployvouch version
+
+Homebrew and the release archives also install this program as dv.
 
 Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
 Receipts go to .deployvouch/receipts (change with --receipts, "-" to skip).
