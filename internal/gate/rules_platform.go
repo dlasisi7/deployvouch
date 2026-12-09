@@ -68,35 +68,40 @@ func k8sType(typ, base string) bool {
 }
 
 // platformProtection covers the GCP settings that guard data without being called deletion_protection.
-func platformProtection(rc *tfjson.ResourceChange, before, after map[string]interface{}, add func(string)) {
-	wasOn := func(m map[string]interface{}, key string, path ...string) (bool, bool) {
-		return boolAttr(first(m, path...), key)
-	}
-	turnedOff := func(key string, path ...string) bool {
-		b, ok := wasOn(before, key, path...)
-		if !ok || !b {
+// unk reports a setting that was on and whose new value isn't known until apply.
+func platformProtection(rc *tfjson.ResourceChange, before, after map[string]interface{}, add, unk func(string)) {
+	au := obj(rc.Change.AfterUnknown)
+	turnedOff := func(what, key string, path ...string) bool {
+		if b, ok := boolAttr(first(before, path...), key); !ok || !b {
 			return false
 		}
-		a, ok := wasOn(after, key, path...)
-		return !ok || !a
+		if a, ok := boolAttr(first(after, path...), key); ok {
+			return !a
+		}
+		top := key
+		if len(path) > 0 {
+			top = path[0]
+		}
+		if anyTrue(au[top]) {
+			unk(what)
+		}
+		return false
 	}
 	switch rc.Type {
 	case "google_sql_database_instance":
-		if turnedOff("enabled", "settings", "backup_configuration") {
+		if turnedOff("Whether automated backups stay on", "enabled", "settings", "backup_configuration") {
 			add("Automated backups are turned off (settings.backup_configuration.enabled goes from true to false).")
 		}
-		if turnedOff("deletion_protection_enabled", "settings") {
+		if turnedOff("Whether deletion protection stays on", "deletion_protection_enabled", "settings") {
 			add("settings.deletion_protection_enabled goes from true to false.")
 		}
 	case "google_storage_bucket":
-		if turnedOff("enabled", "versioning") {
+		if turnedOff("Whether object versioning stays on", "enabled", "versioning") {
 			add("Object versioning is turned off, so overwritten and deleted objects can no longer be recovered.")
 		}
 	case "google_spanner_database":
-		if b, ok := boolAttr(before, "enable_drop_protection"); ok && b {
-			if a, _ := boolAttr(after, "enable_drop_protection"); !a {
-				add("enable_drop_protection goes from true to false.")
-			}
+		if turnedOff("Whether drop protection stays on", "enable_drop_protection") {
+			add("enable_drop_protection goes from true to false.")
 		}
 	}
 }
@@ -125,7 +130,7 @@ func gcpFirewallRules(m map[string]interface{}) []ingress {
 			case proto != "tcp" && proto != "udp" && proto != "sctp" && proto != "6" && proto != "17":
 				// icmp and the like carry no ports.
 			case len(ports) == 0:
-				res = append(res, ingress{cidr: c, from: 0, to: 65535})
+				res = append(res, ingress{cidr: c, from: 0, to: 65535, proto: proto})
 			default:
 				for _, p := range ports {
 					g := portRange.FindStringSubmatch(strings.TrimSpace(p))
@@ -137,7 +142,7 @@ func gcpFirewallRules(m map[string]interface{}) []ingress {
 					if g[2] != "" {
 						to, _ = strconv.Atoi(g[2])
 					}
-					res = append(res, ingress{cidr: c, from: from, to: to})
+					res = append(res, ingress{cidr: c, from: from, to: to, proto: proto})
 				}
 			}
 		}
@@ -208,41 +213,61 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 			}
 			had := map[string]bool{}
 			for _, b := range gcpBindings(rc.Type, before) {
-				had[b.role] = true
+				for _, m := range b.members {
+					had[b.role+" "+m] = true
+				}
 			}
 			scope := strings.TrimPrefix(gcpWide.FindString(rc.Type), "google_")
 			scope = strings.TrimSuffix(scope, "_iam_")
 			for _, b := range gcpBindings(rc.Type, after) {
-				if had[b.role] {
+				var added []string
+				for _, m := range b.members {
+					if !had[b.role+" "+m] {
+						added = append(added, m)
+					}
+				}
+				if len(added) == 0 {
 					continue
 				}
+				to := strings.Join(added, ", ")
 				switch b.role {
 				case "roles/owner":
-					add(Deny, fmt.Sprintf("Grants roles/owner on the whole %s, which is full control including who else has access.", scope))
+					add(Deny, fmt.Sprintf("Grants roles/owner on the whole %s to %s, which is full control including who else has access.", scope, to))
 				case "roles/editor":
-					add(Review, fmt.Sprintf("Grants roles/editor on the whole %s, which can change almost every resource in it.", scope))
+					add(Review, fmt.Sprintf("Grants roles/editor on the whole %s to %s, which can change almost every resource in it.", scope, to))
 				}
 			}
 		case k8sType(rc.Type, "cluster_role_binding"), k8sType(rc.Type, "role_binding"):
-			ref := first(after, "role_ref")
-			if unknown(rc, "role_ref") {
-				out = append(out, unknownFinding("SW004", rc, "The role being bound"))
+			if unknown(rc, "role_ref", "subject") {
+				out = append(out, unknownFinding("SW004", rc, "The role being bound, or who it is bound to"))
 			}
-			name, _ := strAttr(ref, "name")
+			name, _ := strAttr(first(after, "role_ref"), "name")
 			was, _ := strAttr(first(before, "role_ref"), "name")
-			clusterWide := k8sType(rc.Type, "cluster_role_binding")
+			had := map[string]bool{}
+			if was == name {
+				for _, s := range objList(before["subject"]) {
+					had[subjectKey(s)] = true
+				}
+			}
+			var added []string
 			for _, s := range objList(after["subject"]) {
+				if had[subjectKey(s)] {
+					continue
+				}
 				who, _ := strAttr(s, "name")
-				if who == "system:unauthenticated" || who == "system:anonymous" || who == "system:authenticated" {
+				kind, _ := strAttr(s, "kind")
+				added = append(added, who)
+				if (kind == "Group" && (who == "system:unauthenticated" || who == "system:authenticated")) || (kind == "User" && who == "system:anonymous") {
 					add(Deny, fmt.Sprintf("Binds %s to %s, so anyone who can reach the cluster API gets that role.", name, who))
 					return
 				}
 			}
-			if name == "cluster-admin" && was != "cluster-admin" {
-				if clusterWide {
-					add(Review, "Binds cluster-admin across the whole cluster, which is full control of it.")
+			if name == "cluster-admin" && len(added) > 0 {
+				to := strings.Join(added, ", ")
+				if k8sType(rc.Type, "cluster_role_binding") {
+					add(Review, fmt.Sprintf("Binds cluster-admin across the whole cluster to %s, which is full control of it.", to))
 				} else {
-					add(Review, "Binds cluster-admin inside this namespace, which is full control of everything in it.")
+					add(Review, fmt.Sprintf("Binds cluster-admin inside this namespace to %s, which is full control of everything in it.", to))
 				}
 			}
 		case k8sType(rc.Type, "cluster_role"), k8sType(rc.Type, "role"):
@@ -258,6 +283,10 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 		}
 	})
 	return out
+}
+
+func subjectKey(s map[string]interface{}) string {
+	return str(s["kind"]) + "/" + str(s["namespace"]) + "/" + str(s["name"])
 }
 
 func rulesHaveWildcard(m map[string]interface{}) bool {
@@ -287,6 +316,17 @@ func lbIsInternal(meta map[string]interface{}) bool {
 		}
 	}
 	return strings.EqualFold(str(ann["service.beta.kubernetes.io/aws-load-balancer-scheme"]), "internal")
+}
+
+// lbIsPublic reports whether a Service is a load balancer anyone can reach.
+func lbIsPublic(m map[string]interface{}) bool {
+	spec := first(m, "spec")
+	if typ, _ := strAttr(spec, "type"); typ != "LoadBalancer" {
+		return false
+	}
+	ranges := strList(spec["load_balancer_source_ranges"])
+	open := len(ranges) == 0 || contains(ranges, "0.0.0.0/0") || contains(ranges, "::/0")
+	return open && !lbIsInternal(first(m, "metadata"))
 }
 
 func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
@@ -330,9 +370,14 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 			if unknown(rc, "predefined_acl", "role_entity") {
 				out = append(out, unknownFinding("SW005", rc, "The ACL"))
 			}
-			if acl, _ := strAttr(after, "predefined_acl"); strings.HasPrefix(strings.ToLower(acl), "publicread") {
-				if was, _ := strAttr(before, "predefined_acl"); was != acl {
+			if acl, _ := strAttr(after, "predefined_acl"); acl != "" {
+				was, _ := strAttr(before, "predefined_acl")
+				switch norm := strings.ToLower(strings.ReplaceAll(acl, "-", "")); {
+				case was == acl:
+				case strings.HasPrefix(norm, "publicread"):
 					add(Deny, fmt.Sprintf("The ACL is %s, so anyone on the internet can read it.", acl))
+				case norm == "authenticatedread":
+					add(Deny, fmt.Sprintf("The ACL is %s, so anyone with a Google account can read it.", acl))
 				}
 			}
 			old := strList(before["role_entity"])
@@ -372,13 +417,11 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 			if typ, _ := strAttr(spec, "type"); typ != "LoadBalancer" {
 				return
 			}
-			if was, _ := strAttr(first(before, "spec"), "type"); was == "LoadBalancer" && len(strList(first(before, "spec")["load_balancer_source_ranges"])) == 0 {
+			if lbIsPublic(before) {
 				return
 			}
-			ranges := strList(spec["load_balancer_source_ranges"])
-			open := len(ranges) == 0 || contains(ranges, "0.0.0.0/0")
-			if open && !lbIsInternal(first(after, "metadata")) {
-				add(Review, "Creates a LoadBalancer Service with no source range limit and no internal annotation, so the cloud gives it a public address open to everyone.")
+			if lbIsPublic(after) {
+				add(Review, "This LoadBalancer Service has no source range limit and no internal annotation, so the cloud gives it a public address open to everyone.")
 			}
 		}
 	})

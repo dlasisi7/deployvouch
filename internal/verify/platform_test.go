@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,7 +100,14 @@ func TestGCPResource(t *testing.T) {
 		t.Error("absent must fail while the resource exists")
 	}
 
-	for _, bad := range []string{"sql instances delete main-db", "compute instances list", "sql instances describe x --format=yaml", "sql instances describe x --project=p", ""} {
+	for _, ok := range []string{"sql instances describe main-db", "gcloud compute instances describe vm --zone us-central1-a", "run services describe site --region us-central1", "beta run services describe site", "deploy releases describe r1 --delivery-pipeline p --region us-central1"} {
+		if _, err := describeArgs(ok); err != nil {
+			t.Errorf("%q should be allowed: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"sql instances delete main-db", "compute instances list", "sql instances describe x --format=yaml", "sql instances describe x --project=p", "",
+		"compute instances delete describe --zone us-central1-a", "compute instances stop vm describe", "compute instances list --filter name=describe",
+		"compute instances add-iam-policy-binding describe --member allUsers", "describe", "sql instances describe", "compute instances --zone z describe vm"} {
 		if _, err := (&GCPResourceCheck{Describe: bad}).check(); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
@@ -151,5 +159,69 @@ func TestPlatformChecksLoad(t *testing.T) {
 		if _, err := Load(p); err == nil {
 			t.Errorf("%s must be refused", bad)
 		}
+	}
+}
+
+func TestStatefulSetRollout(t *testing.T) {
+	sts := func(strategy string, replicas, updated, ready int, cur, upd string) []byte {
+		return []byte(fmt.Sprintf(`{"kind":"StatefulSet","metadata":{"generation":2},"spec":{"replicas":%d,"updateStrategy":%s},"status":{"observedGeneration":2,"replicas":%d,"updatedReplicas":%d,"readyReplicas":%d,"currentRevision":%q,"updateRevision":%q}}`,
+			replicas, strategy, replicas, updated, ready, cur, upd))
+	}
+	rolling := `{"type":"RollingUpdate"}`
+	canary := `{"type":"RollingUpdate","rollingUpdate":{"partition":2}}`
+	if _, err := rolledOut(sts(rolling, 3, 3, 3, "b", "b")); err != nil {
+		t.Errorf("a finished rollout should pass: %v", err)
+	}
+	if _, err := rolledOut(sts(rolling, 3, 1, 3, "a", "b")); err == nil {
+		t.Error("a rollout in progress must fail")
+	}
+	if _, err := rolledOut(sts(rolling, 3, 3, 3, "a", "b")); err == nil || strings.Contains(err.Error(), "3 of 3") {
+		t.Errorf("revisions that differ must fail with a message that makes sense: %v", err)
+	}
+	if msg, err := rolledOut(sts(canary, 3, 1, 3, "a", "b")); err != nil || !strings.Contains(msg, "partition 2") {
+		t.Errorf("a finished canary should pass: %q %v", msg, err)
+	}
+	if _, err := rolledOut(sts(canary, 3, 0, 3, "a", "b")); err == nil {
+		t.Error("a canary that has not moved must fail")
+	}
+	if _, err := rolledOut(sts(`{"type":"OnDelete"}`, 3, 0, 3, "a", "b")); err == nil || !strings.Contains(err.Error(), "OnDelete") {
+		t.Errorf("OnDelete needs its own message: %v", err)
+	}
+}
+
+func TestK8sAbsentNeedsARealNamespace(t *testing.T) {
+	gone := `echo 'Error from server (NotFound): cronjobs.batch "legacy" not found' >&2; exit 1`
+	check := &K8sResourceCheck{Kind: "cronjob", Name: "legacy", Namespace: "shpo", Absent: true}
+
+	fakeCLI(t, &kubectlCLI, `case "$2" in namespace) echo 'Error from server (NotFound): namespaces "shpo" not found' >&2; exit 1;; esac; `+gone)
+	if _, err := check.check(); err == nil || !strings.Contains(err.Error(), "namespace shpo does not exist") {
+		t.Errorf("a namespace that does not exist must not pass an absent check: %v", err)
+	}
+	fakeCLI(t, &kubectlCLI, `case "$2" in namespace) echo namespace/shpo; exit 0;; esac; `+gone)
+	if _, err := check.check(); err != nil {
+		t.Errorf("absent should pass in a real namespace: %v", err)
+	}
+	fakeCLI(t, &kubectlCLI, `case "$2" in namespace) echo 'Error from server (Forbidden): namespaces "shpo" is forbidden' >&2; exit 1;; esac; `+gone)
+	if msg, err := check.check(); err != nil || !strings.Contains(msg, "could not confirm") {
+		t.Errorf("a reader who can't see namespaces passes with a note: %q %v", msg, err)
+	}
+}
+
+func TestPlatformFieldsAreWarnedAbout(t *testing.T) {
+	t.Setenv("VERIFY_KUBECONFIG", "/tmp/k")
+	t.Setenv("GCP_PROJECT", "p")
+	p := filepath.Join(t.TempDir(), "c.yaml")
+	os.WriteFile(p, []byte(`checks:
+  - name: a
+    k8s_resource: { kind: deployment, name: web, kubeconfig: "${VERIFY_KUBECONFIG}" }
+  - name: b
+    gcp_resource: { describe: sql instances describe main-db, project: "${GCP_PROJECT}" }
+`), 0o644)
+	s, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(s.Warnings, "\n"); !strings.Contains(got, "VERIFY_KUBECONFIG") || !strings.Contains(got, "GCP_PROJECT") {
+		t.Errorf("warnings = %q", got)
 	}
 }

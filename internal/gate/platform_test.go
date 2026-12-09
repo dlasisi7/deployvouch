@@ -2,6 +2,7 @@ package gate
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -149,6 +150,90 @@ func TestRealGCPKubernetesPlan(t *testing.T) {
 	for k, sev := range want {
 		if got[k] != sev {
 			t.Errorf("%s = %q, want %q", k, got[k], sev)
+		}
+	}
+}
+
+func TestNewGrantOnAnExistingRole(t *testing.T) {
+	admin := l{m{"name": "cluster-admin"}}
+	r := Evaluate(plan(
+		change("google_project_iam_binding", "google_project_iam_binding.owners", update,
+			m{"role": "roles/owner", "members": l{"user:alice@example.com"}},
+			m{"role": "roles/owner", "members": l{"user:alice@example.com", "user:contractor@example.com"}}),
+		change("google_project_iam_member", "google_project_iam_member.swap", replace,
+			m{"role": "roles/owner", "member": "user:alice@example.com"}, m{"role": "roles/owner", "member": "user:outside@example.com"}),
+		change("kubernetes_cluster_role_binding_v1", "kubernetes_cluster_role_binding_v1.admins", update,
+			m{"role_ref": admin, "subject": l{m{"kind": "User", "name": "alice"}}},
+			m{"role_ref": admin, "subject": l{m{"kind": "User", "name": "alice"}, m{"kind": "User", "name": "contractor"}}}),
+		change("kubernetes_cluster_role_binding_v1", "kubernetes_cluster_role_binding_v1.discovery", update,
+			m{"metadata": l{m{"labels": m{}}}, "role_ref": l{m{"name": "system:discovery"}}, "subject": l{m{"kind": "Group", "name": "system:authenticated"}}},
+			m{"metadata": l{m{"labels": m{"team": "platform"}}}, "role_ref": l{m{"name": "system:discovery"}}, "subject": l{m{"kind": "Group", "name": "system:authenticated"}}}),
+		change("kubernetes_cluster_role_binding_v1", "kubernetes_cluster_role_binding_v1.sa", create, nil,
+			m{"role_ref": l{m{"name": "view"}}, "subject": l{m{"kind": "ServiceAccount", "name": "system:authenticated", "namespace": "odd"}}}),
+	), "", DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	want := map[string]Severity{
+		"SW004 google_project_iam_binding.owners":         Deny,
+		"SW004 google_project_iam_member.swap":            Deny,
+		"SW004 kubernetes_cluster_role_binding_v1.admins": Review,
+	}
+	for k, sev := range want {
+		if got[k] != sev {
+			t.Errorf("%s = %q, want %q", k, got[k], sev)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("an unchanged binding and a service account are not findings: %v", got)
+	}
+}
+
+func TestServiceGoesPublic(t *testing.T) {
+	svc := func(ann m) m { return m{"metadata": l{m{"annotations": ann}}, "spec": l{m{"type": "LoadBalancer"}}} }
+	internal := svc(m{"networking.gke.io/load-balancer-type": "Internal"})
+	r := Evaluate(plan(
+		change("kubernetes_service_v1", "kubernetes_service_v1.opened", update, internal, svc(m{})),
+		change("kubernetes_service_v1", "kubernetes_service_v1.same", update, svc(m{}), svc(m{})),
+		change("kubernetes_service_v1", "kubernetes_service_v1.closed", update, svc(m{}), internal),
+	), "", DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	if got["SW005 kubernetes_service_v1.opened"] != Review || len(got) != 1 {
+		t.Errorf("only the service that lost its internal annotation is new: %v", got)
+	}
+}
+
+func TestGCPEdges(t *testing.T) {
+	sql := func(backup interface{}) m { return m{"settings": l{m{"backup_configuration": backup}}} }
+	unknownBackups := change("google_sql_database_instance", "google_sql_database_instance.later", update, sql(l{m{"enabled": true}}), m{})
+	unknownBackups.Change.AfterUnknown = m{"settings": true}
+	r := Evaluate(plan(
+		change("google_storage_bucket_acl", "google_storage_bucket_acl.auth", create, nil, m{"predefined_acl": "authenticatedRead"}),
+		change("google_storage_bucket_acl", "google_storage_bucket_acl.hyphen", create, nil, m{"predefined_acl": "public-read"}),
+		change("google_storage_bucket_acl", "google_storage_bucket_acl.private", create, nil, m{"predefined_acl": "projectPrivate"}),
+		unknownBackups,
+		change("google_sql_database_instance", "google_sql_database_instance.off", update, sql(l{m{"enabled": true}}), sql(l{m{"enabled": false}})),
+		change("google_compute_firewall", "google_compute_firewall.proto", update,
+			m{"source_ranges": l{"0.0.0.0/0"}, "allow": l{m{"protocol": "udp", "ports": l{"5432"}}}},
+			m{"source_ranges": l{"0.0.0.0/0"}, "allow": l{m{"protocol": "tcp", "ports": l{"5432"}}}}),
+	), "", DefaultPolicy(), Approval{})
+	got := rulesHit(r)
+	want := map[string]Severity{
+		"SW005 google_storage_bucket_acl.auth":     Deny,
+		"SW005 google_storage_bucket_acl.hyphen":   Deny,
+		"SW002 google_sql_database_instance.later": Review,
+		"SW002 google_sql_database_instance.off":   Review,
+		"SW003 google_compute_firewall.proto":      Deny,
+	}
+	for k, sev := range want {
+		if got[k] != sev {
+			t.Errorf("%s = %q, want %q", k, got[k], sev)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("findings %v", got)
+	}
+	for _, f := range r.Findings {
+		if f.Address == "google_sql_database_instance.later" && !strings.Contains(f.Message, "not known until apply") {
+			t.Errorf("an unknown value must not be reported as turned off: %s", f.Message)
 		}
 	}
 }

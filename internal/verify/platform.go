@@ -115,6 +115,19 @@ func (k *K8sResourceCheck) check() (string, error) {
 		return "", err
 	}
 	msg, err := judge(what, raw, missing, k.Absent, k.Expect)
+	if err == nil && missing && k.Namespace != "" {
+		// kubectl answers "not found" for any name in a namespace that doesn't exist, so a
+		// typo in the namespace would pass. A reader who may not look at namespaces is told so.
+		nsArgs := []string{"get", "namespace", k.Namespace, "-o", "name"}
+		nsArgs = append(nsArgs, args[5:]...)
+		_, nsMissing, nsErr := readCLI(kubectlCLI, "namespace "+k.Namespace, k.Timeout, notFound, nsArgs...)
+		switch {
+		case nsMissing:
+			return "", fmt.Errorf("namespace %s does not exist, so nothing was checked", k.Namespace)
+		case nsErr != nil:
+			msg += " (could not confirm that namespace " + k.Namespace + " exists)"
+		}
+	}
 	if err != nil || !k.RolledOut {
 		return msg, err
 	}
@@ -129,8 +142,14 @@ func rolledOut(raw []byte) (string, error) {
 	var o struct {
 		Kind     string
 		Metadata struct{ Generation int64 }
-		Spec     struct{ Replicas *int64 }
-		Status   struct {
+		Spec     struct {
+			Replicas       *int64
+			UpdateStrategy struct {
+				Type          string
+				RollingUpdate struct{ Partition int64 }
+			}
+		}
+		Status struct {
 			ObservedGeneration     int64
 			Replicas               int64
 			UpdatedReplicas        int64
@@ -166,11 +185,24 @@ func rolledOut(raw []byte) (string, error) {
 		}
 		return fmt.Sprintf("%d of %d replicas updated and available", s.AvailableReplicas, want), nil
 	case "StatefulSet":
+		if o.Spec.UpdateStrategy.Type == "OnDelete" {
+			return "", errors.New("this StatefulSet uses the OnDelete strategy, so pods only change when someone deletes them; check the pods with expect instead of rolled_out")
+		}
+		// With a partition, only the pods at or above it are meant to move.
+		toUpdate := want - o.Spec.UpdateStrategy.RollingUpdate.Partition
+		if toUpdate < 0 {
+			toUpdate = 0
+		}
 		switch {
-		case s.UpdatedReplicas < want || (s.UpdateRevision != "" && s.CurrentRevision != s.UpdateRevision):
-			return "", fmt.Errorf("%d of %d replicas are on the new version", s.UpdatedReplicas, want)
+		case s.UpdatedReplicas < toUpdate:
+			return "", fmt.Errorf("%d of %d replicas are on the new version", s.UpdatedReplicas, toUpdate)
+		case toUpdate == want && s.UpdateRevision != "" && s.CurrentRevision != s.UpdateRevision:
+			return "", errors.New("the StatefulSet has not switched to the new revision yet")
 		case s.ReadyReplicas < want:
 			return "", fmt.Errorf("%d of %d replicas are ready", s.ReadyReplicas, want)
+		}
+		if toUpdate < want {
+			return fmt.Sprintf("%d of %d replicas updated (partition %d) and %d ready", s.UpdatedReplicas, toUpdate, o.Spec.UpdateStrategy.RollingUpdate.Partition, s.ReadyReplicas), nil
 		}
 		return fmt.Sprintf("%d of %d replicas updated and ready", s.ReadyReplicas, want), nil
 	case "DaemonSet":
@@ -198,23 +230,44 @@ type GCPResourceCheck struct {
 	Timeout  time.Duration `yaml:"timeout"`
 }
 
-// describeArgs keeps gcp_resource read-only: the command must be a describe.
+var (
+	gcloudWord = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	// Verbs that change things. A resource can be named "describe", so the word alone proves nothing.
+	gcloudWrites = regexp.MustCompile(`^(add|remove|set|clear|create|delete|update|patch|replace|apply|deploy|destroy|import|export|restore|start|stop|restart|reset|resize|move|migrate|run|enable|disable|promote|failover|rollback|undelete|attach|detach|submit|cancel|approve|reject|rotate|sign|ssh|scp|copy|cp|mv|rm)(-.*)?$`)
+)
+
+// describeArgs keeps gcp_resource read-only. The command must read as
+// <group...> describe <name> [flags], with describe as the verb.
 func describeArgs(s string) ([]string, error) {
 	words := strings.Fields(s)
 	if len(words) > 0 && words[0] == "gcloud" {
 		words = words[1:]
 	}
-	found := false
-	for _, w := range words {
-		if w == "describe" {
-			found = true
-		}
+	refuse := errors.New(`gcp_resource only reads: describe must be a gcloud describe command, such as "sql instances describe main-db"`)
+	verb, group := -1, 0
+	for group < len(words) && (words[group] == "alpha" || words[group] == "beta" || words[group] == "preview") {
+		group++
+	}
+	for i, w := range words {
 		if strings.HasPrefix(w, "--format") || strings.HasPrefix(w, "--project") {
 			return nil, fmt.Errorf("leave %s out of describe; set project in the check, and the output is always JSON", strings.SplitN(w, "=", 2)[0])
 		}
+		if verb >= 0 {
+			continue
+		}
+		switch {
+		case w == "describe":
+			verb = i
+		case !gcloudWord.MatchString(w):
+			// A flag or a name came first, so describe is not the command.
+			return nil, refuse
+		case i > group && (gcloudWrites.MatchString(w) || w == "list"):
+			// Products such as "run" and "deploy" are named like verbs, so the first word is exempt.
+			return nil, refuse
+		}
 	}
-	if !found {
-		return nil, errors.New(`gcp_resource only reads: describe must be a gcloud describe command, such as "sql instances describe main-db"`)
+	if verb <= group || verb == len(words)-1 {
+		return nil, refuse
 	}
 	return words, nil
 }

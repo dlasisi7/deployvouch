@@ -141,7 +141,9 @@ func protectionRemoved(p *tfjson.Plan, _ Policy) []Finding {
 				add("force_destroy becomes true, so a later destroy deletes the contents too.")
 			}
 		}
-		platformProtection(rc, before, after, add)
+		platformProtection(rc, before, after, add, func(what string) {
+			out = append(out, unknownFinding("SW002", rc, what))
+		})
 	})
 	return out
 }
@@ -150,6 +152,7 @@ type ingress struct {
 	cidr     string
 	from, to int
 	allProto bool
+	proto    string // set for GCP firewall rules, where one rule lists several protocols
 }
 
 func openIngress(p *tfjson.Plan, _ Policy) []Finding {

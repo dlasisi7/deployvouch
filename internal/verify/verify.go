@@ -44,6 +44,12 @@ func unwithheld(s Spec) []string {
 		if a := c.AWSResource; a != nil {
 			fields = append(fields, a.ID, a.Type, a.Region, a.Profile)
 		}
+		if g := c.GCPResource; g != nil {
+			fields = append(fields, g.Describe, g.Project)
+		}
+		if k := c.K8sResource; k != nil {
+			fields = append(fields, k.Kind, k.Name, k.Namespace, k.Context, k.Kubeconfig)
+		}
 		for _, list := range c.asserts() {
 			for _, a := range *list {
 				fields = append(fields, a.Path, a.Contains, a.Matches)
