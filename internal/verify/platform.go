@@ -292,6 +292,16 @@ func describedName(args []string) string {
 	return ""
 }
 
+// namesResource reports whether the message mentions name as a whole word, so "prod" is not
+// found inside "prod-db".
+func namesResource(msg, name string) bool {
+	if name == "" {
+		return false
+	}
+	re, err := regexp.Compile(`(^|[^A-Za-z0-9_.-])` + regexp.QuoteMeta(name) + `($|[^A-Za-z0-9_-])`)
+	return err == nil && re.MatchString(msg)
+}
+
 // parentFlags reports flags that point at something other than a place, such as --instance
 // or --keyring. A typo there also answers "not found".
 func parentFlags(args []string) bool {
@@ -344,7 +354,7 @@ func (g *GCPResourceCheck) check() (string, error) {
 	}
 	// "Not found" can be about a parent named in a flag. Unless gcloud names the resource
 	// itself, that proves nothing about whether the resource is gone.
-	if name := describedName(described); missing && g.Absent && parentFlags(described) && (name == "" || !strings.Contains(said, name)) {
+	if name := describedName(described); missing && g.Absent && parentFlags(described) && !namesResource(said, name) {
 		return "", fmt.Errorf("%s: gcloud said not found without naming %q, so it may be a parent that is missing: %s", what, name, errorLine(said))
 	}
 	return judge(what, raw, missing, g.Absent, g.Expect)

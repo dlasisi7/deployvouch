@@ -239,6 +239,11 @@ func TestGCPAbsentIsAboutTheResource(t *testing.T) {
 	if _, err := child.check(); err != nil {
 		t.Errorf("absent should pass when gcloud names the resource: %v", err)
 	}
+	// The parent's name contains the resource's name; that is still about the parent.
+	fakeCLI(t, &gcloudCLI, `echo "ERROR: (gcloud.sql.databases.describe) HTTPError 404: instance prod-db was not found" >&2; exit 1`)
+	if _, err := (&GCPResourceCheck{Describe: "sql databases describe prod --instance=prod-db", Absent: true}).check(); err == nil {
+		t.Error("a name found only inside the parent's name must not pass")
+	}
 	// With only a place in the flags there is no parent to mistype.
 	fakeCLI(t, &gcloudCLI, `echo "ERROR: (gcloud.compute.instances.describe) Could not fetch resource: was not found" >&2; exit 1`)
 	if _, err := (&GCPResourceCheck{Describe: "compute instances describe old-vm --zone us-central1-a", Absent: true}).check(); err != nil {

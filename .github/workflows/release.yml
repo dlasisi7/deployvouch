@@ -27,6 +27,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           umask 077
           key="$RUNNER_TEMP/tap_key"
+          trap 'rm -f "$key"' EXIT
           printf '%s\n' "$TAP_DEPLOY_KEY" > "$key"
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           git clone --depth 1 git@github.com:dlasisi7/homebrew-tap.git "$RUNNER_TEMP/tap"
@@ -37,4 +38,3 @@ jobs:
           git add Formula/deployvouch.rb
           git diff --cached --quiet || git commit -m "deployvouch $version"
           git push
-          rm -f "$key"
