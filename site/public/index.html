@@ -176,11 +176,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
-<pre>go install github.com/dlasisi7/deployvouch/cmd/deployvouch@main
+<pre>go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 
 # deployvouch.checks.yaml
 checks:
-  - name: the plan was really applied
+  - name: the state holds what the plan promised
     terraform_applied:
       plan: plan.json
       dir: infra
