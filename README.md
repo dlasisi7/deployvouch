@@ -42,7 +42,7 @@ deployvouch run --checks deployvouch.checks.yaml -- terraform apply -input=false
 ```
 
 ```
-  [FAIL] the plan that was approved is what the state now holds: the plan (sha256 00b9e1c030ef) was not fully applied, 4 problem(s): aws_ecs_service.service["jobs-schedule"] does not have the planned value for desired_count; ...
+  [FAIL] the plan that was approved is what the state now holds: the state does not match the plan (sha256 00b9e1c030ef), 4 problem(s): aws_ecs_service.service["jobs-schedule"] does not have the planned value for desired_count; ...
 deployvouch: the command exited 0, but its expected outcomes did not happen
 ```
 
@@ -52,7 +52,7 @@ A check states one outcome. The job passes only if it exits 0 and every check pa
 
 | Check | Proves |
 |---|---|
-| `terraform_applied` | Every resource the plan would create or change is in the state with the values the plan promised, and every resource it would destroy is gone. Catches a skipped apply, a half apply, and an apply of a different plan. |
+| `terraform_applied` | Every resource the plan would create or change is in the state with the values the plan promised, and every resource it would destroy is gone. Catches a skipped apply, a half apply, and an apply of a different plan. It compares state with the plan; it does not show that this plan is the one that ran, so a state that already matched passes too. |
 | `aws_resource` | A live AWS resource exists with the properties you expect, or is gone. Reads through the Cloud Control API, so one check type covers most resource types. |
 | `http` | A URL answers with the status, body or JSON fields you expect. Retries cover rollouts. |
 | `command` | Any probe (`aws`, `kubectl`, `psql`) returns the output, number or JSON fields you expect. |

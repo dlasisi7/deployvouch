@@ -206,12 +206,12 @@ func (t *TerraformAppliedCheck) check() (string, error) {
 		if n > 8 {
 			problems = append(problems[:8], fmt.Sprintf("and %d more", n-8))
 		}
-		return "", fmt.Errorf("the plan (sha256 %s) was not fully applied, %d problem(s): %s", short(sha), n, strings.Join(problems, "; "))
+		return "", fmt.Errorf("the state does not match the plan (sha256 %s), %d problem(s): %s", short(sha), n, strings.Join(problems, "; "))
 	}
 	if created+updated+destroyed == 0 {
-		return fmt.Sprintf("the plan (sha256 %s) had no changes to apply", short(sha)), nil
+		return fmt.Sprintf("the plan (sha256 %s) has no changes, so there is nothing to compare", short(sha)), nil
 	}
-	return fmt.Sprintf("the plan (sha256 %s) is fully applied: %d created or replaced, %d updated, %d destroyed", short(sha), created, updated, destroyed), nil
+	return fmt.Sprintf("the state matches the plan (sha256 %s): %d to create or replace, %d to update, %d to destroy", short(sha), created, updated, destroyed), nil
 }
 
 func (t *TerraformAppliedCheck) readState() ([]byte, error) {

@@ -175,7 +175,7 @@ func TestTerraformApplied(t *testing.T) {
 	plan := "../../testdata/risky-plan.json"
 	full := stateFromPlan(t, plan, nil)
 	msg, err := (&TerraformAppliedCheck{Plan: plan, State: full}).check()
-	if err != nil || !strings.Contains(msg, "fully applied") {
+	if err != nil || !strings.Contains(msg, "the state matches the plan") {
 		t.Fatalf("a complete apply should pass: %q %v", msg, err)
 	}
 
