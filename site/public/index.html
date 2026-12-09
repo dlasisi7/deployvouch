@@ -75,7 +75,7 @@ pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);bo
 .code .copy{background:#18223c;border:1px solid #2a3554;border-radius:8px;color:#cdd6f4;font:600 12px system-ui,sans-serif;padding:7px 12px;min-width:64px;cursor:pointer}
 .code .copy:hover{background:#22305a}.code .copy.done{color:#56dba6;border-color:#56dba6}
 .code pre{border:0;border-radius:0;background:none}
-pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+pre.softwrap{white-space:pre-wrap;overflow-wrap:anywhere}
 .exits{font-size:13px;color:var(--muted);margin:0 0 10px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .two h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
@@ -184,7 +184,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>terminal</span><button type="button" class="copy" aria-label="Copy terminal">Copy</button></div>
-<pre class="wrap">go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest</pre></div>
+<pre class="softwrap">go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest</pre></div>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml">Copy</button></div>
 <pre>checks:
   - name: the state matches the plan

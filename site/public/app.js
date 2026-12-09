@@ -160,6 +160,7 @@ for (const btn of document.querySelectorAll('.code .copy')) {
     const ok = await copyText(btn.closest('.code').querySelector('pre').textContent);
     btn.textContent = ok ? 'Copied' : 'Select and copy';
     btn.classList.toggle('done', ok);
-    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+    clearTimeout(btn.resetTimer);
+    btn.resetTimer = setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
   });
 }
