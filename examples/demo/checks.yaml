@@ -1,0 +1,11 @@
+# What the deploy must leave behind. No cloud account needed.
+checks:
+  - name: the release file was published
+    file:
+      path: live/release.json
+  - name: the live site serves this release
+    command:
+      run: cat live/release.json
+      json:
+        - path: sha
+          equals: "7a89b98"

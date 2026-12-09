@@ -7,3 +7,4 @@
 site/public/deployvouch.wasm
 site/public/wasm_exec.js
 site/.wrangler/
+/dist/

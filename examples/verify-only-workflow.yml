@@ -1,0 +1,26 @@
+# Add DeployVouch to a deploy you already have, without changing how it deploys.
+# The deploy job stays as it is. A second job reads the result and fails if it isn't there.
+name: deploy
+on: { push: { branches: [main] } }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    outputs:
+      started: ${{ steps.clock.outputs.started }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: clock
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - run: ./deploy.sh # your deploy, unchanged
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dlasisi7/deployvouch@v0.2.1
+        with:
+          command: verify
+          checks: deployvouch.checks.yaml
+          started-at: ${{ needs.deploy.outputs.started }}

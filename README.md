@@ -11,6 +11,10 @@ DeployVouch checks the outcome independently of the job that claims it, gates th
 
 > Status: early (v0.2, pre-release). The gate rules cover AWS first.
 
+![An exit-0 deploy that published nothing, caught by DeployVouch](docs/demo.gif)
+
+That recording is [examples/demo](examples/demo): a deploy script that exits 0 without publishing. It needs no cloud account, so you can run it yourself in a minute.
+
 ## What it does
 
 | Command | When | What it does |
@@ -20,11 +24,22 @@ DeployVouch checks the outcome independently of the job that claims it, gates th
 | `deployvouch gate` | Before apply | Reads a real Terraform plan, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
 | `deployvouch receipt verify` | Anytime | Checks a receipt's signature. |
 
-## Quick start
+## Install
+
+A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
+
+```sh
+curl -sSL https://github.com/dlasisi7/deployvouch/releases/latest/download/deployvouch_linux_amd64.tar.gz | tar xz deployvouch
+sudo mv deployvouch /usr/local/bin/
+```
+
+Or with Go:
 
 ```sh
 go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 ```
+
+## Quick start
 
 ```yaml
 # deployvouch.checks.yaml
@@ -201,6 +216,22 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 
 ## GitHub Actions
 
+The lowest-risk way in is to leave your deploy job alone and add a second job that only checks the result. [examples/verify-only-workflow.yml](examples/verify-only-workflow.yml) is that workflow, ready to copy:
+
+```yaml
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dlasisi7/deployvouch@v0.2.1
+        with:
+          command: verify
+          checks: deployvouch.checks.yaml
+```
+
+This repository does the same for its own site in [.github/workflows/site-check.yml](.github/workflows/site-check.yml).
+
 `action.yml` makes DeployVouch a step in any workflow: `uses: dlasisi7/deployvouch@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `deployvouch run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
 
 ## Exit codes
@@ -216,7 +247,7 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 
 ## Roadmap
 
-- Release binaries and a container image
+- A container image
 - Receipt export to OSCAL assessment results for compliance tools
 - Registering receipts with a transparency log (SCITT)
 - Live-state checks for GCP, Azure and Kubernetes

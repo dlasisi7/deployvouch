@@ -1,0 +1,17 @@
+name: site-check
+on:
+  pull_request:
+  push: { branches: [main] }
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          command: verify
+          checks: site/deployvouch.checks.yaml
+          version: latest
