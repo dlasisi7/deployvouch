@@ -1,6 +1,6 @@
 # DeployVouch
 
-Your pipeline said success. DeployVouch checks that it happened.
+Your pipeline said it succeeded. DeployVouch checks that it did.
 
 More and more infrastructure changes are made by pipelines, scripts and AI agents. They fail in two quiet ways:
 
