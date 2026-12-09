@@ -1,0 +1,13 @@
+# What a site deploy must leave behind. Run by .github/workflows/site-check.yml.
+checks:
+  - name: deployvouch.com serves the page
+    http:
+      url: https://deployvouch.com/
+      body_contains: Your pipeline said success
+  - name: www serves the page
+    http:
+      url: https://www.deployvouch.com/
+      body_contains: Your pipeline said success
+  - name: the browser gate is published
+    http:
+      url: https://deployvouch.com/deployvouch.wasm

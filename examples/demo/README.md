@@ -1,0 +1,13 @@
+# A deploy that exits 0 and publishes nothing
+
+No cloud account needed.
+
+```sh
+cd examples/demo
+./deploy.sh; echo "exit $?"                                             # exit 0, nothing published
+deployvouch run --checks checks.yaml -- ./deploy.sh; echo "exit $?"     # exit 4
+./build.sh
+deployvouch run --checks checks.yaml -- ./deploy.sh; echo "exit $?"     # exit 0
+```
+
+`deploy.sh` copies a build that was never made. The copy fails, nothing stops the script, and it prints "published". `checks.yaml` says what a real publish leaves behind.
