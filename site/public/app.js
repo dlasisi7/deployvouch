@@ -92,3 +92,46 @@ $('wl').addEventListener('submit', async e => {
     btn.disabled = false;
   }
 });
+
+const DEMO = [
+  ['cmd', '$ shipwitness run --checks checks.yaml -- ./deploy.sh', 500],
+  ['dim', 'deploy.sh: uploading assets...', 500],
+  ['dim', 'deploy.sh: release published', 350],
+  ['dim', 'deploy.sh: done (exit 0)', 700],
+  ['', '', 150],
+  ['ok', '  [PASS] the plan that was approved is what the state holds', 380],
+  ['ok', '  [PASS] all 18 services run the new image', 380],
+  ['bad', '  [FAIL] site serves this release: sha is "4e2497a5", expected "7a89b98c"', 520],
+  ['', '', 150],
+  ['warn', 'shipwitness: the command exited 0, but its expected outcomes did not happen', 450],
+  ['dim', 'shipwitness: signed receipt run-20261209T191655Z.json', 300],
+  ['bad', 'exit 4', 0],
+];
+
+let demoRun = 0;
+async function playDemo() {
+  const run = ++demoRun, el = $('demo');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.textContent = '';
+  for (const [cls, text, wait] of DEMO) {
+    const line = document.createElement('span');
+    if (cls) line.className = 't-' + cls;
+    el.append(line, '\n');
+    if (cls === 'cmd' && !still) {
+      for (const ch of text) {
+        if (run !== demoRun) return;
+        line.textContent += ch;
+        await new Promise(r => setTimeout(r, 22));
+      }
+    } else {
+      line.textContent = text;
+    }
+    if (!still) await new Promise(r => setTimeout(r, wait));
+    if (run !== demoRun) return;
+  }
+  const cur = document.createElement('span');
+  cur.className = 'cursor';
+  el.append(cur);
+}
+$('replay').addEventListener('click', playDemo);
+playDemo();
