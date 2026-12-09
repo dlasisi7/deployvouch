@@ -110,47 +110,128 @@ $('wl').addEventListener('submit', async e => {
 });
 
 const DEMO = [
-  ['cmd', '$ deployvouch run --checks checks.yaml -- ./deploy.sh', 500],
-  ['dim', 'deploy.sh: uploading assets...', 500],
-  ['dim', 'deploy.sh: release published', 350],
-  ['dim', 'deploy.sh: done (exit 0)', 700],
+  ['cmd', '$ deployvouch run --checks checks.yaml -- kubectl set image deployment/shop web=nginx:1.29.9', 500],
+  ['dim', 'deployment.apps/shop image updated', 900],
   ['', '', 150],
-  ['ok', '  [PASS] the plan that was approved is what the state holds', 380],
-  ['ok', '  [PASS] all 18 services run the new image', 380],
-  ['bad', '  [FAIL] site serves this release: sha is "4e2497a5", expected "7a89b98c"', 520],
+  ['bad', '  [FAIL] the rollout finished: deployment default/shop: 3 old replica(s) are still running', 450],
+  ['bad', '  [FAIL] every shop pod is running: probe output: items[*].status.phase is "Pending", expected "Running"', 520],
   ['', '', 150],
   ['warn', 'deployvouch: the command exited 0, but its expected outcomes did not happen', 450],
-  ['dim', 'deployvouch: signed receipt run-20261209T191655Z.json', 300],
+  ['dim', 'deployvouch: receipt run-20261209T221254Z.json', 300],
   ['bad', 'exit 4', 0],
 ];
 
-let demoRun = 0;
-async function playDemo() {
-  const run = ++demoRun, el = $('demo');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const WALK = [
+  { tab: 'Gate the plan', say: 'The agent wrote a Terraform plan. Gate it before anything is applied.', lines: [
+    ['cmd', '$ deployvouch gate --plan plan.json', 400],
+    ['bad', 'deployvouch gate: DENY (create 11, update 0, replace 0, destroy 0)', 350],
+    ['bad', '  [DENY] SW003 google_compute_firewall.ssh (create): Opens port 22 (SSH) to 0.0.0.0/0, which is the whole internet.', 300],
+    ['bad', '  [DENY] SW004 google_project_iam_member.owner (create): Grants roles/owner on the whole project to user:someone@example.com, which is full control including who else has access.', 300],
+    ['bad', '  [DENY] SW005 google_sql_database_instance.db (create): Authorizes 0.0.0.0/0, so the database accepts connections from the whole internet.', 300],
+    ['bad', '  [DENY] SW005 google_storage_bucket_iam_member.public (create): Grants roles/storage.objectViewer to allUsers, so anyone on the internet gets that access.', 300],
+    ['warn', '  [REVIEW] SW004 kubernetes_cluster_role_binding_v1.ci (create): Binds cluster-admin across the whole cluster to ci, which is full control of it.', 300],
+    ['warn', '  [REVIEW] SW005 kubernetes_service_v1.public (create): This LoadBalancer Service has no source range limit and no internal annotation, so the cloud gives it a public address open to everyone.', 300],
+    ['dim', '  … 2 more to review', 300],
+    ['dim', 'deployvouch: receipt gate-20261209T221108Z.json', 300],
+    ['bad', 'exit 2', 0],
+  ] },
+  { tab: 'Deploy', say: 'Next, a deploy. The agent ships a new image and the pipeline goes green.', lines: [
+    ['cmd', '$ kubectl set image deployment/shop web=nginx:1.29.9', 500],
+    ['dim', 'deployment.apps/shop image updated', 500],
+    ['ok', 'exit 0', 0],
+  ] },
+  { tab: 'Catch it', say: 'Exit 0 is not proof. Ask the cluster what is really running.', lines: [
+    ['cmd', '$ deployvouch verify --checks checks.yaml', 900],
+    ['bad', '  [FAIL] the rollout finished: deployment default/shop: 3 old replica(s) are still running', 450],
+    ['bad', '  [FAIL] every shop pod is running: probe output: items[*].status.phase is "Pending", expected "Running"', 450],
+    ['dim', 'deployvouch: receipt verify-20261209T221138Z.json', 300],
+    ['bad', 'exit 4', 0],
+  ] },
+  { tab: 'Fix it', say: 'Ship the fix with the check built in.', lines: [
+    ['cmd', '$ deployvouch run --checks checks.yaml -- kubectl set image deployment/shop web=nginx:1.28', 500],
+    ['dim', 'deployment.apps/shop image updated', 900],
+    ['ok', '  [PASS] the rollout finished: deployment default/shop finished rolling out (3 of 3 replicas updated and available)', 450],
+    ['ok', '  [PASS] every shop pod is running: probe output meets 1 expectation(s)', 450],
+    ['dim', 'deployvouch: receipt run-20261209T221147Z.json', 300],
+    ['ok', 'exit 0', 0],
+  ] },
+  { tab: 'Signed proof', say: 'Every step left a signed receipt that anyone can check.', lines: [
+    ['cmd', '$ deployvouch receipt verify --public-key "$KEY" .deployvouch/receipts/*.json', 500],
+    ['ok', 'OK  gate-20261209T221108Z.json: gate deny by agent:deploy-bot (signature valid)', 400],
+    ['ok', 'OK  verify-20261209T221138Z.json: verify silent_failure by agent:deploy-bot (signature valid)', 400],
+    ['ok', 'OK  run-20261209T221147Z.json: run verified by agent:deploy-bot (signature valid)', 0],
+  ] },
+];
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+// Types the lines into el. Resolves false if alive() turns false part way.
+async function typeOut(el, lines, alive) {
   el.textContent = '';
-  for (const [cls, text, wait] of DEMO) {
+  for (const [cls, text, wait] of lines) {
     const line = document.createElement('span');
     if (cls) line.className = 't-' + cls;
     el.append(line, '\n');
-    if (cls === 'cmd' && !still) {
+    if (cls === 'cmd' && !still()) {
       for (const ch of text) {
-        if (run !== demoRun) return;
+        if (!alive()) return false;
         line.textContent += ch;
-        await new Promise(r => setTimeout(r, 22));
+        await pause(22);
       }
     } else {
       line.textContent = text;
     }
-    if (!still) await new Promise(r => setTimeout(r, wait));
-    if (run !== demoRun) return;
+    if (!still()) await pause(wait);
+    if (!alive()) return false;
   }
   const cur = document.createElement('span');
   cur.className = 'cursor';
   el.append(cur);
+  return true;
+}
+
+let demoRun = 0;
+function playDemo() {
+  const run = ++demoRun;
+  typeOut($('demo'), DEMO, () => run === demoRun);
 }
 $('replay').addEventListener('click', playDemo);
 playDemo();
+
+let walkRun = 0;
+const tabs = WALK.map((step, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = `${i + 1}. ${step.tab}`;
+  b.addEventListener('click', () => { seen?.disconnect(); playWalk(i, false); });
+  $('steps').append(b);
+  return b;
+});
+
+async function playWalk(i, auto) {
+  const run = ++walkRun;
+  for (; i < WALK.length; i++) {
+    tabs.forEach((b, n) => b.setAttribute('aria-pressed', n === i));
+    $('say').textContent = WALK[i].say;
+    $('walk').style.minHeight = $('walk').offsetHeight + 'px';
+    if (!await typeOut($('walk'), WALK[i].lines, () => run === walkRun)) return;
+    if (!auto || still()) return;
+    await pause(2600);
+    if (run !== walkRun) return;
+  }
+}
+$('walkreplay').addEventListener('click', () => { seen?.disconnect(); playWalk(0, true); });
+playWalk(0, false);
+let seen;
+if ('IntersectionObserver' in window) {
+  seen = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    seen.disconnect();
+    playWalk(0, true);
+  }, { threshold: 0.4 });
+  seen.observe($('watch'));
+}
 
 async function copyText(text) {
   try {
@@ -171,12 +252,22 @@ async function copyText(text) {
     return ok;
   }
 }
+const COPY_ICON = '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/>';
+const DONE_ICON = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
 for (const btn of document.querySelectorAll('.code .copy')) {
   btn.addEventListener('click', async () => {
     const ok = await copyText(btn.closest('.code').querySelector('pre').textContent);
-    btn.textContent = ok ? 'Copied' : 'Select and copy';
+    const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    if (ok) btn.innerHTML = icon(DONE_ICON);
+    else btn.textContent = 'Select and copy';
+    btn.title = ok ? 'Copied' : 'Could not copy';
     btn.classList.toggle('done', ok);
+    btn.classList.toggle('failed', !ok);
     clearTimeout(btn.resetTimer);
-    btn.resetTimer = setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+    btn.resetTimer = setTimeout(() => {
+      btn.innerHTML = icon(COPY_ICON);
+      btn.title = 'Copy';
+      btn.classList.remove('done', 'failed');
+    }, 1800);
   });
 }

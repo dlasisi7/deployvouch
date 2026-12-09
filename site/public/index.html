@@ -72,8 +72,8 @@ code{font-size:.88em;background:var(--soft);padding:1px 6px;border-radius:5px}
 pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:12.5px;line-height:1.6;margin:0}
 .code{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--code);margin-bottom:10px}
 .code .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 14px;border-bottom:1px solid #1b2440;background:#0c1220;color:#7f8bab;font:12px ui-monospace,Menlo,monospace}
-.code .copy{background:#18223c;border:1px solid #2a3554;border-radius:8px;color:#cdd6f4;font:600 12px system-ui,sans-serif;padding:7px 12px;min-width:64px;cursor:pointer}
-.code .copy:hover{background:#22305a}.code .copy.done{color:#56dba6;border-color:#56dba6}
+.code .copy{background:none;border:0;border-radius:8px;color:#93a0bd;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}.code .copy svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.code .copy:hover{background:#18223c;color:#fff}.code .copy.done{color:#56dba6}.code .copy.failed{color:#ffc46b;width:auto;padding:0 10px;font:600 12px system-ui,sans-serif}
 .code pre{border:0;border-radius:0;background:none}
 pre.softwrap{white-space:pre-wrap;overflow-wrap:anywhere}
 .exits{font-size:13px;line-height:1.55;color:var(--muted);margin:0 0 12px}.exits b{color:var(--ink)}
@@ -88,7 +88,8 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 .note{font-size:13px;color:var(--muted)}
 .result{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:320px;padding:16px;margin-top:26px}
 .empty{color:var(--muted);font-size:14px}
-.demo{margin:0 0 26px}.demo img{display:block;width:100%;max-width:820px;height:auto;border:1px solid var(--line);border-radius:12px}.demo figcaption{color:var(--muted);font-size:13.5px;margin-top:8px}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.steps button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}.steps button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.walk .term pre{min-height:330px}.walk .say{font-size:16px;font-weight:600;margin:0 0 12px;min-height:2.9em}.walk .note{margin-top:12px}
 .verdict{font-weight:700;font-size:15px;padding:10px 12px;border-radius:10px;margin-bottom:10px}
 .verdict.deny{background:var(--deny-bg);color:var(--deny)}
 .verdict.review{background:var(--review-bg);color:var(--review)}
@@ -123,7 +124,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <div class="wrap">
   <header>
     <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
-    <nav><a href="#how">How it works</a><a href="#try">Try it</a><a href="#install">Install</a><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
+    <nav><a href="#how">How it works</a><a href="#watch">Demo</a><a href="#try">Try it</a><a href="#install">Install</a><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
   </header>
 
   <div class="hero">
@@ -135,7 +136,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="facts"><span>AWS, GCP and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
-      <div class="bar"><i></i><i></i><i></i><span>deploy</span><button id="replay" type="button">↻ replay</button></div>
+      <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="replay" type="button">↻ replay</button></div>
       <pre id="demo"></pre>
     </div>
   </div>
@@ -165,6 +166,19 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     </div>
   </section>
 
+  <section id="watch" class="walk">
+    <div class="kicker">Watch it work</div>
+    <h2>One deploy, start to finish</h2>
+    <p class="sub">An AI agent plans a change, ships it, and reports success. This is the output from a real Kubernetes cluster.</p>
+    <div class="steps" id="steps" role="group" aria-label="Steps of the demo"></div>
+    <p class="say" id="say" aria-live="polite"></p>
+    <div class="term">
+      <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="walkreplay" type="button">↻ replay</button></div>
+      <pre id="walk"></pre>
+    </div>
+    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo-k8s">Run it yourself</a> with Docker and kind, or try the <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo">one-minute version</a> that needs nothing.</p>
+  </section>
+
   <section id="try">
     <div class="kicker">Try it</div>
     <h2>Run the gate on a plan, right here</h2>
@@ -183,13 +197,12 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="kicker">Install</div>
     <h2>Check your own deploy in five minutes</h2>
     <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here. Start with the read-only commands. Nothing touches your infrastructure until step 3.</p>
-    <figure class="demo"><picture><source media="(prefers-reduced-motion: reduce)" srcset="demo.png"><img src="demo.gif" width="880" height="440" loading="lazy" alt="A deploy script exits 0 after publishing nothing. Run under DeployVouch, the same script exits 4. After the build is fixed it exits 0."></picture><figcaption>A deploy that exits 0 and publishes nothing, caught. <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo">Run this demo yourself</a>, no cloud account needed.</figcaption></figure>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
-<div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command">Copy</button></div>
+<div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
 <p class="exits">No Homebrew? <a href="https://github.com/dlasisi7/deployvouch/releases/latest">Download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>.</p>
-<div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml">Copy</button></div>
+<div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
     terraform_applied:
@@ -203,21 +216,21 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
           equals: "${GIT_SHA}"</pre></div>
 </div>
       <div><h3>2. Start read-only. Nothing is changed.</h3>
-<div class="code"><div class="bar"><span>check a deploy you already did</span><button type="button" class="copy" aria-label="Copy check a deploy you already did">Copy</button></div>
+<div class="code"><div class="bar"><span>check a deploy you already did</span><button type="button" class="copy" aria-label="Copy check a deploy you already did" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch verify \
   --checks deployvouch.checks.yaml \
   --since 30m</pre></div>
 <p class="exits">Deploy the way you do today, then run this. With the checks above it only reads the Terraform state and your URL. <code>--since</code> is how long ago the deploy started.</p>
-<div class="code"><div class="bar"><span>gate a plan</span><button type="button" class="copy" aria-label="Copy gate a plan">Copy</button></div>
+<div class="code"><div class="bar"><span>gate a plan</span><button type="button" class="copy" aria-label="Copy gate a plan" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch gate --plan plan.json</pre></div>
 <p class="exits">Reads the plan file and says allow, review or blocked. It applies nothing.</p>
 <h3 class="next">3. When you trust it, wrap the real apply</h3>
-<div class="code"><div class="bar"><span>apply and check</span><button type="button" class="copy" aria-label="Copy apply and check">Copy</button></div>
+<div class="code"><div class="bar"><span>apply and check</span><button type="button" class="copy" aria-label="Copy apply and check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch run \
   --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan</pre></div>
 <p class="exits"><b>This one is real.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. <code>exit 0</code> the change is live. <code>exit 4</code> the job said success, the checks disagree.</p>
-<div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt">Copy</button></div>
+<div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch receipt verify \
   --public-key "$KEY" \
   .deployvouch/receipts/*.json</pre></div>

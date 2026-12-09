@@ -11,9 +11,9 @@ DeployVouch checks the outcome independently of the job that claims it, gates th
 
 > Status: early (v0.3, pre-release). The gate and the live checks cover AWS, GCP and Kubernetes. AWS has had the most use. The Kubernetes check is tested against a real cluster; the GCP live check has only been tested against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
-![An exit-0 deploy that published nothing, caught by DeployVouch](docs/demo.gif)
+![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
-That recording is [examples/demo](examples/demo): a deploy script that exits 0 without publishing. It needs no cloud account, so you can run it yourself in a minute.
+That recording is [examples/demo-k8s](examples/demo-k8s), run against a throwaway local cluster. No cluster to hand? [examples/demo](examples/demo) shows the same catch with a shell script, no cloud account, in a minute.
 
 ## What it does
 
