@@ -25,7 +25,8 @@ const VERDICT = {
 
 function render(out) {
   if (out.error) {
-    $('result').innerHTML = `<p class="error">${esc(out.error)}</p>`;
+    const why = String(out.error).replace(/^your plan /, 'This ');
+    $('result').innerHTML = `<p class="error">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</p>`;
     return;
   }
   const r = out.result, c = r.changes;
@@ -48,9 +49,22 @@ function render(out) {
 
 const busy = on => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.disabled = on; };
 
+const EMPTY = $('result').innerHTML;
+const mark = active => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.classList.toggle('primary', b === active); };
+$('plan').addEventListener('input', () => mark($('run')));
+
 async function runGate() {
-  if (!$('plan').value.trim()) {
+  const text = $('plan').value.trim();
+  if (!text) {
     $('status').textContent = 'Paste a plan first.';
+    $('result').innerHTML = EMPTY;
+    return;
+  }
+  try {
+    JSON.parse(text);
+  } catch (e) {
+    $('status').textContent = '';
+    $('result').innerHTML = '<p class="error">That is not JSON. Paste the output of <code>terraform show -json tfplan</code>, or load an example.</p>';
     return;
   }
   busy(true);
@@ -82,9 +96,10 @@ for (const btn of document.querySelectorAll('[data-plan]')) {
       const res = await fetch(btn.dataset.plan);
       if (!res.ok) throw new Error(res.status);
       $('plan').value = JSON.stringify(await res.json(), null, 2);
+      mark(btn);
     } catch {
       $('status').textContent = 'Could not load the example. Refresh and try again.';
-      $('result').innerHTML = '';
+      $('result').innerHTML = EMPTY;
       busy(false);
       return;
     }
