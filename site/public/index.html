@@ -76,7 +76,8 @@ pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);bo
 .code .copy:hover{background:#22305a}.code .copy.done{color:#56dba6;border-color:#56dba6}
 .code pre{border:0;border-radius:0;background:none}
 pre.softwrap{white-space:pre-wrap;overflow-wrap:anywhere}
-.exits{font-size:13px;color:var(--muted);margin:0 0 10px}
+.exits{font-size:13px;line-height:1.55;color:var(--muted);margin:0 0 12px}.exits b{color:var(--ink)}
+.two h3.next{margin-top:18px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .two h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
 .play{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
@@ -180,7 +181,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   <section id="install">
     <div class="kicker">Install</div>
     <h2>Check your own deploy in five minutes</h2>
-    <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here.</p>
+    <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here. Start with the read-only commands. Nothing touches your infrastructure until step 3.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>terminal</span><button type="button" class="copy" aria-label="Copy terminal">Copy</button></div>
@@ -198,14 +199,21 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
         - path: sha
           equals: "${GIT_SHA}"</pre></div>
 </div>
-      <div><h3>2. Wrap the job</h3>
-<div class="code"><div class="bar"><span>gate the plan</span><button type="button" class="copy" aria-label="Copy gate the plan">Copy</button></div>
+      <div><h3>2. Start read-only. Nothing is changed.</h3>
+<div class="code"><div class="bar"><span>check a deploy you already did</span><button type="button" class="copy" aria-label="Copy check a deploy you already did">Copy</button></div>
+<pre>deployvouch verify \
+  --checks deployvouch.checks.yaml \
+  --since 30m</pre></div>
+<p class="exits">Deploy the way you do today, then run this. With the checks above it only reads the Terraform state and your URL. <code>--since</code> is how long ago the deploy started.</p>
+<div class="code"><div class="bar"><span>gate a plan</span><button type="button" class="copy" aria-label="Copy gate a plan">Copy</button></div>
 <pre>deployvouch gate --plan plan.json</pre></div>
+<p class="exits">Reads the plan file and says allow, review or blocked. It applies nothing.</p>
+<h3 class="next">3. When you trust it, wrap the real apply</h3>
 <div class="code"><div class="bar"><span>apply and check</span><button type="button" class="copy" aria-label="Copy apply and check">Copy</button></div>
 <pre>deployvouch run \
   --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan</pre></div>
-<p class="exits"><code>exit 0</code> the change is live. <code>exit 4</code> the job said success, the checks disagree.</p>
+<p class="exits"><b>This one is real.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. <code>exit 0</code> the change is live. <code>exit 4</code> the job said success, the checks disagree.</p>
 <div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt">Copy</button></div>
 <pre>deployvouch receipt verify \
   --public-key "$KEY" \

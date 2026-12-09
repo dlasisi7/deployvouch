@@ -37,6 +37,14 @@ checks:
       json: [{ path: sha, equals: "${GITHUB_SHA}" }]
 ```
 
+To try it without changing anything, deploy the way you do today and run only the checks. With the checks above this only reads the state and the URL:
+
+```sh
+deployvouch verify --checks deployvouch.checks.yaml --since 30m
+```
+
+When you trust it, wrap the apply. `run` executes the command after `--` for real, exactly as you would, then runs the same checks:
+
 ```sh
 deployvouch run --checks deployvouch.checks.yaml -- terraform apply -input=false tfplan
 ```
