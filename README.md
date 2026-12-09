@@ -26,6 +26,13 @@ That recording is [examples/demo](examples/demo): a deploy script that exits 0 w
 
 ## Install
 
+Homebrew, on macOS or Linux:
+
+```sh
+brew tap dlasisi7/deployvouch https://github.com/dlasisi7/deployvouch
+brew install deployvouch
+```
+
 A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
 
 ```sh
