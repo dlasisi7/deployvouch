@@ -16,13 +16,48 @@ async function tooMany(env, key, max, windowMs) {
   return row.count > max;
 }
 
-async function waitlist(request, env) {
+function sameOrigin(request) {
   const origin = request.headers.get('origin');
-  if (origin) {
-    let host = '';
-    try { host = new URL(origin).host; } catch {}
-    if (host !== new URL(request.url).host) return json({ error: 'bad origin' }, 403);
+  if (!origin) return true;
+  let host = '';
+  try { host = new URL(origin).host; } catch {}
+  return host === new URL(request.url).host;
+}
+
+const PAGES = ['/', '/blog/exit-0-is-not-proof'];
+const MAX_VISIT_ROWS_PER_DAY = 1000;
+
+async function visit(request, env) {
+  if (!request.headers.get('origin') || !sameOrigin(request)) return json({ error: 'bad origin' }, 403);
+  const parsed = await request.json().catch(() => null);
+  const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  const day = new Date().toISOString().slice(0, 10);
+  const path = PAGES.includes(body.path) ? body.path : 'other';
+  let source = String(body.from || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').slice(0, 40);
+  let referrer = '';
+  try { referrer = new URL('https://' + String(body.ref || '')).hostname.slice(0, 100); } catch {}
+  if (referrer === new URL(request.url).hostname) return json({ ok: true });
+  let country = request.cf?.country || '';
+  try {
+    // Made-up tags can't grow the table without limit: past the cap, new combinations share one row.
+    const bump = await env.DB.prepare(
+      'UPDATE visits SET count = count + 1 WHERE day = ? AND path = ? AND source = ? AND referrer = ? AND country = ?'
+    ).bind(day, path, source, referrer, country).run();
+    if (bump.meta.changes) return json({ ok: true });
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM visits WHERE day = ?').bind(day).first();
+    if (rows.n >= MAX_VISIT_ROWS_PER_DAY) [source, referrer, country] = ['over-limit', '', ''];
+    await env.DB.prepare(
+      'INSERT INTO visits (day, path, source, referrer, country, count) VALUES (?, ?, ?, ?, ?, 1) ' +
+      'ON CONFLICT(day, path, source, referrer, country) DO UPDATE SET count = count + 1'
+    ).bind(day, path, source, referrer, country).run();
+  } catch (e) {
+    return json({ error: 'not counted' }, 500);
   }
+  return json({ ok: true });
+}
+
+async function waitlist(request, env) {
+  if (!sameOrigin(request)) return json({ error: 'bad origin' }, 403);
   const parsed = await request.json().catch(() => null);
   const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   const email = String(body.email || '').trim().toLowerCase();
@@ -44,6 +79,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/waitlist' && request.method === 'POST') return waitlist(request, env);
+    if (pathname === '/api/visit' && request.method === 'POST') return visit(request, env);
     if (pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
     return env.ASSETS.fetch(request);
   },
