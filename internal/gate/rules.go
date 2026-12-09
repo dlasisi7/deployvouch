@@ -23,8 +23,8 @@ var rules = []Rule{
 	{"SW001", "Stateful resource destroyed or replaced", Review, statefulDestroy},
 	{"SW002", "Data protection turned off", Review, protectionRemoved},
 	{"SW003", "Ingress opened to the internet", Review, openIngress},
-	{"SW004", "IAM or resource policy too broad", Review, broadPolicy},
-	{"SW005", "Resource made public", Deny, madePublic},
+	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad)},
+	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic)},
 	{"SW006", "Encryption at rest turned off", Review, encryptionOff},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
@@ -103,7 +103,7 @@ func statefulDestroy(p *tfjson.Plan, _ Policy) []Finding {
 			f.Severity = Deny
 			f.Message += " skip_final_snapshot is true, so no final snapshot will be taken."
 		}
-		if fd, ok := boolAttr(before, "force_destroy"); ok && fd && rc.Type == "aws_s3_bucket" {
+		if fd, ok := boolAttr(before, "force_destroy"); ok && fd && (rc.Type == "aws_s3_bucket" || rc.Type == "google_storage_bucket") {
 			f.Severity = Deny
 			f.Message += " force_destroy is true, so every object in the bucket is deleted with it."
 		}
@@ -141,6 +141,9 @@ func protectionRemoved(p *tfjson.Plan, _ Policy) []Finding {
 				add("force_destroy becomes true, so a later destroy deletes the contents too.")
 			}
 		}
+		platformProtection(rc, before, after, add, func(what string) {
+			out = append(out, unknownFinding("SW002", rc, what))
+		})
 	})
 	return out
 }
@@ -149,6 +152,7 @@ type ingress struct {
 	cidr     string
 	from, to int
 	allProto bool
+	proto    string // set for GCP firewall rules, where one rule lists several protocols
 }
 
 func openIngress(p *tfjson.Plan, _ Policy) []Finding {
@@ -211,6 +215,8 @@ func cidrUnknown(rc *tfjson.ResourceChange) bool {
 		return t == "ingress" && unknown(rc, "cidr_blocks", "ipv6_cidr_blocks")
 	case "aws_vpc_security_group_ingress_rule":
 		return unknown(rc, "cidr_ipv4", "cidr_ipv6")
+	case "google_compute_firewall":
+		return unknown(rc, "source_ranges")
 	}
 	return false
 }
@@ -250,6 +256,8 @@ func openRules(typ string, m map[string]interface{}) []ingress {
 		return collect(m, "cidr_blocks", "ipv6_cidr_blocks")
 	case "aws_vpc_security_group_ingress_rule":
 		return collect(m, "cidr_ipv4", "cidr_ipv6")
+	case "google_compute_firewall":
+		return gcpFirewallRules(m)
 	}
 	return nil
 }

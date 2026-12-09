@@ -131,7 +131,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <h1>Your pipeline said success. <em>Did it?</em></h1>
       <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
-      <div class="facts"><span>Terraform and AWS</span><span>No account, no upload</span><span>Apache 2.0</span></div>
+      <div class="facts"><span>AWS, GCP and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
       <div class="bar"><i></i><i></i><i></i><span>deploy</span><button id="replay" type="button">↻ replay</button></div>
@@ -158,7 +158,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Findings from Checkov, Trivy or KICS</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
-        <ul><li>The approved plan is what the state now holds</li><li>The live AWS resource has the settings you expect</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
+        <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
       <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
         <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, Ed25519 signed</li></ul></div>
     </div>
@@ -184,9 +184,8 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here. Start with the read-only commands. Nothing touches your infrastructure until step 3.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
-<div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew commands">Copy</button></div>
-<pre class="softwrap">brew tap dlasisi7/deployvouch https://github.com/dlasisi7/deployvouch
-brew install deployvouch</pre></div>
+<div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command">Copy</button></div>
+<pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
 <p class="exits">No Homebrew? <a href="https://github.com/dlasisi7/deployvouch/releases/latest">Download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml">Copy</button></div>
 <pre>checks:

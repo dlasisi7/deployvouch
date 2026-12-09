@@ -9,7 +9,7 @@ More and more infrastructure changes are made by pipelines, scripts and AI agent
 
 DeployVouch checks the outcome independently of the job that claims it, gates the plan before apply, and writes a signed, standard-format receipt of both.
 
-> Status: early (v0.2, pre-release). The gate rules cover AWS first.
+> Status: early (v0.3, pre-release). The gate and the live checks cover AWS, GCP and Kubernetes. AWS has had the most use. The Kubernetes check is tested against a real cluster; the GCP live check has only been tested against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![An exit-0 deploy that published nothing, caught by DeployVouch](docs/demo.gif)
 
@@ -29,8 +29,7 @@ That recording is [examples/demo](examples/demo): a deploy script that exits 0 w
 Homebrew, on macOS or Linux:
 
 ```sh
-brew tap dlasisi7/deployvouch https://github.com/dlasisi7/deployvouch
-brew install deployvouch
+brew install dlasisi7/tap/deployvouch
 ```
 
 A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
@@ -84,6 +83,8 @@ A check states one outcome. The job passes only if it exits 0 and every check pa
 |---|---|
 | `terraform_applied` | Every resource the plan would create or change is in the state with the values the plan promised, and every resource it would destroy is gone. Catches a skipped apply, a half apply, and an apply of a different plan. It compares state with the plan; it does not show that this plan is the one that ran, so a state that already matched passes too. |
 | `aws_resource` | A live AWS resource exists with the properties you expect, or is gone. Reads through the Cloud Control API, so one check type covers most resource types. |
+| `k8s_resource` | A Kubernetes object exists with the fields you expect, has finished rolling out, or is gone. |
+| `gcp_resource` | A live GCP resource exists with the properties you expect, or is gone. Reads with a `gcloud ... describe` command, so it covers whatever `gcloud` can describe. |
 | `http` | A URL answers with the status, body or JSON fields you expect. Retries cover rollouts. |
 | `command` | Any probe (`aws`, `kubectl`, `psql`) returns the output, number or JSON fields you expect. |
 | `file` | A file or directory exists, has a minimum size, and was written by this job. |
@@ -102,7 +103,7 @@ See [examples/deployvouch.checks.yaml](examples/deployvouch.checks.yaml).
 
 For a create, every value the plan knew in advance is compared with the state. For an update, only the attributes the plan set out to change are compared, because providers carry read-only values (an RDS `latest_restorable_time`) through a plan and those move on their own. Attribute values are never printed, only names. `presence_only: true` skips values.
 
-Run it straight after the apply. It reads the state Terraform recorded, so pair it with an `aws_resource` or `http` check when you need proof from the live system as well.
+Run it straight after the apply. It reads the state Terraform recorded, so pair it with an `aws_resource`, `gcp_resource`, `k8s_resource` or `http` check when you need proof from the live system as well.
 
 ### Live AWS state
 
@@ -116,9 +117,42 @@ Run it straight after the apply. It reads the state Terraform recorded, so pair 
 
 Needs the `aws` CLI and credentials that can read the resource. If the read fails for any reason other than "not found" (expired credentials, access denied), the check fails: an error is never taken as proof that something is gone.
 
+### Kubernetes
+
+`kubectl apply` and `kubectl set image` exit 0 as soon as the API server accepts the change. Whether the new pods ever start is a separate question, and this check answers it.
+
+```yaml
+- name: web is running the new image
+  k8s_resource:
+    kind: deployment
+    name: web
+    namespace: shop
+    rolled_out: true
+    expect:
+      - path: "spec.template.spec.containers[0].image"
+        equals: "registry.example.com/web:${GIT_SHA}"
+  retry: { attempts: 30, interval: 10s }
+- k8s_resource: { kind: cronjob, name: legacy-sync, namespace: shop, absent: true }
+```
+
+`rolled_out` works for a Deployment, StatefulSet or DaemonSet: every replica is on the new version, none of the old ones are left, and they are available. Set `context` or `kubeconfig` to pick the cluster. Needs `kubectl` and credentials that can read the object. Only the API server saying "not found" counts as gone; an unreachable cluster, a login error or an unknown kind fails the check.
+
+### Live GCP state
+
+```yaml
+- name: the database keeps backups
+  gcp_resource:
+    describe: sql instances describe main-db
+    project: shop-prod
+    expect: [{ path: settings.backupConfiguration.enabled, equals: true }]
+- gcp_resource: { describe: compute instances describe old-vm --zone us-central1-a, project: shop-prod, absent: true }
+```
+
+`describe` is a `gcloud` describe command without the word `gcloud`. Anything that isn't a describe is refused, so the check can only read. Needs the `gcloud` CLI and credentials that can read the resource. A permission error, a login error or a project that can't be found fails the check; none of them is taken as proof that the resource is gone. The same goes for an `absent` check whose command names a parent in a flag, such as `--instance`: unless `gcloud` names the resource itself in its answer, the check fails, because a typo in the parent also answers "not found".
+
 ### JSON expectations
 
-`http`, `command` and `aws_resource` take a list of expectations. Each has a `path` and one or more of `equals`, `not_equals`, `contains`, `matches`, `min`, `max`, `exists`.
+`http`, `command`, `aws_resource`, `gcp_resource` and `k8s_resource` take a list of expectations. Each has a `path` and one or more of `equals`, `not_equals`, `contains`, `matches`, `min`, `max`, `exists`.
 
 ```yaml
 - command:
@@ -200,11 +234,11 @@ A scanner `error` needs a review by default; warnings and notes are recorded but
 
 | Rule | Default | Catches |
 |---|---|---|
-| SW001 | review | Destroying or replacing stateful resources: databases, buckets, EKS clusters, KMS keys, OIDC providers, volumes. Deny when no final snapshot will be taken or a bucket is force-destroyed. |
-| SW002 | review | Turning off protection: deletion protection, final snapshots, automated backups, force_destroy. |
-| SW003 | review | Opening ingress to 0.0.0.0/0 or ::/0. Deny for every port and for SSH, RDP and database ports. Ports 80 and 443 are not flagged. |
-| SW004 | review | Over-broad policies: `Action *` on `Resource *` (deny), service wildcards, NotAction, trust and resource policies open to `Principal *` (deny). |
-| SW005 | deny | Making things public: public RDS, public bucket ACLs, disabled S3 public access blocks, public EKS endpoints. |
+| SW001 | review | Destroying or replacing stateful resources: databases, buckets, clusters, KMS keys, OIDC providers, volumes, on AWS and GCP, plus Kubernetes namespaces, volume claims, StatefulSets, secrets and Helm releases. Deny when no final snapshot will be taken or a bucket is force-destroyed. |
+| SW002 | review | Turning off protection: deletion protection, final snapshots, automated backups, force_destroy, Cloud SQL backups, bucket versioning, Spanner drop protection. |
+| SW003 | review | Opening ingress to 0.0.0.0/0 or ::/0, in an AWS security group or a GCP firewall rule. Deny for every port and for SSH, RDP and database ports. Ports 80 and 443 are not flagged. |
+| SW004 | review | Over-broad policies: `Action *` on `Resource *` (deny), service wildcards, NotAction, trust and resource policies open to `Principal *` (deny). On GCP, `roles/owner` (deny) or `roles/editor` on a project, folder or organization. On Kubernetes, binding `cluster-admin`, a role with every verb on every resource, and any binding to anonymous or all authenticated users (deny). |
+| SW005 | deny | Making things public: public RDS, public bucket ACLs, disabled S3 public access blocks, public EKS endpoints. On GCP, any grant to `allUsers` or `allAuthenticatedUsers` (review for Cloud Run and Cloud Functions invoker), public bucket ACLs, Cloud SQL authorized for 0.0.0.0/0, a GKE API open to 0.0.0.0/0. On Kubernetes, a LoadBalancer Service with no source range and no internal annotation (review). |
 | SW006 | review | Turning off encryption at rest. |
 | SW007 | review | Destroying many resources in one change (10 by default). |
 | SW008 | info | A security group whose inbound rules aren't known until apply. A plan can't tell a group with no inline rules from one built by a dynamic block, so this is a notice. Raise it to review in policy if you build rules dynamically. |
@@ -231,7 +265,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.2.1
+      - uses: dlasisi7/deployvouch@v0.3.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -257,7 +291,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 - A container image
 - Receipt export to OSCAL assessment results for compliance tools
 - Registering receipts with a transparency log (SCITT)
-- Live-state checks for GCP, Azure and Kubernetes
+- Live-state checks and gate rules for Azure
 - Posting the gate report as a pull request comment
 
 ## License

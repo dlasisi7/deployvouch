@@ -1,0 +1,1853 @@
+{
+ "format_version": "1.2",
+ "terraform_version": "1.15.2",
+ "planned_values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "google_cloud_run_v2_service_iam_member.site",
+     "mode": "managed",
+     "type": "google_cloud_run_v2_service_iam_member",
+     "name": "site",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "condition": [],
+      "location": "us-central1",
+      "member": "allUsers",
+      "name": "site",
+      "role": "roles/run.invoker"
+     },
+     "sensitive_values": {
+      "condition": []
+     }
+    },
+    {
+     "address": "google_compute_firewall.ssh",
+     "mode": "managed",
+     "type": "google_compute_firewall",
+     "name": "ssh",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 1,
+     "values": {
+      "allow": [
+       {
+        "ports": [
+         "22"
+        ],
+        "protocol": "tcp"
+       }
+      ],
+      "deletion_policy": "DELETE",
+      "deny": [],
+      "description": null,
+      "disabled": null,
+      "log_config": [],
+      "name": "allow-ssh",
+      "network": "default",
+      "params": [],
+      "priority": 1000,
+      "project": "example-project",
+      "source_ranges": [
+       "0.0.0.0/0"
+      ],
+      "source_service_accounts": null,
+      "source_tags": null,
+      "target_service_accounts": null,
+      "target_tags": null,
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "allow": [
+       {
+        "ports": [
+         false
+        ]
+       }
+      ],
+      "deny": [],
+      "destination_ranges": [],
+      "log_config": [],
+      "params": [],
+      "source_ranges": [
+       false
+      ]
+     },
+     "identity_schema_version": 1,
+     "identity": {
+      "name": null,
+      "project": null
+     }
+    },
+    {
+     "address": "google_compute_firewall.web",
+     "mode": "managed",
+     "type": "google_compute_firewall",
+     "name": "web",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 1,
+     "values": {
+      "allow": [
+       {
+        "ports": [
+         "443"
+        ],
+        "protocol": "tcp"
+       }
+      ],
+      "deletion_policy": "DELETE",
+      "deny": [],
+      "description": null,
+      "disabled": null,
+      "log_config": [],
+      "name": "allow-https",
+      "network": "default",
+      "params": [],
+      "priority": 1000,
+      "project": "example-project",
+      "source_ranges": [
+       "0.0.0.0/0"
+      ],
+      "source_service_accounts": null,
+      "source_tags": null,
+      "target_service_accounts": null,
+      "target_tags": null,
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "allow": [
+       {
+        "ports": [
+         false
+        ]
+       }
+      ],
+      "deny": [],
+      "destination_ranges": [],
+      "log_config": [],
+      "params": [],
+      "source_ranges": [
+       false
+      ]
+     },
+     "identity_schema_version": 1,
+     "identity": {
+      "name": null,
+      "project": null
+     }
+    },
+    {
+     "address": "google_project_iam_member.owner",
+     "mode": "managed",
+     "type": "google_project_iam_member",
+     "name": "owner",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "condition": [],
+      "member": "user:someone@example.com",
+      "project": "example-project",
+      "role": "roles/owner"
+     },
+     "sensitive_values": {
+      "condition": []
+     }
+    },
+    {
+     "address": "google_sql_database_instance.db",
+     "mode": "managed",
+     "type": "google_sql_database_instance",
+     "name": "db",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "backupdr_backup": null,
+      "blue_green_deployment": [],
+      "clone": [],
+      "database_center_integration": null,
+      "database_version": "POSTGRES_15",
+      "deletion_policy": "DELETE",
+      "deletion_protection": true,
+      "final_backup_description": null,
+      "include_replicas_for_major_version_upgrade": null,
+      "name": "main-db",
+      "point_in_time_restore_context": [],
+      "project": "example-project",
+      "restore_backup_context": [],
+      "root_password": null,
+      "root_password_wo": null,
+      "root_password_wo_version": null,
+      "settings": [
+       {
+        "activation_policy": "ALWAYS",
+        "active_directory_config": [],
+        "advanced_machine_features": [],
+        "auto_upgrade_enabled": null,
+        "availability_type": "ZONAL",
+        "collation": null,
+        "database_flags": [],
+        "deletion_protection_enabled": null,
+        "deny_maintenance_period": [],
+        "disk_autoresize": true,
+        "disk_autoresize_limit": 0,
+        "enable_dataplex_integration": null,
+        "enable_google_ml_integration": null,
+        "entraid_config": [],
+        "final_backup_config": [],
+        "ip_configuration": [
+         {
+          "allocated_ip_range": null,
+          "authorized_networks": [
+           {
+            "expiration_time": "",
+            "name": "everyone",
+            "value": "0.0.0.0/0"
+           }
+          ],
+          "custom_subject_alternative_names": null,
+          "enable_private_path_for_google_cloud_services": null,
+          "ipv4_enabled": true,
+          "private_network": null,
+          "psc_config": [],
+          "server_ca_pool": null,
+          "server_certificate_rotation_mode": null
+         }
+        ],
+        "maintenance_window": [],
+        "password_validation_policy": [],
+        "pricing_plan": "PER_USE",
+        "retain_backups_on_delete": null,
+        "sql_server_audit_config": [],
+        "tier": "db-f1-micro",
+        "time_zone": null
+       }
+      ],
+      "switch_transaction_logs_to_cloud_storage_enabled": null,
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "available_maintenance_versions": [],
+      "blue_green_deployment": [],
+      "clone": [],
+      "dns_names": [],
+      "ip_address": [],
+      "point_in_time_restore_context": [],
+      "replica_configuration": [],
+      "replica_names": [],
+      "replication_cluster": [],
+      "restore_backup_context": [],
+      "root_password": true,
+      "server_ca_cert": true,
+      "settings": [
+       {
+        "active_directory_config": [],
+        "advanced_machine_features": [],
+        "backup_configuration": [],
+        "connection_pool_config": [],
+        "data_cache_config": [],
+        "database_flags": [],
+        "deny_maintenance_period": [],
+        "entraid_config": [],
+        "final_backup_config": [],
+        "insights_config": [],
+        "ip_configuration": [
+         {
+          "authorized_networks": [
+           {}
+          ],
+          "psc_config": []
+         }
+        ],
+        "location_preference": [],
+        "maintenance_window": [],
+        "password_validation_policy": [],
+        "read_pool_auto_scale_config": [],
+        "sql_server_audit_config": [],
+        "user_labels": {}
+       }
+      ]
+     }
+    },
+    {
+     "address": "google_storage_bucket.site",
+     "mode": "managed",
+     "type": "google_storage_bucket",
+     "name": "site",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 4,
+     "values": {
+      "autoclass": [],
+      "cors": [],
+      "custom_placement_config": [],
+      "default_event_based_hold": null,
+      "deletion_policy": "DELETE",
+      "effective_labels": {
+       "goog-terraform-provisioned": "true"
+      },
+      "enable_object_retention": null,
+      "encryption": [],
+      "force_destroy": false,
+      "hierarchical_namespace": [],
+      "ip_filter": [],
+      "labels": null,
+      "lifecycle_rule": [],
+      "location": "US",
+      "logging": [],
+      "name": "example-site-bucket",
+      "requester_pays": null,
+      "retention_policy": [],
+      "storage_class": "STANDARD",
+      "terraform_labels": {
+       "goog-terraform-provisioned": "true"
+      },
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "autoclass": [],
+      "cors": [],
+      "custom_placement_config": [],
+      "effective_labels": {},
+      "encryption": [],
+      "hierarchical_namespace": [],
+      "ip_filter": [],
+      "lifecycle_rule": [],
+      "logging": [],
+      "retention_policy": [],
+      "soft_delete_policy": [],
+      "terraform_labels": {},
+      "versioning": [],
+      "website": []
+     },
+     "identity_schema_version": 1,
+     "identity": {
+      "name": null,
+      "project": null
+     }
+    },
+    {
+     "address": "google_storage_bucket_iam_member.public",
+     "mode": "managed",
+     "type": "google_storage_bucket_iam_member",
+     "name": "public",
+     "provider_name": "registry.terraform.io/hashicorp/google",
+     "schema_version": 0,
+     "values": {
+      "bucket": "example-site-bucket",
+      "condition": [],
+      "member": "allUsers",
+      "role": "roles/storage.objectViewer",
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "condition": []
+     }
+    },
+    {
+     "address": "kubernetes_cluster_role_binding_v1.ci",
+     "mode": "managed",
+     "type": "kubernetes_cluster_role_binding_v1",
+     "name": "ci",
+     "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+     "schema_version": 0,
+     "values": {
+      "metadata": [
+       {
+        "annotations": null,
+        "generate_name": null,
+        "labels": null,
+        "name": "ci-admin"
+       }
+      ],
+      "role_ref": [
+       {
+        "api_group": "rbac.authorization.k8s.io",
+        "kind": "ClusterRole",
+        "name": "cluster-admin"
+       }
+      ],
+      "subject": [
+       {
+        "kind": "ServiceAccount",
+        "name": "ci",
+        "namespace": "shop"
+       }
+      ]
+     },
+     "sensitive_values": {
+      "metadata": [
+       {}
+      ],
+      "role_ref": [
+       {}
+      ],
+      "subject": [
+       {}
+      ]
+     }
+    },
+    {
+     "address": "kubernetes_cluster_role_v1.god",
+     "mode": "managed",
+     "type": "kubernetes_cluster_role_v1",
+     "name": "god",
+     "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+     "schema_version": 0,
+     "values": {
+      "aggregation_rule": [],
+      "metadata": [
+       {
+        "annotations": null,
+        "generate_name": null,
+        "labels": null,
+        "name": "god"
+       }
+      ],
+      "rule": [
+       {
+        "api_groups": [
+         "*"
+        ],
+        "non_resource_urls": null,
+        "resource_names": null,
+        "resources": [
+         "*"
+        ],
+        "verbs": [
+         "*"
+        ]
+       }
+      ]
+     },
+     "sensitive_values": {
+      "aggregation_rule": [],
+      "metadata": [
+       {}
+      ],
+      "rule": [
+       {
+        "api_groups": [
+         false
+        ],
+        "resources": [
+         false
+        ],
+        "verbs": [
+         false
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "address": "kubernetes_service_v1.internal",
+     "mode": "managed",
+     "type": "kubernetes_service_v1",
+     "name": "internal",
+     "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+     "schema_version": 1,
+     "values": {
+      "metadata": [
+       {
+        "annotations": {
+         "networking.gke.io/load-balancer-type": "Internal"
+        },
+        "generate_name": null,
+        "labels": null,
+        "name": "web-internal",
+        "namespace": "shop"
+       }
+      ],
+      "spec": [
+       {
+        "allocate_load_balancer_node_ports": true,
+        "external_ips": null,
+        "external_name": null,
+        "load_balancer_class": null,
+        "load_balancer_ip": null,
+        "load_balancer_source_ranges": null,
+        "port": [
+         {
+          "app_protocol": null,
+          "name": null,
+          "port": 80,
+          "protocol": "TCP"
+         }
+        ],
+        "publish_not_ready_addresses": false,
+        "selector": {
+         "app": "web"
+        },
+        "session_affinity": "None",
+        "type": "LoadBalancer"
+       }
+      ],
+      "timeouts": null,
+      "wait_for_load_balancer": true
+     },
+     "sensitive_values": {
+      "metadata": [
+       {
+        "annotations": {}
+       }
+      ],
+      "spec": [
+       {
+        "cluster_ips": [],
+        "ip_families": [],
+        "port": [
+         {}
+        ],
+        "selector": {},
+        "session_affinity_config": []
+       }
+      ],
+      "status": []
+     }
+    },
+    {
+     "address": "kubernetes_service_v1.public",
+     "mode": "managed",
+     "type": "kubernetes_service_v1",
+     "name": "public",
+     "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+     "schema_version": 1,
+     "values": {
+      "metadata": [
+       {
+        "annotations": null,
+        "generate_name": null,
+        "labels": null,
+        "name": "web",
+        "namespace": "shop"
+       }
+      ],
+      "spec": [
+       {
+        "allocate_load_balancer_node_ports": true,
+        "external_ips": null,
+        "external_name": null,
+        "load_balancer_class": null,
+        "load_balancer_ip": null,
+        "load_balancer_source_ranges": null,
+        "port": [
+         {
+          "app_protocol": null,
+          "name": null,
+          "port": 80,
+          "protocol": "TCP",
+          "target_port": "8080"
+         }
+        ],
+        "publish_not_ready_addresses": false,
+        "selector": {
+         "app": "web"
+        },
+        "session_affinity": "None",
+        "type": "LoadBalancer"
+       }
+      ],
+      "timeouts": null,
+      "wait_for_load_balancer": true
+     },
+     "sensitive_values": {
+      "metadata": [
+       {}
+      ],
+      "spec": [
+       {
+        "cluster_ips": [],
+        "ip_families": [],
+        "port": [
+         {}
+        ],
+        "selector": {},
+        "session_affinity_config": []
+       }
+      ],
+      "status": []
+     }
+    }
+   ]
+  }
+ },
+ "resource_changes": [
+  {
+   "address": "google_cloud_run_v2_service_iam_member.site",
+   "mode": "managed",
+   "type": "google_cloud_run_v2_service_iam_member",
+   "name": "site",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "condition": [],
+     "location": "us-central1",
+     "member": "allUsers",
+     "name": "site",
+     "role": "roles/run.invoker"
+    },
+    "after_unknown": {
+     "condition": [],
+     "etag": true,
+     "id": true,
+     "project": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "condition": []
+    }
+   }
+  },
+  {
+   "address": "google_compute_firewall.ssh",
+   "mode": "managed",
+   "type": "google_compute_firewall",
+   "name": "ssh",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "allow": [
+      {
+       "ports": [
+        "22"
+       ],
+       "protocol": "tcp"
+      }
+     ],
+     "deletion_policy": "DELETE",
+     "deny": [],
+     "description": null,
+     "disabled": null,
+     "log_config": [],
+     "name": "allow-ssh",
+     "network": "default",
+     "params": [],
+     "priority": 1000,
+     "project": "example-project",
+     "source_ranges": [
+      "0.0.0.0/0"
+     ],
+     "source_service_accounts": null,
+     "source_tags": null,
+     "target_service_accounts": null,
+     "target_tags": null,
+     "timeouts": null
+    },
+    "after_unknown": {
+     "allow": [
+      {
+       "ports": [
+        false
+       ]
+      }
+     ],
+     "creation_timestamp": true,
+     "deny": [],
+     "destination_ranges": true,
+     "direction": true,
+     "enable_logging": true,
+     "firewall_id": true,
+     "id": true,
+     "log_config": [],
+     "params": [],
+     "self_link": true,
+     "source_ranges": [
+      false
+     ]
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "allow": [
+      {
+       "ports": [
+        false
+       ]
+      }
+     ],
+     "deny": [],
+     "destination_ranges": [],
+     "log_config": [],
+     "params": [],
+     "source_ranges": [
+      false
+     ]
+    },
+    "after_identity": {
+     "name": null,
+     "project": null
+    }
+   }
+  },
+  {
+   "address": "google_compute_firewall.web",
+   "mode": "managed",
+   "type": "google_compute_firewall",
+   "name": "web",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "allow": [
+      {
+       "ports": [
+        "443"
+       ],
+       "protocol": "tcp"
+      }
+     ],
+     "deletion_policy": "DELETE",
+     "deny": [],
+     "description": null,
+     "disabled": null,
+     "log_config": [],
+     "name": "allow-https",
+     "network": "default",
+     "params": [],
+     "priority": 1000,
+     "project": "example-project",
+     "source_ranges": [
+      "0.0.0.0/0"
+     ],
+     "source_service_accounts": null,
+     "source_tags": null,
+     "target_service_accounts": null,
+     "target_tags": null,
+     "timeouts": null
+    },
+    "after_unknown": {
+     "allow": [
+      {
+       "ports": [
+        false
+       ]
+      }
+     ],
+     "creation_timestamp": true,
+     "deny": [],
+     "destination_ranges": true,
+     "direction": true,
+     "enable_logging": true,
+     "firewall_id": true,
+     "id": true,
+     "log_config": [],
+     "params": [],
+     "self_link": true,
+     "source_ranges": [
+      false
+     ]
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "allow": [
+      {
+       "ports": [
+        false
+       ]
+      }
+     ],
+     "deny": [],
+     "destination_ranges": [],
+     "log_config": [],
+     "params": [],
+     "source_ranges": [
+      false
+     ]
+    },
+    "after_identity": {
+     "name": null,
+     "project": null
+    }
+   }
+  },
+  {
+   "address": "google_project_iam_member.owner",
+   "mode": "managed",
+   "type": "google_project_iam_member",
+   "name": "owner",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "condition": [],
+     "member": "user:someone@example.com",
+     "project": "example-project",
+     "role": "roles/owner"
+    },
+    "after_unknown": {
+     "condition": [],
+     "etag": true,
+     "id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "condition": []
+    }
+   }
+  },
+  {
+   "address": "google_sql_database_instance.db",
+   "mode": "managed",
+   "type": "google_sql_database_instance",
+   "name": "db",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "backupdr_backup": null,
+     "blue_green_deployment": [],
+     "clone": [],
+     "database_center_integration": null,
+     "database_version": "POSTGRES_15",
+     "deletion_policy": "DELETE",
+     "deletion_protection": true,
+     "final_backup_description": null,
+     "include_replicas_for_major_version_upgrade": null,
+     "name": "main-db",
+     "point_in_time_restore_context": [],
+     "project": "example-project",
+     "restore_backup_context": [],
+     "root_password": null,
+     "root_password_wo": null,
+     "root_password_wo_version": null,
+     "settings": [
+      {
+       "activation_policy": "ALWAYS",
+       "active_directory_config": [],
+       "advanced_machine_features": [],
+       "auto_upgrade_enabled": null,
+       "availability_type": "ZONAL",
+       "collation": null,
+       "database_flags": [],
+       "deletion_protection_enabled": null,
+       "deny_maintenance_period": [],
+       "disk_autoresize": true,
+       "disk_autoresize_limit": 0,
+       "enable_dataplex_integration": null,
+       "enable_google_ml_integration": null,
+       "entraid_config": [],
+       "final_backup_config": [],
+       "ip_configuration": [
+        {
+         "allocated_ip_range": null,
+         "authorized_networks": [
+          {
+           "expiration_time": "",
+           "name": "everyone",
+           "value": "0.0.0.0/0"
+          }
+         ],
+         "custom_subject_alternative_names": null,
+         "enable_private_path_for_google_cloud_services": null,
+         "ipv4_enabled": true,
+         "private_network": null,
+         "psc_config": [],
+         "server_ca_pool": null,
+         "server_certificate_rotation_mode": null
+        }
+       ],
+       "maintenance_window": [],
+       "password_validation_policy": [],
+       "pricing_plan": "PER_USE",
+       "retain_backups_on_delete": null,
+       "sql_server_audit_config": [],
+       "tier": "db-f1-micro",
+       "time_zone": null
+      }
+     ],
+     "switch_transaction_logs_to_cloud_storage_enabled": null,
+     "timeouts": null
+    },
+    "after_unknown": {
+     "available_maintenance_versions": true,
+     "blue_green_deployment": [],
+     "clone": [],
+     "connection_name": true,
+     "dns_name": true,
+     "dns_names": true,
+     "encryption_confidential_mode": true,
+     "encryption_key_name": true,
+     "enforce_new_sql_network_architecture": true,
+     "first_ip_address": true,
+     "id": true,
+     "instance_type": true,
+     "ip_address": true,
+     "maintenance_version": true,
+     "master_instance_name": true,
+     "node_count": true,
+     "point_in_time_restore_context": [],
+     "private_ip_address": true,
+     "psc_service_attachment_link": true,
+     "public_ip_address": true,
+     "region": true,
+     "replica_configuration": true,
+     "replica_names": true,
+     "replication_cluster": true,
+     "restore_backup_context": [],
+     "self_link": true,
+     "server_ca_cert": true,
+     "service_account_email_address": true,
+     "settings": [
+      {
+       "active_directory_config": [],
+       "advanced_machine_features": [],
+       "backup_configuration": true,
+       "connection_pool_config": true,
+       "connector_enforcement": true,
+       "data_api_access": true,
+       "data_cache_config": true,
+       "data_disk_provisioned_iops": true,
+       "data_disk_provisioned_throughput": true,
+       "database_flags": [],
+       "deny_maintenance_period": [],
+       "disk_size": true,
+       "disk_type": true,
+       "edition": true,
+       "effective_availability_type": true,
+       "entraid_config": [],
+       "final_backup_config": [],
+       "insights_config": true,
+       "ip_configuration": [
+        {
+         "authorized_networks": [
+          {}
+         ],
+         "psc_config": [],
+         "server_ca_mode": true,
+         "ssl_mode": true
+        }
+       ],
+       "location_preference": true,
+       "maintenance_window": [],
+       "password_validation_policy": [],
+       "read_pool_auto_scale_config": true,
+       "replication_lag_max_seconds": true,
+       "sql_server_audit_config": [],
+       "user_labels": true,
+       "version": true
+      }
+     ]
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "available_maintenance_versions": [],
+     "blue_green_deployment": [],
+     "clone": [],
+     "dns_names": [],
+     "ip_address": [],
+     "point_in_time_restore_context": [],
+     "replica_configuration": [],
+     "replica_names": [],
+     "replication_cluster": [],
+     "restore_backup_context": [],
+     "root_password": true,
+     "server_ca_cert": true,
+     "settings": [
+      {
+       "active_directory_config": [],
+       "advanced_machine_features": [],
+       "backup_configuration": [],
+       "connection_pool_config": [],
+       "data_cache_config": [],
+       "database_flags": [],
+       "deny_maintenance_period": [],
+       "entraid_config": [],
+       "final_backup_config": [],
+       "insights_config": [],
+       "ip_configuration": [
+        {
+         "authorized_networks": [
+          {}
+         ],
+         "psc_config": []
+        }
+       ],
+       "location_preference": [],
+       "maintenance_window": [],
+       "password_validation_policy": [],
+       "read_pool_auto_scale_config": [],
+       "sql_server_audit_config": [],
+       "user_labels": {}
+      }
+     ]
+    }
+   }
+  },
+  {
+   "address": "google_storage_bucket.site",
+   "mode": "managed",
+   "type": "google_storage_bucket",
+   "name": "site",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "autoclass": [],
+     "cors": [],
+     "custom_placement_config": [],
+     "default_event_based_hold": null,
+     "deletion_policy": "DELETE",
+     "effective_labels": {
+      "goog-terraform-provisioned": "true"
+     },
+     "enable_object_retention": null,
+     "encryption": [],
+     "force_destroy": false,
+     "hierarchical_namespace": [],
+     "ip_filter": [],
+     "labels": null,
+     "lifecycle_rule": [],
+     "location": "US",
+     "logging": [],
+     "name": "example-site-bucket",
+     "requester_pays": null,
+     "retention_policy": [],
+     "storage_class": "STANDARD",
+     "terraform_labels": {
+      "goog-terraform-provisioned": "true"
+     },
+     "timeouts": null
+    },
+    "after_unknown": {
+     "autoclass": [],
+     "cors": [],
+     "custom_placement_config": [],
+     "effective_labels": {},
+     "encryption": [],
+     "hierarchical_namespace": [],
+     "id": true,
+     "ip_filter": [],
+     "lifecycle_rule": [],
+     "logging": [],
+     "project": true,
+     "project_number": true,
+     "public_access_prevention": true,
+     "retention_policy": [],
+     "rpo": true,
+     "self_link": true,
+     "soft_delete_policy": true,
+     "terraform_labels": {},
+     "time_created": true,
+     "uniform_bucket_level_access": true,
+     "updated": true,
+     "url": true,
+     "versioning": true,
+     "website": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "autoclass": [],
+     "cors": [],
+     "custom_placement_config": [],
+     "effective_labels": {},
+     "encryption": [],
+     "hierarchical_namespace": [],
+     "ip_filter": [],
+     "lifecycle_rule": [],
+     "logging": [],
+     "retention_policy": [],
+     "soft_delete_policy": [],
+     "terraform_labels": {},
+     "versioning": [],
+     "website": []
+    },
+    "after_identity": {
+     "name": null,
+     "project": null
+    }
+   }
+  },
+  {
+   "address": "google_storage_bucket_iam_member.public",
+   "mode": "managed",
+   "type": "google_storage_bucket_iam_member",
+   "name": "public",
+   "provider_name": "registry.terraform.io/hashicorp/google",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "bucket": "example-site-bucket",
+     "condition": [],
+     "member": "allUsers",
+     "role": "roles/storage.objectViewer",
+     "timeouts": null
+    },
+    "after_unknown": {
+     "condition": [],
+     "etag": true,
+     "id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "condition": []
+    }
+   }
+  },
+  {
+   "address": "kubernetes_cluster_role_binding_v1.ci",
+   "mode": "managed",
+   "type": "kubernetes_cluster_role_binding_v1",
+   "name": "ci",
+   "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "metadata": [
+      {
+       "annotations": null,
+       "generate_name": null,
+       "labels": null,
+       "name": "ci-admin"
+      }
+     ],
+     "role_ref": [
+      {
+       "api_group": "rbac.authorization.k8s.io",
+       "kind": "ClusterRole",
+       "name": "cluster-admin"
+      }
+     ],
+     "subject": [
+      {
+       "kind": "ServiceAccount",
+       "name": "ci",
+       "namespace": "shop"
+      }
+     ]
+    },
+    "after_unknown": {
+     "id": true,
+     "metadata": [
+      {
+       "generation": true,
+       "resource_version": true,
+       "uid": true
+      }
+     ],
+     "role_ref": [
+      {}
+     ],
+     "subject": [
+      {
+       "api_group": true
+      }
+     ]
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "metadata": [
+      {}
+     ],
+     "role_ref": [
+      {}
+     ],
+     "subject": [
+      {}
+     ]
+    }
+   }
+  },
+  {
+   "address": "kubernetes_cluster_role_v1.god",
+   "mode": "managed",
+   "type": "kubernetes_cluster_role_v1",
+   "name": "god",
+   "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "aggregation_rule": [],
+     "metadata": [
+      {
+       "annotations": null,
+       "generate_name": null,
+       "labels": null,
+       "name": "god"
+      }
+     ],
+     "rule": [
+      {
+       "api_groups": [
+        "*"
+       ],
+       "non_resource_urls": null,
+       "resource_names": null,
+       "resources": [
+        "*"
+       ],
+       "verbs": [
+        "*"
+       ]
+      }
+     ]
+    },
+    "after_unknown": {
+     "aggregation_rule": [],
+     "id": true,
+     "metadata": [
+      {
+       "generation": true,
+       "resource_version": true,
+       "uid": true
+      }
+     ],
+     "rule": [
+      {
+       "api_groups": [
+        false
+       ],
+       "resources": [
+        false
+       ],
+       "verbs": [
+        false
+       ]
+      }
+     ]
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "aggregation_rule": [],
+     "metadata": [
+      {}
+     ],
+     "rule": [
+      {
+       "api_groups": [
+        false
+       ],
+       "resources": [
+        false
+       ],
+       "verbs": [
+        false
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "address": "kubernetes_service_v1.internal",
+   "mode": "managed",
+   "type": "kubernetes_service_v1",
+   "name": "internal",
+   "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "metadata": [
+      {
+       "annotations": {
+        "networking.gke.io/load-balancer-type": "Internal"
+       },
+       "generate_name": null,
+       "labels": null,
+       "name": "web-internal",
+       "namespace": "shop"
+      }
+     ],
+     "spec": [
+      {
+       "allocate_load_balancer_node_ports": true,
+       "external_ips": null,
+       "external_name": null,
+       "load_balancer_class": null,
+       "load_balancer_ip": null,
+       "load_balancer_source_ranges": null,
+       "port": [
+        {
+         "app_protocol": null,
+         "name": null,
+         "port": 80,
+         "protocol": "TCP"
+        }
+       ],
+       "publish_not_ready_addresses": false,
+       "selector": {
+        "app": "web"
+       },
+       "session_affinity": "None",
+       "type": "LoadBalancer"
+      }
+     ],
+     "timeouts": null,
+     "wait_for_load_balancer": true
+    },
+    "after_unknown": {
+     "id": true,
+     "metadata": [
+      {
+       "annotations": {},
+       "generation": true,
+       "resource_version": true,
+       "uid": true
+      }
+     ],
+     "spec": [
+      {
+       "cluster_ip": true,
+       "cluster_ips": true,
+       "external_traffic_policy": true,
+       "health_check_node_port": true,
+       "internal_traffic_policy": true,
+       "ip_families": true,
+       "ip_family_policy": true,
+       "port": [
+        {
+         "node_port": true,
+         "target_port": true
+        }
+       ],
+       "selector": {},
+       "session_affinity_config": true
+      }
+     ],
+     "status": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "metadata": [
+      {
+       "annotations": {}
+      }
+     ],
+     "spec": [
+      {
+       "cluster_ips": [],
+       "ip_families": [],
+       "port": [
+        {}
+       ],
+       "selector": {},
+       "session_affinity_config": []
+      }
+     ],
+     "status": []
+    }
+   }
+  },
+  {
+   "address": "kubernetes_service_v1.public",
+   "mode": "managed",
+   "type": "kubernetes_service_v1",
+   "name": "public",
+   "provider_name": "registry.terraform.io/hashicorp/kubernetes",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "metadata": [
+      {
+       "annotations": null,
+       "generate_name": null,
+       "labels": null,
+       "name": "web",
+       "namespace": "shop"
+      }
+     ],
+     "spec": [
+      {
+       "allocate_load_balancer_node_ports": true,
+       "external_ips": null,
+       "external_name": null,
+       "load_balancer_class": null,
+       "load_balancer_ip": null,
+       "load_balancer_source_ranges": null,
+       "port": [
+        {
+         "app_protocol": null,
+         "name": null,
+         "port": 80,
+         "protocol": "TCP",
+         "target_port": "8080"
+        }
+       ],
+       "publish_not_ready_addresses": false,
+       "selector": {
+        "app": "web"
+       },
+       "session_affinity": "None",
+       "type": "LoadBalancer"
+      }
+     ],
+     "timeouts": null,
+     "wait_for_load_balancer": true
+    },
+    "after_unknown": {
+     "id": true,
+     "metadata": [
+      {
+       "generation": true,
+       "resource_version": true,
+       "uid": true
+      }
+     ],
+     "spec": [
+      {
+       "cluster_ip": true,
+       "cluster_ips": true,
+       "external_traffic_policy": true,
+       "health_check_node_port": true,
+       "internal_traffic_policy": true,
+       "ip_families": true,
+       "ip_family_policy": true,
+       "port": [
+        {
+         "node_port": true
+        }
+       ],
+       "selector": {},
+       "session_affinity_config": true
+      }
+     ],
+     "status": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "metadata": [
+      {}
+     ],
+     "spec": [
+      {
+       "cluster_ips": [],
+       "ip_families": [],
+       "port": [
+        {}
+       ],
+       "selector": {},
+       "session_affinity_config": []
+      }
+     ],
+     "status": []
+    }
+   }
+  }
+ ],
+ "configuration": {
+  "provider_config": {
+   "google": {
+    "name": "google",
+    "full_name": "registry.terraform.io/hashicorp/google",
+    "expressions": {
+     "access_token": {
+      "constant_value": "placeholder"
+     },
+     "project": {
+      "constant_value": "example-project"
+     },
+     "region": {
+      "constant_value": "us-central1"
+     }
+    }
+   },
+   "kubernetes": {
+    "name": "kubernetes",
+    "full_name": "registry.terraform.io/hashicorp/kubernetes",
+    "expressions": {
+     "config_context": {
+      "constant_value": "example"
+     },
+     "config_path": {
+      "constant_value": "~/.kube/config"
+     }
+    }
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "google_cloud_run_v2_service_iam_member.site",
+     "mode": "managed",
+     "type": "google_cloud_run_v2_service_iam_member",
+     "name": "site",
+     "provider_config_key": "google",
+     "expressions": {
+      "location": {
+       "constant_value": "us-central1"
+      },
+      "member": {
+       "constant_value": "allUsers"
+      },
+      "name": {
+       "constant_value": "site"
+      },
+      "role": {
+       "constant_value": "roles/run.invoker"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "google_compute_firewall.ssh",
+     "mode": "managed",
+     "type": "google_compute_firewall",
+     "name": "ssh",
+     "provider_config_key": "google",
+     "expressions": {
+      "allow": [
+       {
+        "ports": {
+         "constant_value": [
+          "22"
+         ]
+        },
+        "protocol": {
+         "constant_value": "tcp"
+        }
+       }
+      ],
+      "name": {
+       "constant_value": "allow-ssh"
+      },
+      "network": {
+       "constant_value": "default"
+      },
+      "source_ranges": {
+       "constant_value": [
+        "0.0.0.0/0"
+       ]
+      }
+     },
+     "schema_version": 1
+    },
+    {
+     "address": "google_compute_firewall.web",
+     "mode": "managed",
+     "type": "google_compute_firewall",
+     "name": "web",
+     "provider_config_key": "google",
+     "expressions": {
+      "allow": [
+       {
+        "ports": {
+         "constant_value": [
+          "443"
+         ]
+        },
+        "protocol": {
+         "constant_value": "tcp"
+        }
+       }
+      ],
+      "name": {
+       "constant_value": "allow-https"
+      },
+      "network": {
+       "constant_value": "default"
+      },
+      "source_ranges": {
+       "constant_value": [
+        "0.0.0.0/0"
+       ]
+      }
+     },
+     "schema_version": 1
+    },
+    {
+     "address": "google_project_iam_member.owner",
+     "mode": "managed",
+     "type": "google_project_iam_member",
+     "name": "owner",
+     "provider_config_key": "google",
+     "expressions": {
+      "member": {
+       "constant_value": "user:someone@example.com"
+      },
+      "project": {
+       "constant_value": "example-project"
+      },
+      "role": {
+       "constant_value": "roles/owner"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "google_sql_database_instance.db",
+     "mode": "managed",
+     "type": "google_sql_database_instance",
+     "name": "db",
+     "provider_config_key": "google",
+     "expressions": {
+      "database_version": {
+       "constant_value": "POSTGRES_15"
+      },
+      "name": {
+       "constant_value": "main-db"
+      },
+      "settings": [
+       {
+        "ip_configuration": [
+         {
+          "authorized_networks": [
+           {
+            "name": {
+             "constant_value": "everyone"
+            },
+            "value": {
+             "constant_value": "0.0.0.0/0"
+            }
+           }
+          ]
+         }
+        ],
+        "tier": {
+         "constant_value": "db-f1-micro"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "google_storage_bucket.site",
+     "mode": "managed",
+     "type": "google_storage_bucket",
+     "name": "site",
+     "provider_config_key": "google",
+     "expressions": {
+      "location": {
+       "constant_value": "US"
+      },
+      "name": {
+       "constant_value": "example-site-bucket"
+      }
+     },
+     "schema_version": 4
+    },
+    {
+     "address": "google_storage_bucket_iam_member.public",
+     "mode": "managed",
+     "type": "google_storage_bucket_iam_member",
+     "name": "public",
+     "provider_config_key": "google",
+     "expressions": {
+      "bucket": {
+       "references": [
+        "google_storage_bucket.site.name",
+        "google_storage_bucket.site"
+       ]
+      },
+      "member": {
+       "constant_value": "allUsers"
+      },
+      "role": {
+       "constant_value": "roles/storage.objectViewer"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "kubernetes_cluster_role_binding_v1.ci",
+     "mode": "managed",
+     "type": "kubernetes_cluster_role_binding_v1",
+     "name": "ci",
+     "provider_config_key": "kubernetes",
+     "expressions": {
+      "metadata": [
+       {
+        "name": {
+         "constant_value": "ci-admin"
+        }
+       }
+      ],
+      "role_ref": [
+       {
+        "api_group": {
+         "constant_value": "rbac.authorization.k8s.io"
+        },
+        "kind": {
+         "constant_value": "ClusterRole"
+        },
+        "name": {
+         "constant_value": "cluster-admin"
+        }
+       }
+      ],
+      "subject": [
+       {
+        "kind": {
+         "constant_value": "ServiceAccount"
+        },
+        "name": {
+         "constant_value": "ci"
+        },
+        "namespace": {
+         "constant_value": "shop"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "kubernetes_cluster_role_v1.god",
+     "mode": "managed",
+     "type": "kubernetes_cluster_role_v1",
+     "name": "god",
+     "provider_config_key": "kubernetes",
+     "expressions": {
+      "metadata": [
+       {
+        "name": {
+         "constant_value": "god"
+        }
+       }
+      ],
+      "rule": [
+       {
+        "api_groups": {
+         "constant_value": [
+          "*"
+         ]
+        },
+        "resources": {
+         "constant_value": [
+          "*"
+         ]
+        },
+        "verbs": {
+         "constant_value": [
+          "*"
+         ]
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "kubernetes_service_v1.internal",
+     "mode": "managed",
+     "type": "kubernetes_service_v1",
+     "name": "internal",
+     "provider_config_key": "kubernetes",
+     "expressions": {
+      "metadata": [
+       {
+        "annotations": {
+         "constant_value": {
+          "networking.gke.io/load-balancer-type": "Internal"
+         }
+        },
+        "name": {
+         "constant_value": "web-internal"
+        },
+        "namespace": {
+         "constant_value": "shop"
+        }
+       }
+      ],
+      "spec": [
+       {
+        "port": [
+         {
+          "port": {
+           "constant_value": 80
+          }
+         }
+        ],
+        "selector": {
+         "constant_value": {
+          "app": "web"
+         }
+        },
+        "type": {
+         "constant_value": "LoadBalancer"
+        }
+       }
+      ]
+     },
+     "schema_version": 1
+    },
+    {
+     "address": "kubernetes_service_v1.public",
+     "mode": "managed",
+     "type": "kubernetes_service_v1",
+     "name": "public",
+     "provider_config_key": "kubernetes",
+     "expressions": {
+      "metadata": [
+       {
+        "name": {
+         "constant_value": "web"
+        },
+        "namespace": {
+         "constant_value": "shop"
+        }
+       }
+      ],
+      "spec": [
+       {
+        "port": [
+         {
+          "port": {
+           "constant_value": 80
+          },
+          "target_port": {
+           "constant_value": 8080
+          }
+         }
+        ],
+        "selector": {
+         "constant_value": {
+          "app": "web"
+         }
+        },
+        "type": {
+         "constant_value": "LoadBalancer"
+        }
+       }
+      ]
+     },
+     "schema_version": 1
+    }
+   ]
+  }
+ },
+ "relevant_attributes": [
+  {
+   "resource": "google_storage_bucket.site",
+   "attribute": [
+    "name"
+   ]
+  }
+ ],
+ "timestamp": "2026-12-09T21:12:08Z",
+ "applyable": true,
+ "complete": true,
+ "errored": false
+}
