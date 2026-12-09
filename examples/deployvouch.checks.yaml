@@ -44,3 +44,13 @@ checks:
   - name: the AI reviewer actually posted its review
     github_comment:
       author: review-bot[bot]  # the repo and pull request come from the workflow
+
+  - name: the deployment finished rolling out
+    k8s_resource: { kind: deployment, name: web, namespace: shop, rolled_out: true }
+    retry: { attempts: 30, interval: 10s }
+
+  - name: the Cloud SQL instance keeps backups
+    gcp_resource:
+      describe: sql instances describe main-db
+      project: shop-prod
+      expect: [{ path: settings.backupConfiguration.enabled, equals: true }]

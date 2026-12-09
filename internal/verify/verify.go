@@ -82,6 +82,8 @@ type Check struct {
 	Command          *CommandCheck          `yaml:"command"`
 	GitHubComment    *GitHubCommentCheck    `yaml:"github_comment"`
 	AWSResource      *AWSResourceCheck      `yaml:"aws_resource"`
+	GCPResource      *GCPResourceCheck      `yaml:"gcp_resource"`
+	K8sResource      *K8sResourceCheck      `yaml:"k8s_resource"`
 	TerraformApplied *TerraformAppliedCheck `yaml:"terraform_applied"`
 	Retry            Retry                  `yaml:"retry"`
 }
@@ -128,13 +130,13 @@ func Load(path string) (Spec, error) {
 	}
 	for i, c := range s.Checks {
 		n := 0
-		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil, c.AWSResource != nil, c.TerraformApplied != nil} {
+		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil, c.AWSResource != nil, c.GCPResource != nil, c.K8sResource != nil, c.TerraformApplied != nil} {
 			if set {
 				n++
 			}
 		}
 		if n != 1 {
-			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment, aws_resource, terraform_applied", path, i+1, c.Name)
+			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment, aws_resource, gcp_resource, k8s_resource, terraform_applied", path, i+1, c.Name)
 		}
 		if err := c.validate(); err != nil {
 			return s, fmt.Errorf("%s: check %d (%q): %w", path, i+1, c.Name, err)
@@ -199,6 +201,13 @@ func expandCheck(c *Check) error {
 		a.Type, a.ID = need("type", a.Type, expand), need("id", a.ID, expand)
 		a.Region, a.Profile = expand(a.Region), expand(a.Profile)
 	}
+	if g := c.GCPResource; g != nil {
+		g.Describe, g.Project = need("describe", g.Describe, expand), need("project", g.Project, expand)
+	}
+	if k := c.K8sResource; k != nil {
+		k.Kind, k.Name = need("kind", k.Kind, expand), need("name", k.Name, expand)
+		k.Namespace, k.Context, k.Kubeconfig = need("namespace", k.Namespace, expand), need("context", k.Context, expand), need("kubeconfig", k.Kubeconfig, expand)
+	}
 	if t := c.TerraformApplied; t != nil {
 		t.pinned = t.SHA256 != ""
 		t.Plan, t.State, t.Dir, t.SHA256 = need("plan", t.Plan, expand), need("state", t.State, expand), need("dir", t.Dir, expand), need("sha256", t.SHA256, expand)
@@ -230,6 +239,12 @@ func (c *Check) asserts() []*[]Assert {
 	if c.AWSResource != nil {
 		out = append(out, &c.AWSResource.Expect)
 	}
+	if c.GCPResource != nil {
+		out = append(out, &c.GCPResource.Expect)
+	}
+	if c.K8sResource != nil {
+		out = append(out, &c.K8sResource.Expect)
+	}
 	return out
 }
 
@@ -247,6 +262,22 @@ func (c *Check) validate() error {
 		}
 		if a.Absent && len(a.Expect) > 0 {
 			return errors.New("aws_resource can't set both absent and expect")
+		}
+	}
+	if g := c.GCPResource; g != nil {
+		if _, err := describeArgs(g.Describe); err != nil {
+			return err
+		}
+		if g.Absent && len(g.Expect) > 0 {
+			return errors.New("gcp_resource can't set both absent and expect")
+		}
+	}
+	if k := c.K8sResource; k != nil {
+		if k.Kind == "" || k.Name == "" {
+			return errors.New("k8s_resource needs kind (such as deployment) and name")
+		}
+		if k.Absent && (len(k.Expect) > 0 || k.RolledOut) {
+			return errors.New("k8s_resource can't set absent together with expect or rolled_out")
 		}
 	}
 	if t := c.TerraformApplied; t != nil {
@@ -323,6 +354,12 @@ func run(c Check, started time.Time) Outcome {
 	case c.AWSResource != nil:
 		kind = "aws_resource"
 		msg, err = c.AWSResource.check()
+	case c.GCPResource != nil:
+		kind = "gcp_resource"
+		msg, err = c.GCPResource.check()
+	case c.K8sResource != nil:
+		kind = "k8s_resource"
+		msg, err = c.K8sResource.check()
 	case c.TerraformApplied != nil:
 		kind = "terraform_applied"
 		msg, err = c.TerraformApplied.check()

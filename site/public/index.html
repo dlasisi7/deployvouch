@@ -131,7 +131,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <h1>Your pipeline said success. <em>Did it?</em></h1>
       <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
-      <div class="facts"><span>Terraform and AWS</span><span>No account, no upload</span><span>Apache 2.0</span></div>
+      <div class="facts"><span>AWS, GCP and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
       <div class="bar"><i></i><i></i><i></i><span>deploy</span><button id="replay" type="button">↻ replay</button></div>
@@ -158,7 +158,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Findings from Checkov, Trivy or KICS</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
-        <ul><li>The approved plan is what the state now holds</li><li>The live AWS resource has the settings you expect</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
+        <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
       <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
         <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, Ed25519 signed</li></ul></div>
     </div>
