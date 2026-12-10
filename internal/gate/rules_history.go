@@ -3,6 +3,7 @@ package gate
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -205,6 +206,27 @@ func attachesOwnPolicy(p *tfjson.Plan, rc *tfjson.ResourceChange, key string) bo
 	return len(names) == 1 && !others
 }
 
+var ownAccount = regexp.MustCompile(`^(data\.)?google_([a-z0-9_]*service_account|project_service_identity)\.[^.\[]+(\[[^\]]*\])?(\.(email|member))?$`)
+
+// grantsOwnAccount reports whether a member that is not known until apply is built from
+// nothing but the email or member of service accounts, which can't be allUsers.
+func grantsOwnAccount(p *tfjson.Plan, rc *tfjson.ResourceChange) bool {
+	cfg := configOf(p, rc)
+	if cfg == nil {
+		return false
+	}
+	e := cfg.Expressions["member"]
+	if e == nil || e.ExpressionData == nil || len(e.References) == 0 {
+		return false
+	}
+	for _, ref := range e.References {
+		if !ownAccount.MatchString(ref) {
+			return false
+		}
+	}
+	return true
+}
+
 // Replacing one of these makes a new revision. Nothing that is running goes away.
 var revisions = map[string]bool{"aws_ecs_task_definition": true, "aws_lambda_layer_version": true, "aws_api_gateway_deployment": true,
 	"aws_launch_configuration": true}
@@ -273,14 +295,30 @@ func historyGaps(rule string) func(*tfjson.Plan, Policy) []Finding {
 		var out []Finding
 		managed(p, func(rc *tfjson.ResourceChange, before, after map[string]interface{}) {
 			a := rc.Change.Actions
-			if !a.Update() && !(a.Replace() && strings.HasSuffix(rc.Type, "_parameter_group")) {
-				return
-			}
 			add := func(id string, sev Severity, msg string) {
 				if id == rule {
 					out = append(out, Finding{Rule: id, Severity: sev, Address: rc.Address, Action: actionName(a), Message: msg})
 				}
 			}
+			if a.Delete() || a.Replace() {
+				switch rc.Type {
+				case "google_project_service":
+					if on, ok := boolAttr(before, "disable_on_destroy"); ok && on {
+						add("SW012", Review, fmt.Sprintf("This turns the %s API off for the project (disable_on_destroy is true). Everything in the project that uses it stops working.", str(before["service"])))
+					}
+				case "google_sql_user":
+					if str(before["deletion_policy"]) != "ABANDON" {
+						add("SW012", Info, "This deletes a user. Whatever signs in as it stops working.")
+					}
+				}
+				if a.Delete() {
+					return
+				}
+			}
+			if !a.Update() && !(a.Replace() && strings.HasSuffix(rc.Type, "_parameter_group")) {
+				return
+			}
+			au := obj(rc.Change.AfterUnknown)
 			switch rc.Type {
 			case "aws_wafv2_web_acl":
 				if b, _ := obj(rc.Change.AfterUnknown)["rule"].(bool); b {
@@ -315,6 +353,50 @@ func historyGaps(rule string) func(*tfjson.Plan, Policy) []Finding {
 						add("SW010", Review, fmt.Sprintf("The %s parameter is removed, so the database goes back to its default and may stop recording this.", name))
 					} else if logOff[v] {
 						add("SW010", Review, fmt.Sprintf("The %s parameter goes from %s to %s, so the database stops recording this.", name, old, v))
+					}
+				}
+			case "google_storage_bucket":
+				was, had := numAttr(first(before, "soft_delete_policy"), "retention_duration_seconds")
+				if now, ok := numAttr(first(after, "soft_delete_policy"), "retention_duration_seconds"); ok && had && was > 0 && now == 0 {
+					add("SW002", Review, "soft_delete_policy.retention_duration_seconds goes to 0, so a deleted object can no longer be restored.")
+				}
+			case "google_container_cluster":
+				dns := func(m map[string]interface{}) (bool, bool) {
+					return boolAttr(first(first(m, "control_plane_endpoints_config"), "dns_endpoint_config"), "allow_external_traffic")
+				}
+				if was, _ := dns(before); !was {
+					if now, ok := dns(after); ok && now {
+						add("SW005", Review, "allow_external_traffic becomes true, so the cluster's DNS endpoint can be reached from outside Google Cloud by anyone with valid credentials.")
+					}
+				}
+				for _, k := range []string{"monitoring_config", "logging_config"} {
+					if len(strList(first(before, k)["enable_components"])) > 0 && len(strList(first(after, k)["enable_components"])) == 0 &&
+						len(objList(after[k])) > 0 && !anyTrue(au[k]) {
+						add("SW010", Review, k+".enable_components is emptied, so the cluster stops sending this to Cloud Operations.")
+					}
+				}
+			case "google_sql_database_instance":
+				if str(first(before, "settings")["activation_policy"]) == "ALWAYS" && str(first(after, "settings")["activation_policy"]) == "NEVER" {
+					add("SW012", Review, "settings.activation_policy goes from ALWAYS to NEVER, which stops the database.")
+				}
+			case "google_iam_workload_identity_pool_provider":
+				was, now := str(before["attribute_condition"]), str(after["attribute_condition"])
+				switch {
+				case was == "" || was == now || anyTrue(au["attribute_condition"]):
+				case now == "":
+					add("SW004", Review, "attribute_condition is removed, so every identity from this provider is accepted, not only the ones it named.")
+				default:
+					add("SW004", Info, "attribute_condition changes, which changes which outside identities this provider accepts. Check the new condition is no wider than you mean.")
+				}
+			case "aws_db_instance", "aws_rds_cluster":
+				if was, ok := boolAttr(before, "multi_az"); ok && was {
+					if now, ok := boolAttr(after, "multi_az"); ok && !now {
+						add("SW012", Info, "multi_az goes from true to false, so the database no longer has a standby in a second zone.")
+					}
+				}
+				if was, ok := numAttr(before, "monitoring_interval"); ok && was > 0 {
+					if now, ok := numAttr(after, "monitoring_interval"); ok && now == 0 {
+						add("SW010", Info, "monitoring_interval goes to 0, which turns enhanced monitoring off.")
 					}
 				}
 			case "aws_ecs_service":

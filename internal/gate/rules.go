@@ -26,10 +26,10 @@ func Rules() []Rule { return rules }
 
 var rules = []Rule{
 	{"SW001", "Stateful resource destroyed or replaced", Review, both(statefulDestroy, anyStateful)},
-	{"SW002", "Data protection turned off", Review, both(protectionRemoved, bySetting("SW002"))},
+	{"SW002", "Data protection turned off", Review, both(protectionRemoved, bySetting("SW002"), historyGaps("SW002"))},
 	{"SW003", "Ingress opened to the internet", Review, both(openIngress, surfaceIngress, bySetting("SW003"))},
-	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, defaultIdentity, manifestUnknown, bySetting("SW004"))},
-	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic, surfacePublic, bySetting("SW005"))},
+	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, defaultIdentity, manifestUnknown, bySetting("SW004"), historyGaps("SW004"))},
+	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic, surfacePublic, bySetting("SW005"), historyGaps("SW005"))},
 	{"SW006", "Encryption at rest turned off", Review, both(encryptionOff, moreEncryption, bySetting("SW006"))},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
@@ -1045,6 +1045,16 @@ func auditOff(p *tfjson.Plan, _ Policy) []Finding {
 		if what, ok := auditTypes[rc.Type]; ok && a.Delete() {
 			add(fmt.Sprintf("This destroys %s, so what it recorded or enforced stops.", what))
 			return
+		}
+		if what, ok := auditTypes[rc.Type]; ok && a.Replace() {
+			if !a.CreateBeforeDestroy() {
+				add(fmt.Sprintf("This replaces (destroys and recreates) %s, so nothing is recorded or enforced until the new one is in place.", what))
+			}
+			for _, k := range off[rc.Type] {
+				if now, ok := boolAttr(after, k); ok && !now {
+					add(k + " is false on the new one, so it stays off after the replacement.")
+				}
+			}
 		}
 		if !a.Update() {
 			return
