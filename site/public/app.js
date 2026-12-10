@@ -46,7 +46,7 @@ function render(out) {
         <p>${esc(f.message)}</p>
       </div>`).join('')}
     ${(r.policy_overrides || []).length ? `<p class="summary unchecked">Policy overrides in effect: ${esc(r.policy_overrides.join('; '))}.</p>` : ''}
-    ${(r.unchecked_types || []).length ? `<p class="summary unchecked">Not checked: <span class="addr">${esc(r.unchecked_types.join(', '))}</span>. No built-in rule reads ${r.unchecked_types.length === 1 ? 'this type' : 'these types'}, so nothing here speaks for ${r.unchecked_types.length === 1 ? 'it' : 'them'}.</p>` : ''}`;
+    ${(r.unchecked_types || []).length ? `<p class="summary unchecked">No rule of its own: <span class="addr">${esc(r.unchecked_types.join(', '))}</span>. On ${r.unchecked_types.length === 1 ? 'this type' : 'these types'} the gate only read settings with a common name, such as a public switch or an encryption flag.</p>` : ''}`;
 }
 
 const busy = on => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.disabled = on; };

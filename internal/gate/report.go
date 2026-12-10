@@ -54,7 +54,7 @@ func Markdown(r Result) string {
 		fmt.Fprintf(&b, "Policy overrides in effect: %s.\n\n", cell(strings.Join(r.Overrides, "; ")))
 	}
 	if len(r.Unchecked) > 0 {
-		fmt.Fprintf(&b, "Not checked: %s. No built-in rule looks at %s, so nothing here speaks for them.\n\n", cell(uncheckedLine(r.Unchecked)), plural(len(r.Unchecked), "this type", "these types"))
+		fmt.Fprintf(&b, "No rule of its own: %s. On %s the gate only read settings with a common name, such as a public switch or an encryption flag.\n\n", cell(uncheckedLine(r.Unchecked)), plural(len(r.Unchecked), "this type", "these types"))
 	}
 	switch r.Decision {
 	case NeedsReview:
@@ -84,7 +84,7 @@ func Text(r Result) string {
 		fmt.Fprintf(&b, "  policy: %s\n", oneLine(o))
 	}
 	if len(r.Unchecked) > 0 {
-		fmt.Fprintf(&b, "  not checked (no built-in rule for %s): %s\n", plural(len(r.Unchecked), "this type", "these types"), oneLine(uncheckedLine(r.Unchecked)))
+		fmt.Fprintf(&b, "  no rule of its own (only commonly named settings were read on %s): %s\n", plural(len(r.Unchecked), "this type", "these types"), oneLine(uncheckedLine(r.Unchecked)))
 	}
 	if r.ApprovedBy != "" {
 		fmt.Fprintf(&b, "  approved by %s\n", oneLine(r.ApprovedBy))

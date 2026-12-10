@@ -197,7 +197,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="kicker">Try it</div>
     <h2>Run the gate on a plan, right here</h2>
     <p class="sub">Load an example, or paste the output of <code>terraform show -json tfplan</code>. It runs in your browser. Your plan is never uploaded.</p>
-    <p class="sub">The rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Any changed type they do not read is listed under the result as not checked, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
+    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Terraform JSON plan</label>

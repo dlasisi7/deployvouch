@@ -80,6 +80,8 @@ func main() {
 		for _, r := range gate.Rules() {
 			fmt.Printf("%s  %-7s %s\n", r.ID, r.Default, r.Title)
 		}
+	case "coverage":
+		code = cmdCoverage(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println("deployvouch", version)
 	case "help", "--help", "-h":
@@ -95,6 +97,26 @@ type multi []string
 
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
+
+// cmdCoverage prints docs/coverage.md. It is a maintainer tool, so it is not in the usage text.
+func cmdCoverage(args []string) int {
+	fs := flag.NewFlagSet("coverage", flag.ContinueOnError)
+	schema := fs.String("schema", "", "output of `terraform providers schema -json`")
+	versions := fs.String("versions", "", "provider versions the schema came from")
+	if err := fs.Parse(args); err != nil {
+		return exitError
+	}
+	raw, err := os.ReadFile(*schema)
+	if err != nil {
+		return fail(err)
+	}
+	out, err := gate.CoverageReport(raw, *versions)
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Print(out)
+	return 0
+}
 
 func fail(err error) int {
 	fmt.Fprintln(os.Stderr, "deployvouch:", err)

@@ -58,7 +58,7 @@ type Result struct {
 	PolicySource string `json:"policy_source,omitempty"`
 	// Overrides lists rules the policy switched off or lowered.
 	Overrides []string `json:"policy_overrides,omitempty"`
-	// Unchecked lists changed resource types that no built-in rule looks at.
+	// Unchecked lists changed resource types with no rule of their own. Only the by-name rules read them.
 	Unchecked []string `json:"unchecked_types,omitempty"`
 	// Scans are the sha256 of each external scanner result that was merged in.
 	Scans map[string]string `json:"scans,omitempty"`
