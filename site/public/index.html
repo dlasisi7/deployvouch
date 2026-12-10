@@ -99,6 +99,7 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 .note{font-size:13px;color:var(--muted)}
 .result{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:320px;padding:16px;margin-top:26px}
 .empty{color:var(--muted);font-size:14px}
+.agentstep{max-width:760px;margin-top:28px}
 .status{min-height:1.4em;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--ink)}
 @keyframes nudge{0%,60%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 60%,transparent)}100%{box-shadow:0 0 0 3px transparent}}
 .nudge{animation:nudge .9s ease-out}
@@ -152,7 +153,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
       <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
-      <div class="facts"><span>AWS, GCP and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
+      <div class="facts"><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
       <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="replay" type="button">↻ replay</button></div>
@@ -177,7 +178,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">One small binary. It runs in your pipeline, next to the tools you already use.</p>
     <div class="flow">
       <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
-        <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li></ul></div>
+        <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li><li>Coding agents stopped from applying a plan nobody checked</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
       <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
@@ -256,6 +257,28 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   --public-key "$KEY" \
   .deployvouch/receipts/*.json</pre></div>
 </div>
+    </div>
+    <div class="agentstep">
+<h3>4. Using a coding agent? Put the gate in front of it</h3>
+<p class="exits">For Claude Code, add this to <code>.claude/settings.json</code>. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first.</p>
+<div class="code"><div class="bar"><span>.claude/settings.json</span><button type="button" class="copy" aria-label="Copy .claude/settings.json" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+<pre>{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command":
+              "deployvouch agent-check"
+          }
+        ]
+      }
+    ]
+  }
+}</pre></div>
+<p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
