@@ -3,11 +3,11 @@ checks:
   - name: deployvouch.com serves the page
     http:
       url: https://deployvouch.com/
-      body_contains: Who checked the plan
+      body_contains: Run the gate on a plan, right here
   - name: www serves the page
     http:
       url: https://www.deployvouch.com/
-      body_contains: Who checked the plan
+      body_contains: Run the gate on a plan, right here
   - name: the browser gate is published
     http:
       url: https://deployvouch.com/deployvouch.wasm

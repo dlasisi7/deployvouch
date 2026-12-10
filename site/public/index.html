@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeployVouch: a safety check for AI agents that change infrastructure</title>
-<meta property="og:title" content="DeployVouch: your AI agent is about to run terraform apply. Who checked the plan?">
-<meta property="og:description" content="An open source check that gates the exact Terraform plan before it runs, stops a coding agent from applying one nobody checked, and proves the change really landed.">
+<title>DeployVouch: checks that a deploy really happened</title>
+<meta property="og:title" content="DeployVouch: your pipeline said it succeeded. Did it?">
+<meta property="og:description" content="An open source CLI that checks a deploy really happened, gates Terraform plans before apply, and signs a receipt of what it saw.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://deployvouch.com/">
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/">
-<meta name="description" content="Stop your AI agent from applying a Terraform plan nobody checked, prove the change really landed, and keep a signed receipt of every decision.">
+<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
 <style>
@@ -154,9 +154,9 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 
   <div class="hero">
     <div>
-      <span class="eyebrow"><i></i>Open source · for AI agents and pipelines that change infrastructure</span>
-      <h1>Your AI agent is about to run terraform apply. <em>Who checked the plan?</em></h1>
-      <p class="lede">DeployVouch checks the exact Terraform plan before it runs, stops a coding agent from applying one nobody checked, and proves afterwards that the change really landed. Every decision becomes a signed record.</p>
+      <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
+      <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
+      <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
