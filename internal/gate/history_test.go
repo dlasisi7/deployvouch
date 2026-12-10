@@ -149,6 +149,9 @@ func TestHistoryGaps(t *testing.T) {
 		"SW009 aws_wafv2_web_acl.narrowed":              Info,
 		"SW010 aws_rds_cluster_parameter_group.dropped": Review,
 		"SW010 aws_db_parameter_group.off":              Review,
+		"SW010 aws_cloudtrail.renamed":                  Review,
+		"SW012 aws_db_instance.single":                  Info,
+		"SW010 aws_db_instance.single":                  Info,
 		"SW010 aws_db_parameter_group.off_with_late":    Review,
 		"SW010 aws_rds_cluster_parameter_group.swapped": Review,
 		"SW010 aws_made_up_cluster.no_logs":             Review,
@@ -168,6 +171,9 @@ func TestHistoryGaps(t *testing.T) {
 		withUnknown(change("aws_db_parameter_group", "aws_db_parameter_group.off_with_late", update,
 			m{"parameter": l{m{"name": "pgaudit.log", "value": "write,ddl"}}}, m{"parameter": l{m{"name": "pgaudit.log", "value": "none"}, m{"name": "x"}}}), m{"parameter": l{m{}, m{"value": true}}}),
 		change("aws_rds_cluster_parameter_group", "aws_rds_cluster_parameter_group.swapped", replace, param("log_connections", "1"), param()),
+
+		change("aws_cloudtrail", "aws_cloudtrail.renamed", replace, m{"name": "audit-dev"}, m{"name": "audit-prod"}),
+		change("aws_db_instance", "aws_db_instance.single", update, m{"multi_az": true, "monitoring_interval": 60.0}, m{"multi_az": false, "monitoring_interval": 0.0}),
 
 		// Quiet: the same settings unchanged, tightened, or already loose.
 		change("aws_wafv2_web_acl", "aws_wafv2_web_acl.new_group", update, m{"rule": l{rate(l{})}}, m{"rule": l{rate(l{}), group("SizeRestrictions_BODY")}}),

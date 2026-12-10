@@ -536,7 +536,7 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 		azurePublic(rc, orig, before, after, add, func(what string) { out = append(out, unknownFinding("SW005", rc, what)) })
 		switch {
 		case gcpIAM.MatchString(rc.Type) || gcpIAMPolicy.MatchString(rc.Type):
-			if unknown(rc, "member", "members", "policy_data") {
+			if unknown(rc, "member", "members", "policy_data") && !(unknown(rc, "member") && grantsOwnAccount(p, rc)) {
 				out = append(out, unknownFinding("SW005", rc, "Who the role is granted to"))
 			}
 			had := map[string]bool{}

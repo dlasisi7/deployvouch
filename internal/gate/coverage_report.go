@@ -42,7 +42,7 @@ func countedClass(typ, key string, top bool) string {
 		return ""
 	case class == "policy" && (!policyDocKey.MatchString(key) || owned["sharing"][typ]):
 		return ""
-	case key == "version" && !(top && strings.Contains(typ, "cluster")):
+	case key == "version" && !(top && (strings.Contains(typ, "cluster") || strings.Contains(typ, "node_pool") || strings.Contains(typ, "node_group"))):
 		return ""
 	case class == "protection" && top && guards[key] != "":
 		return ""

@@ -426,16 +426,17 @@ func bySetting(rule string) func(*tfjson.Plan, Policy) []Finding {
 						add("SW017", Review, fmt.Sprintf("%s goes from %v to NONE, so callers no longer have to sign in.", s.path, old))
 					}
 				case class == "version":
-					if s.key == "version" && !(s.top && strings.Contains(rc.Type, "cluster")) {
+					if s.key == "version" && !(s.top && (strings.Contains(rc.Type, "cluster") || strings.Contains(rc.Type, "node_pool") || strings.Contains(rc.Type, "node_group"))) {
 						return
 					}
 					if a.Update() && olderVersion(str(s.was), str(s.now)) {
 						add("SW015", Review, fmt.Sprintf("%s goes from %v down to %v. A downgrade usually fails at apply, or replaces what is running.", s.path, s.was, s.now))
 					}
-				case class == "protection" && a.Update() && mine(class):
+				case class == "protection" && a.Update() && (mine(class) || s.key == "deletion_policy"):
 					was, hadNum := s.was.(float64)
 					now, isNum := s.now.(float64)
-					guard := (!s.top && guards[s.key] != "") || moreGuards[s.key]
+					// A type with its own protection rule is only read here for deletion_policy.
+					guard := mine(class) && ((!s.top && guards[s.key] != "") || moreGuards[s.key])
 					switch {
 					case s.key == "deletion_policy" && s.was == "PREVENT" && s.now != "PREVENT" && !s.unknown:
 						add("SW002", Review, fmt.Sprintf("%s goes from PREVENT to %v, so the resource can be destroyed.", s.path, s.now))
@@ -443,7 +444,7 @@ func bySetting(rule string) func(*tfjson.Plan, Policy) []Finding {
 						add("SW002", Review, s.path+" goes from true to false.")
 					case guard && maybe:
 						late("SW002", stays)
-					case !retentionKey.MatchString(s.key) || notRetention.MatchString(s.key) || !hadNum || !isNum || was <= 0 || now >= was:
+					case !mine(class) || !retentionKey.MatchString(s.key) || notRetention.MatchString(s.key) || !hadNum || !isNum || was <= 0 || now >= was:
 					case now == 0 && foreverAtZero.MatchString(s.key):
 					case now == 0:
 						add("SW002", Review, fmt.Sprintf("%s goes from %g to 0. On some types 0 keeps nothing, on others it keeps everything, so check which this is.", s.path, was))
