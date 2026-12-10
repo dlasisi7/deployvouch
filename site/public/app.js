@@ -49,17 +49,23 @@ function render(out) {
     ${(r.unchecked_types || []).length ? `<p class="summary unchecked">No rule of its own: <span class="addr">${esc(r.unchecked_types.join(', '))}</span>. On ${r.unchecked_types.length === 1 ? 'this type' : 'these types'} the gate only read settings with a common name, such as a public switch or an encryption flag.</p>` : ''}`;
 }
 
-const busy = on => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.disabled = on; };
+const busy = on => { for (const b of document.querySelectorAll('#run, #own, [data-plan]')) b.disabled = on; };
 
 const EMPTY = $('result').innerHTML;
-const mark = active => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.classList.toggle('primary', b === active); };
-$('plan').addEventListener('input', () => mark($('run')));
+const mark = active => { for (const b of document.querySelectorAll('#run, #own, [data-plan]')) b.classList.toggle('primary', b === active); };
+// Draws the eye to the box that just changed.
+const nudge = el => { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); };
+let touched = false;
+const where = () => matchMedia('(max-width:860px)').matches ? 'below' : 'on the right';
+$('plan').addEventListener('input', () => { touched = true; mark($('run')); $('status').textContent = 'Press Check my plan when you are ready.'; });
 
-async function runGate() {
+async function runGate(done) {
   const text = $('plan').value.trim();
   if (!text) {
-    $('status').textContent = 'Paste a plan first.';
+    $('status').textContent = 'The box above is empty. Paste your plan into it, or press an example button.';
     $('result').innerHTML = EMPTY;
+    $('plan').focus();
+    nudge($('plan'));
     return;
   }
   try {
@@ -67,6 +73,7 @@ async function runGate() {
   } catch (e) {
     $('status').textContent = '';
     $('result').innerHTML = '<p class="error">That is not JSON. Paste the output of <code>terraform show -json tfplan</code>, or load an example.</p>';
+    nudge($('result'));
     return;
   }
   busy(true);
@@ -79,34 +86,67 @@ async function runGate() {
     return;
   }
   try {
-    $('status').textContent = '';
     render(JSON.parse(globalThis.deployvouchGate($('plan').value.trim(), '')));
+    $('status').textContent = typeof done === 'string' ? done : `Checked your plan. The result is ${where()}.`;
+    nudge($('result'));
   } catch (e) {
+    $('status').textContent = '';
     $('result').innerHTML = `<p class="error">Something went wrong reading that plan: ${esc(e.message)}</p>`;
   } finally {
     busy(false);
   }
 }
 
-$('run').addEventListener('click', runGate);
+$('run').addEventListener('click', () => runGate());
 
-for (const btn of document.querySelectorAll('[data-plan]')) {
-  btn.addEventListener('click', async () => {
-    busy(true);
-    $('status').textContent = 'Loading the example…';
-    try {
-      const res = await fetch(btn.dataset.plan);
-      if (!res.ok) throw new Error(res.status);
-      $('plan').value = JSON.stringify(await res.json(), null, 2);
-      mark(btn);
-    } catch {
-      $('status').textContent = 'Could not load the example. Refresh and try again.';
-      $('result').innerHTML = EMPTY;
+$('own').addEventListener('click', () => {
+  touched = true;
+  $('plan').value = '';
+  $('result').innerHTML = EMPTY;
+  mark($('own'));
+  $('status').textContent = 'Paste your plan into the box above, then press Check my plan.';
+  $('plan').focus();
+  nudge($('plan'));
+});
+
+// auto is the load nobody asked for: it gives way to anything the visitor does meanwhile.
+async function loadExample(btn, auto) {
+  const yielded = () => auto && (touched || $('plan').value);
+  busy(true);
+  if (!auto) $('status').textContent = `Loading the ${btn.dataset.name}…`;
+  try {
+    const res = await fetch(btn.dataset.plan);
+    if (!res.ok) throw new Error(res.status);
+    const text = JSON.stringify(await res.json(), null, 2);
+    if (yielded()) {
       busy(false);
       return;
     }
-    await runGate();
-  });
+    $('plan').value = text;
+    $('plan').scrollTop = 0;
+    mark(btn);
+  } catch {
+    if (!auto) {
+      $('status').textContent = 'Could not load the example. Refresh and try again.';
+      $('result').innerHTML = EMPTY;
+    }
+    busy(false);
+    return;
+  }
+  await runGate(`Showing the ${btn.dataset.name}. The result is ${where()}.`);
+}
+for (const btn of document.querySelectorAll('[data-plan]')) {
+  btn.addEventListener('click', () => { touched = true; loadExample(btn); });
+}
+
+// Shows the first example once the section is on screen, so the box is never empty by default.
+if ('IntersectionObserver' in window) {
+  const first = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    first.disconnect();
+    if (!touched && !$('plan').value) loadExample($('example'), true);
+  }, { threshold: 0.25 });
+  first.observe($('try'));
 }
 
 $('wl').addEventListener('submit', async e => {

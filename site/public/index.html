@@ -99,6 +99,10 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 .note{font-size:13px;color:var(--muted)}
 .result{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:320px;padding:16px;margin-top:26px}
 .empty{color:var(--muted);font-size:14px}
+.status{min-height:1.4em;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--ink)}
+@keyframes nudge{0%,60%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 60%,transparent)}100%{box-shadow:0 0 0 3px transparent}}
+.nudge{animation:nudge .9s ease-out}
+@media (prefers-reduced-motion:reduce){.nudge{animation:none}}
 .steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.steps button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}.steps button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .walk .term pre{min-height:330px}.walk .say{font-size:16px;font-weight:600;margin:0 0 12px;min-height:2.9em}.walk .note{margin-top:12px}
 .verdict{font-weight:700;font-size:15px;padding:10px 12px;border-radius:10px;margin-bottom:10px}
@@ -200,9 +204,10 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
     <div class="play">
       <div>
-        <label for="plan">Terraform JSON plan</label>
-        <textarea id="plan" spellcheck="false" placeholder='{"format_version":"1.2","planned_values":{...},"resource_changes":[...]}'></textarea>
-        <div class="row"><button class="btn primary" id="example" data-plan="example-plan.json">AWS example</button><button class="btn" id="example-gcp" data-plan="example-gcp-k8s-plan.json">GCP and Kubernetes example</button><button class="btn" id="run">Check my plan</button><span class="note" id="status"></span></div>
+        <label for="plan">Your Terraform plan (JSON). Paste it in this box, or load an example.</label>
+        <textarea id="plan" spellcheck="false" placeholder="Paste the output of  terraform show -json tfplan  here, then press Check my plan.&#10;&#10;Or press one of the example buttons below."></textarea>
+        <div class="row"><button class="btn" id="example" data-plan="example-plan.json" data-name="AWS example">AWS example</button><button class="btn" id="example-gcp" data-plan="example-gcp-k8s-plan.json" data-name="GCP and Kubernetes example">GCP and Kubernetes example</button><button class="btn" id="own">Paste my own</button><button class="btn" id="run">Check my plan</button></div>
+        <p class="status" id="status" role="status"></p>
       </div>
       <div class="result" id="result" aria-live="polite"><p class="empty">The AWS example has a database open to the internet and a full-admin policy. The GCP and Kubernetes one has a firewall open to the world, a project owner grant and a cluster-admin binding. See what the gate says.</p></div>
     </div>
