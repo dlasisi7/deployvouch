@@ -365,7 +365,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.8.0
+      - uses: dlasisi7/deployvouch@v0.8.1
         with:
           command: verify
           checks: deployvouch.checks.yaml
