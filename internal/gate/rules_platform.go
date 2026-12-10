@@ -35,6 +35,7 @@ func init() {
 		"google_secret_manager_secret_version":  "a Secret Manager secret version",
 		"google_pubsub_subscription":            "a Pub/Sub subscription (unread messages are lost)",
 		"google_service_account":                "a service account (everything that runs as it loses access)",
+		"azurerm_user_assigned_identity":        "a managed identity (everything that runs as it loses access)",
 		"kubernetes_custom_resource_definition": "a CustomResourceDefinition (and every object of that kind)",
 		"kubernetes_stateful_set":               "a Kubernetes StatefulSet",
 		"kubernetes_secret":                     "a Kubernetes secret",

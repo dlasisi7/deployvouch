@@ -61,6 +61,7 @@ var stateful = map[string]string{
 	"aws_kms_key":                         "a KMS key (data encrypted with it becomes unreadable)",
 	"aws_eks_cluster":                     "an EKS cluster",
 	"aws_iam_openid_connect_provider":     "an OIDC provider (every role trusting it stops working)",
+	"aws_iam_role":                        "an IAM role (everything that assumes it loses access)",
 	"aws_secretsmanager_secret":           "a Secrets Manager secret",
 	"aws_opensearch_domain":               "an OpenSearch domain",
 	"aws_redshift_cluster":                "a Redshift cluster",

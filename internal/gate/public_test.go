@@ -198,3 +198,29 @@ func TestOtherProviderGaps(t *testing.T) {
 		change("cloudflare_record", "cloudflare_record.proxied", update, m{"proxied": false}, m{"proxied": true}),
 	)
 }
+
+// Gaps found by comparing with other plan checkers on public plans.
+func TestIdentityAndDNSRemoved(t *testing.T) {
+	check(t, map[string]Severity{
+		"SW001 aws_iam_role.gone":                   Review,
+		"SW001 aws_iam_role.swapped":                Review,
+		"SW001 azurerm_user_assigned_identity.gone": Review,
+		"SW012 cloudflare_record.gone":              Review,
+		"SW012 cloudflare_dns_record.swapped":       Review,
+		"SW012 aws_route.default_gone":              Review,
+		"SW012 aws_route.default_moved":             Review,
+	},
+		change("aws_iam_role", "aws_iam_role.gone", destroy, m{"name": "app"}, nil),
+		change("aws_iam_role", "aws_iam_role.swapped", replace, m{"name": "app"}, m{"name": "app2"}),
+		change("azurerm_user_assigned_identity", "azurerm_user_assigned_identity.gone", destroy, m{"name": "app"}, nil),
+		change("cloudflare_record", "cloudflare_record.gone", destroy, m{"name": "www"}, nil),
+		change("cloudflare_dns_record", "cloudflare_dns_record.swapped", replace, m{"name": "www"}, m{"name": "web"}),
+		change("aws_route", "aws_route.default_gone", destroy, m{"destination_cidr_block": "0.0.0.0/0"}, nil),
+		change("aws_route", "aws_route.default_moved", replace, m{"destination_cidr_block": "0.0.0.0/0", "route_table_id": "rtb-1"}, m{"destination_cidr_block": "0.0.0.0/0", "route_table_id": "rtb-2"}),
+
+		// Quiet: a new role, a new record, a route to one network.
+		change("aws_iam_role", "aws_iam_role.new", create, nil, m{"name": "app"}),
+		change("cloudflare_record", "cloudflare_record.new", create, nil, m{"name": "www"}),
+		change("aws_route", "aws_route.peer_gone", destroy, m{"destination_cidr_block": "10.20.0.0/16"}, nil),
+	)
+}

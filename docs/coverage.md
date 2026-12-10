@@ -4,12 +4,12 @@ This page is generated. Do not edit it by hand. To rebuild it, run `deployvouch 
 
 Measured against the aws 6.75.0, azurerm 5.16.0, google 8.12.0, helm 3.3.0 and kubernetes 3.6.0 providers.
 
-Of 4395 resource types, 732 have a rule written for them, 1390 more have at least one setting the gate reads by its name, and 2273 have nothing the gate reads.
+Of 4395 resource types, 736 have a rule written for them, 1390 more have at least one setting the gate reads by its name, and 2269 have nothing the gate reads.
 
 | Provider | Resource types | Rule written for the type | Read by setting name only | Nothing read |
 |---|---|---|---|---|
-| aws | 1775 | 134 | 360 | 1281 |
-| azurerm | 1115 | 57 | 179 | 879 |
+| aws | 1775 | 135 | 360 | 1280 |
+| azurerm | 1115 | 60 | 179 | 876 |
 | google | 1423 | 502 | 849 | 72 |
 | helm | 1 | 1 | 0 | 0 |
 | kubernetes | 81 | 38 | 2 | 41 |
