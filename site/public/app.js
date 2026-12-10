@@ -161,6 +161,21 @@ async function loadExample(btn, auto) {
   }
   await runGate(`Showing the ${btn.dataset.name}. The result is ${where()}.`);
   busy(false);
+  if (auto) relanding();
+}
+
+// The auto-loaded example grows the page while a link below it is still scrolling there.
+let jump = null;
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]');
+  const t = a && document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  if (t) jump = { t, at: Date.now() };
+});
+function relanding() {
+  if (!jump || Date.now() - jump.at > 4000) return;
+  if (!($('try').compareDocumentPosition(jump.t) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+  jump.t.scrollIntoView({ behavior: 'auto' });
+  jump = null;
 }
 for (const btn of document.querySelectorAll('[data-plan]')) {
   btn.addEventListener('click', () => { touched = true; loadExample(btn); });

@@ -99,7 +99,12 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 .note{font-size:13px;color:var(--muted)}
 .result{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:320px;padding:16px;margin-top:26px}
 .empty{color:var(--muted);font-size:14px}
-.agentstep{max-width:760px;margin-top:28px}
+.agentstep{max-width:760px;margin-top:28px;scroll-margin-top:72px}
+.where{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.where a{display:block;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);text-decoration:none;transition:border-color .15s}
+.where a:hover{border-color:var(--accent)}
+.where b{display:block;font-size:15px;margin-bottom:2px}
+.where span{color:var(--muted);font-size:13.5px}
 .status{min-height:1.4em;margin-top:10px;font-size:13.5px;font-weight:600;color:var(--ink)}
 @keyframes nudge{0%,60%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 60%,transparent)}100%{box-shadow:0 0 0 3px transparent}}
 .nudge{animation:nudge .9s ease-out}
@@ -136,7 +141,7 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:11.5px;padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:11.5px;padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -175,7 +180,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   <section id="how">
     <div class="kicker">How it works</div>
     <h2>A gate before, proof after, a receipt for both</h2>
-    <p class="sub">One small binary. It runs in your pipeline, next to the tools you already use.</p>
+    <p class="sub">One small binary. Run it from your terminal, inside Claude Code, or in your pipeline.</p>
     <div class="flow">
       <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li><li>Coding agents stopped from applying a plan nobody checked</li></ul></div>
@@ -183,6 +188,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
       <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
         <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, Ed25519 signed</li></ul></div>
+    </div>
+    <div class="where">
+      <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
+      <a href="#agents"><b>As a Claude Code plugin</b><span>Claude can't apply a plan nobody checked.</span></a>
+      <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/integrations.md"><b>In your pipeline</b><span>GitHub Actions, Atlantis, Digger, Terrateam.</span></a>
     </div>
   </section>
 
@@ -223,7 +233,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, use <code>go install</code>, or run the container image <code>ghcr.io/dlasisi7/deployvouch</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -258,7 +268,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   .deployvouch/receipts/*.json</pre></div>
 </div>
     </div>
-    <div class="agentstep">
+    <div class="agentstep" id="agents">
 <h3>4. Using a coding agent? Put the gate in front of it</h3>
 <p class="exits">For Claude Code, install the plugin. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first.</p>
 <div class="code"><div class="bar"><span>install the Claude Code plugin</span><button type="button" class="copy" aria-label="Copy install the Claude Code plugin" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
@@ -266,23 +276,6 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 claude plugin install deployvouch@deployvouch</pre></div>
 <p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">add the hook to your settings yourself</a>.</p>
 <p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
-    </div>
-    <div class="agentstep">
-<h3>5. Gate every pull request</h3>
-<p class="exits">In GitHub Actions, add one step after your plan. The report goes in a comment on the pull request and is updated on each push. A plan that is blocked or needs review fails the check.</p>
-<div class="code"><div class="bar"><span>GitHub Actions step</span><button type="button" class="copy" aria-label="Copy GitHub Actions step" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
-<pre>permissions:
-  contents: read
-  pull-requests: write
-steps:
-  # after terraform plan, and
-  # terraform show -json tfplan
-  #   > plan.json
-  - uses: dlasisi7/deployvouch@v0.8.1
-    with:
-      command: gate
-      plan: plan.json</pre></div>
-<p class="exits">Using Atlantis, Digger or Terrateam? <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/integrations.md">Add the step to their workflow instead</a>. For approvals before apply and a check after it, see <a href="https://github.com/dlasisi7/deployvouch/blob/main/examples/github-workflow.yml">the full workflow</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
