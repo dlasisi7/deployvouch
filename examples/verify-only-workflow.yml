@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.7.0
+      - uses: dlasisi7/deployvouch@v0.8.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
