@@ -41,6 +41,7 @@ Usage:
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   deployvouch run     --checks checks.yaml -- <command> [args...]
   deployvouch verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
+  deployvouch agent-check [--command "terraform apply tfplan" --dir .]   (by default reads a Claude Code hook event on stdin)
   deployvouch receipt verify [--public-key KEY] <receipt.json>...
   deployvouch receipt show <receipt.json>
   deployvouch keygen
@@ -74,6 +75,8 @@ func main() {
 		code = cmdVerify(os.Args[2:])
 	case "receipt":
 		code = cmdReceipt(os.Args[2:])
+	case "agent-check":
+		code = cmdAgentCheck(os.Args[2:], os.Stdin, os.Stdout)
 	case "keygen":
 		code = cmdKeygen()
 	case "rules":
@@ -126,6 +129,7 @@ func fail(err error) int {
 func cmdGate(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	plan := fs.String("plan", "", "output of `terraform show -json tfplan`")
+	planName := fs.String("plan-name", "", "name the plan in the receipt (default: the --plan path)")
 	policy := fs.String("policy", "deployvouch.yaml", "policy file (optional)")
 	format := fs.String("format", "text", "text, markdown or json")
 	report := fs.String("report", "", "also write the markdown report to this file")
@@ -179,7 +183,11 @@ func cmdGate(args []string, stdout io.Writer) int {
 	}
 	var external []gate.Finding
 	scans := map[string]string{}
-	subj := []receipt.Subject{{Name: filepath.ToSlash(*plan), Digest: map[string]string{"sha256": sha}}}
+	name := *plan
+	if *planName != "" {
+		name = *planName
+	}
+	subj := []receipt.Subject{{Name: filepath.ToSlash(name), Digest: map[string]string{"sha256": sha}}}
 	for _, f := range sarifs {
 		found, sum, err := gate.LoadSARIF(f, pol)
 		if err != nil {

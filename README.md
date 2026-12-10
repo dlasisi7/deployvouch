@@ -304,6 +304,38 @@ The gate does not check who the approver is. `--approved-by` and `DEPLOYVOUCH_AP
 
 In CI, read the policy from the target branch with `--policy-ref`. Otherwise a change could add a waiver for itself in the same pull request; on a pull request the gate prints a warning when it is run that way with a policy that waives or retunes anything. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
 
+## AI coding agents
+
+`deployvouch agent-check` stops a coding agent from changing infrastructure that nobody checked. It runs before every shell command the agent sends, and only acts on Terraform and OpenTofu:
+
+- `terraform apply tfplan` with a saved plan, run as a command on its own: the gate checks that exact plan first. A pass lets the command run as usual. A plan that needs review asks you in the agent's permission prompt, with the findings. A denied plan is refused, and the agent is told why.
+- `terraform apply` with no saved plan, `terraform destroy`, and an apply that comes after another command in the same line (which could change the plan file between the check and the apply): refused, with what to run instead.
+- Terragrunt across many modules (`run-all apply`, `run --all apply`, `stack run apply`, `apply-all`): refused. The same with `plan` or `validate` is allowed.
+- `state rm`, `state mv`, `state push`, `import`, `taint`, `untaint`, `refresh`, `workspace delete`, `force-unlock` and `terraform test` (which creates real infrastructure): asks you, because there is no plan to check.
+- Terraform run in a form it can't read with certainty, such as inside `$(...)`, a loop, `eval`, `bash -c`, `xargs`, or with `PATH` or `TF_CLI_ARGS` set on the command: asks you. It reads plain commands, `cd`, `-chdir` and plain `sudo`, `env` and `time`, and fails closed on the rest.
+- A Terraform program other than the one on the PATH, such as `./terraform`: asks you. The plan is always read with the `terraform` on the PATH.
+- Everything else, including `terraform plan`: no effect.
+
+For Claude Code, add this to `.claude/settings.json` in the project (or copy [examples/claude-code/settings.json](examples/claude-code/settings.json)):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "deployvouch agent-check" }] }
+    ]
+  }
+}
+```
+
+Each check leaves a receipt in `.deployvouch/receipts` in the directory Terraform runs in, naming the plan file, with the actor `agent:coding-agent` unless `DEPLOYVOUCH_ACTOR` says otherwise.
+
+The agent can edit files in its working tree, including `deployvouch.yaml`, and a waiver there would let its own plan through. By default the check reads `deployvouch.yaml` where Terraform runs, and asks you if that file is not the same as in the last commit. Better, point it at a policy the agent can't change: `--policy /path/outside/the/repo.yaml` reads it from a file the agent can't write, which is the strongest option. `--policy-ref origin/main` reads it from a git ref, which keeps out an edit in the working tree but not one in the local clone's refs. Put the hook in your user or managed settings if the agent should not be able to remove it.
+
+For another agent or a wrapper script, pass the command: `deployvouch agent-check --command "terraform apply tfplan" --dir infra`. It prints the reason and exits 0, 2 or 3 like `gate`.
+
+It stops an agent from making a careless or unchecked change, such as applying without a plan or destroying the wrong stack. It does not stop an agent that is working to get around it: an agent that can write files, programs and git refs in its workspace can defeat any check that runs in that workspace. It also reads only the command the agent sends, so Terraform run inside a script or a Makefile target is not seen. For a hard limit, keep production credentials out of the agent's reach and let it plan only. In a non-interactive run, a command that needs your approval is refused, since nobody is there to answer.
+
 ## GitHub Actions
 
 The lowest-risk way in is to leave your deploy job alone and add a second job that only checks the result. [examples/verify-only-workflow.yml](examples/verify-only-workflow.yml) is that workflow, ready to copy:
