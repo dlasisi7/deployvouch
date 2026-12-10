@@ -12,7 +12,7 @@ The step runs where the tool runs Terraform, so the `deployvouch` program has to
   ```dockerfile
   COPY --from=ghcr.io/dlasisi7/deployvouch:latest /usr/local/bin/deployvouch /usr/local/bin/deployvouch
   ```
-- On a runner that can download, install it before the step: `curl -fsSL https://deployvouch.com/install.sh | sh`. Pin a version with `DEPLOYVOUCH_VERSION=0.7.0`.
+- On a runner that can download, install it before the step: `curl -fsSL https://deployvouch.com/install.sh | sh`. Pin a version with `DEPLOYVOUCH_VERSION=0.8.0`.
 
 ## What a review means here
 
