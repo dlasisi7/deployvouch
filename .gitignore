@@ -9,3 +9,4 @@ site/public/wasm_exec.js
 site/public/example-gcp-k8s-plan.json
 site/.wrangler/
 /dist/
+site/public/install.sh

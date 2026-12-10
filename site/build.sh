@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o site/public/deployvouch.wasm ./cmd/wasm
 cp testdata/gcp-k8s-plan.json site/public/example-gcp-k8s-plan.json
+cp scripts/install.sh site/public/install.sh
 rm -f site/public/demo.gif site/public/demo.png
 root="$(go env GOROOT)"
 cp "$root/lib/wasm/wasm_exec.js" site/public/ 2>/dev/null || cp "$root/misc/wasm/wasm_exec.js" site/public/

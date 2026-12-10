@@ -32,7 +32,19 @@ Homebrew, on macOS or Linux:
 brew install dlasisi7/tap/deployvouch
 ```
 
-A prebuilt binary, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
+Or the install script, on macOS or Linux. It downloads the latest release, checks it against the release's checksums, and puts it in `/usr/local/bin` or `~/.local/bin`. [Read it first](scripts/install.sh) if you like.
+
+```sh
+curl -fsSL https://deployvouch.com/install.sh | sh
+```
+
+Or the container image, for Linux on x86-64 and arm64:
+
+```sh
+docker run --rm -v "$PWD:/work" ghcr.io/dlasisi7/deployvouch gate --plan plan.json
+```
+
+Or a prebuilt binary by hand, no Go needed. Linux x86-64 shown; [the releases page](https://github.com/dlasisi7/deployvouch/releases/latest) has macOS, Windows and arm64, with checksums:
 
 ```sh
 curl -sSL https://github.com/dlasisi7/deployvouch/releases/latest/download/deployvouch_linux_amd64.tar.gz | tar xz deployvouch dv
@@ -371,7 +383,6 @@ On a pull request, `gate` also posts its report as a comment and updates that sa
 
 ## Roadmap
 
-- A container image
 - Receipt export to OSCAL assessment results for compliance tools
 - Registering receipts with a transparency log (SCITT)
 - Live-state checks for Azure (the gate already reads Azure plans)
