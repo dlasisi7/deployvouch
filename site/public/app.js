@@ -49,18 +49,42 @@ function render(out) {
     ${(r.unchecked_types || []).length ? `<p class="summary unchecked">No rule of its own: <span class="addr">${esc(r.unchecked_types.join(', '))}</span>. On ${r.unchecked_types.length === 1 ? 'this type' : 'these types'} the gate only read settings with a common name, such as a public switch or an encryption flag.</p>` : ''}`;
 }
 
-const busy = on => { for (const b of document.querySelectorAll('#run, #own, [data-plan]')) b.disabled = on; };
+// Counts what is in flight, so one load finishing does not re-enable the buttons under another.
+let pending = 0;
+const busy = on => {
+  pending = Math.max(0, pending + (on ? 1 : -1));
+  for (const b of document.querySelectorAll('#run, #own, #open, [data-plan]')) b.disabled = pending > 0;
+};
+// The latest thing the visitor asked for. An older load that finishes late gives way to it.
+let turn = 0;
 
 const EMPTY = $('result').innerHTML;
-const mark = active => { for (const b of document.querySelectorAll('#run, #own, [data-plan]')) b.classList.toggle('primary', b === active); };
+const mark = active => { for (const b of document.querySelectorAll('#run, #own, #open, [data-plan]')) b.classList.toggle('primary', b === active); };
 // Draws the eye to the box that just changed.
 const nudge = el => { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); };
 let touched = false;
 const where = () => matchMedia('(max-width:860px)').matches ? 'below' : 'on the right';
-$('plan').addEventListener('input', () => { touched = true; mark($('run')); $('status').textContent = 'Press Check my plan when you are ready.'; });
+// A big file is kept here and not put in the box, which would freeze the page.
+let held = null;
+const HINT = $('plan').placeholder;
+const BIG = 1500000;
+const size = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+function setPlan(text) {
+  held = null;
+  $('plan').placeholder = HINT;
+  $('plan').value = text;
+  $('plan').scrollTop = 0;
+}
+const planText = () => (held ? held.text : $('plan').value).trim();
+$('plan').addEventListener('input', () => {
+  touched = true;
+  if (held) setPlan($('plan').value);
+  mark($('run'));
+  $('status').textContent = 'Press Check my plan when you are ready.';
+});
 
 async function runGate(done) {
-  const text = $('plan').value.trim();
+  const text = planText();
   if (!text) {
     $('status').textContent = 'The box above is empty. Paste your plan into it, or press an example button.';
     $('result').innerHTML = EMPTY;
@@ -86,7 +110,7 @@ async function runGate(done) {
     return;
   }
   try {
-    render(JSON.parse(globalThis.deployvouchGate($('plan').value.trim(), '')));
+    render(JSON.parse(globalThis.deployvouchGate(text, '')));
     $('status').textContent = typeof done === 'string' ? done : `Checked your plan. The result is ${where()}.`;
     nudge($('result'));
   } catch (e) {
@@ -100,8 +124,9 @@ async function runGate(done) {
 $('run').addEventListener('click', () => runGate());
 
 $('own').addEventListener('click', () => {
+  turn++;
   touched = true;
-  $('plan').value = '';
+  setPlan('');
   $('result').innerHTML = EMPTY;
   mark($('own'));
   $('status').textContent = 'Paste your plan into the box above, then press Check my plan.';
@@ -111,7 +136,8 @@ $('own').addEventListener('click', () => {
 
 // auto is the load nobody asked for: it gives way to anything the visitor does meanwhile.
 async function loadExample(btn, auto) {
-  const yielded = () => auto && (touched || $('plan').value);
+  const mine = ++turn;
+  const yielded = () => mine !== turn || (auto && (touched || held || $('plan').value));
   busy(true);
   if (!auto) $('status').textContent = `Loading the ${btn.dataset.name}…`;
   try {
@@ -122,11 +148,11 @@ async function loadExample(btn, auto) {
       busy(false);
       return;
     }
-    $('plan').value = text;
+    setPlan(text);
     $('plan').scrollTop = 0;
     mark(btn);
   } catch {
-    if (!auto) {
+    if (!auto && mine === turn) {
       $('status').textContent = 'Could not load the example. Refresh and try again.';
       $('result').innerHTML = EMPTY;
     }
@@ -134,10 +160,59 @@ async function loadExample(btn, auto) {
     return;
   }
   await runGate(`Showing the ${btn.dataset.name}. The result is ${where()}.`);
+  busy(false);
 }
 for (const btn of document.querySelectorAll('[data-plan]')) {
   btn.addEventListener('click', () => { touched = true; loadExample(btn); });
 }
+
+async function openFile(file) {
+  if (!file) return;
+  const mine = ++turn;
+  touched = true;
+  busy(true);
+  $('status').textContent = `Reading ${file.name}…`;
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    $('status').textContent = `Could not read ${file.name}.`;
+    busy(false);
+    return;
+  }
+  if (mine !== turn) {
+    busy(false);
+    return;
+  }
+  if (!text.trim()) {
+    $('status').textContent = `${file.name} is empty.`;
+    busy(false);
+    return;
+  }
+  if (text.length > BIG) {
+    setPlan('');
+    held = { text };
+    $('plan').placeholder = `${file.name} (${size(file.size)}) is loaded from your computer. It is too big to show in this box.\n\nPress Paste my own to clear it.`;
+  } else {
+    setPlan(text);
+  }
+  mark($('open'));
+  await runGate(`Checked ${file.name} (${size(file.size)}). It was read in your browser and not uploaded. The result is ${where()}.`);
+  busy(false);
+}
+$('open').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => { openFile($('file').files[0]); $('file').value = ''; });
+for (const ev of ['dragenter', 'dragover']) {
+  $('plan').addEventListener(ev, e => { e.preventDefault(); $('plan').classList.add('drop'); });
+}
+$('plan').addEventListener('dragleave', () => $('plan').classList.remove('drop'));
+$('plan').addEventListener('drop', e => {
+  $('plan').classList.remove('drop');
+  const file = e.dataTransfer && e.dataTransfer.files[0];
+  if (!file) return;
+  e.preventDefault();
+  openFile(file);
+});
 
 // Shows the first example once the section is on screen, so the box is never empty by default.
 if ('IntersectionObserver' in window) {
