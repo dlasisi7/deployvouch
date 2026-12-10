@@ -90,6 +90,8 @@ var manifestKinds = map[string]string{
 	"Deployment": "kubernetes_deployment", "DaemonSet": "kubernetes_daemon_set", "StatefulSet": "kubernetes_stateful_set",
 	"Pod": "kubernetes_pod", "Job": "kubernetes_job", "CronJob": "kubernetes_cron_job",
 	"ReplicationController": "kubernetes_replication_controller",
+	"Ingress":               "kubernetes_ingress_v1", "NetworkPolicy": "kubernetes_network_policy_v1",
+	"ValidatingWebhookConfiguration": "kubernetes_validating_webhook_configuration_v1",
 }
 
 func isManifest(typ string) bool { return typ == "kubernetes_manifest" || typ == "kubectl_manifest" }
@@ -140,7 +142,7 @@ func typedShape(kind string, d map[string]interface{}) map[string]interface{} {
 	}
 	meta, spec := obj(d["metadata"]), obj(d["spec"])
 	out := map[string]interface{}{"metadata": one(map[string]interface{}{
-		"name": meta["name"], "namespace": meta["namespace"], "annotations": meta["annotations"],
+		"name": meta["name"], "namespace": meta["namespace"], "annotations": meta["annotations"], "labels": meta["labels"],
 	})}
 	template := func(s map[string]interface{}) []interface{} {
 		return one(map[string]interface{}{"template": one(map[string]interface{}{"spec": one(podShape(obj(obj(s["template"])["spec"])))})})
@@ -164,6 +166,13 @@ func typedShape(kind string, d map[string]interface{}) map[string]interface{} {
 		out["spec"] = one(map[string]interface{}{"job_template": one(map[string]interface{}{"spec": template(obj(obj(spec["jobTemplate"])["spec"]))})})
 	case "Deployment", "DaemonSet", "StatefulSet", "Job", "ReplicationController":
 		out["spec"] = template(spec)
+		obj(objList(out["spec"])[0])["replicas"] = spec["replicas"]
+	case "Ingress":
+		var hosts []interface{}
+		for _, r := range objList(spec["rules"]) {
+			hosts = append(hosts, map[string]interface{}{"host": r["host"]})
+		}
+		out["spec"] = one(map[string]interface{}{"rule": hosts, "tls": spec["tls"]})
 	}
 	return out
 }
@@ -219,5 +228,79 @@ func manifestUnknown(p *tfjson.Plan, _ Policy) []Finding {
 			out = append(out, unknownFinding("SW004", rc, "Part of this manifest"))
 		}
 	}
+	return out
+}
+
+var helmNodeKeys = map[string]bool{"privileged": true, "hostnetwork": true, "hostpid": true, "hostipc": true}
+
+// helmAsks reads a Helm release's values for settings that reach into the node, and for a
+// load balancer. It reads only the values: the chart's templates are never rendered.
+func helmAsks(m map[string]interface{}) (node []string, lb bool) {
+	seen := map[string]bool{}
+	note := func(path, key string, v interface{}) {
+		if helmNodeKeys[strings.ToLower(key)] && (v == true || v == "true") && !seen[path] {
+			seen[path] = true
+			node = append(node, path)
+		}
+		lb = lb || (strings.EqualFold(key, "type") && v == "LoadBalancer")
+	}
+	var walk func(path string, v interface{})
+	walk = func(path string, v interface{}) {
+		switch x := v.(type) {
+		case map[string]interface{}:
+			for k, val := range x {
+				at := strings.TrimPrefix(path+"."+k, ".")
+				note(at, k, val)
+				walk(at, val)
+			}
+		case []interface{}:
+			for _, e := range x {
+				walk(path, e)
+			}
+		}
+	}
+	for _, doc := range strList(m["values"]) {
+		var d map[string]interface{}
+		if yaml.Unmarshal([]byte(doc), &d) == nil {
+			walk("", d)
+		}
+	}
+	for _, k := range []string{"set", "set_sensitive"} {
+		for _, s := range objList(m[k]) {
+			name := str(s["name"])
+			note(name, name[strings.LastIndex(name, ".")+1:], s["value"])
+		}
+	}
+	sort.Strings(node)
+	return node, lb
+}
+
+func helmNode(p *tfjson.Plan, _ Policy) []Finding {
+	var out []Finding
+	managed(p, func(rc *tfjson.ResourceChange, before, after map[string]interface{}) {
+		a := rc.Change.Actions
+		if rc.Type != "helm_release" || !(a.Create() || a.Update() || a.Replace()) {
+			return
+		}
+		if a.Replace() {
+			before = nil
+		}
+		if unknown(rc, "values", "set", "set_sensitive") {
+			out = append(out, Finding{Rule: "SW011", Severity: Info, Address: rc.Address, Action: actionName(a),
+				Message: "Some of this release's values are not known until apply, so they were not read."})
+		}
+		was, _ := helmAsks(before)
+		var asks []string
+		now, _ := helmAsks(after)
+		for _, k := range now {
+			if !contains(was, k) {
+				asks = append(asks, k)
+			}
+		}
+		if len(asks) > 0 {
+			out = append(out, Finding{Rule: "SW011", Severity: Review, Address: rc.Address, Action: actionName(a),
+				Message: "The chart's values turn on " + strings.Join(asks, ", ") + ". The chart's templates are not read here, so check what that gives its pods on the node."})
+		}
+	})
 	return out
 }

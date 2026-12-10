@@ -165,6 +165,43 @@ func azurePublic(rc *tfjson.ResourceChange, orig, before, after map[string]inter
 				add(Review, "private_cluster_enabled goes from true to false, so the Kubernetes API endpoint gets a public address.")
 			}
 		}
+		au := obj(rc.Change.AfterUnknown)
+		was, now := strList(first(orig, "api_server_access_profile")["authorized_ip_ranges"]), strList(first(after, "api_server_access_profile")["authorized_ip_ranges"])
+		if unknownAt(au, "authorized_ip_ranges", "api_server_access_profile") {
+			unk("Which networks can reach the Kubernetes API endpoint")
+		} else if len(was) > 0 && len(now) == 0 {
+			add(Review, "authorized_ip_ranges is emptied, so the Kubernetes API endpoint is no longer limited to the listed networks.")
+		}
+		for _, c := range now {
+			if size, wide := wideRange(c); wide && !contains(strList(first(before, "api_server_access_profile")["authorized_ip_ranges"]), c) {
+				add(Review, fmt.Sprintf("The Kubernetes API endpoint is open to %s, which is %s.", c, size))
+			}
+		}
+	case rc.Type == "azurerm_cosmosdb_account":
+		if unknown(rc, "ip_range_filter") {
+			unk("Which addresses the Cosmos DB firewall allows")
+		}
+		// Provider 3.x holds the ranges as one comma-separated string.
+		ranges := func(m map[string]interface{}) []string {
+			var out []string
+			for _, s := range strList(m["ip_range_filter"]) {
+				for _, c := range strings.Split(s, ",") {
+					out = append(out, strings.TrimSpace(c))
+				}
+			}
+			return out
+		}
+		was := ranges(before)
+		for _, c := range ranges(after) {
+			if contains(was, c) {
+				continue
+			}
+			if size, wide := wideRange(c); wide {
+				add(Deny, fmt.Sprintf("ip_range_filter allows %s, so the account accepts connections from %s.", c, size))
+			} else if c == "0.0.0.0" {
+				add(Review, "ip_range_filter allows 0.0.0.0, which lets every Azure service connect. That includes other customers' resources in Azure, not only yours.")
+			}
+		}
 	}
 	if was, ok := boolAttr(orig, "public_network_access_enabled"); ok && !was {
 		if now, _ := boolAttr(after, "public_network_access_enabled"); now {

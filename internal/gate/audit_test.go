@@ -474,10 +474,10 @@ func TestKubernetesWorkloadsAndManifests(t *testing.T) {
 		change("kubernetes_service_v1", "kubernetes_service_v1.wide", create, nil, m{"metadata": l{m{}}, "spec": l{m{"type": "LoadBalancer", "load_balancer_source_ranges": l{"0.0.0.0/0"}}}}),
 	)
 	r := Evaluate(plan(
-		change("kubernetes_manifest", "kubernetes_manifest.x", create, nil, manifest(m{"kind": "Ingress"})),
+		change("kubernetes_manifest", "kubernetes_manifest.x", create, nil, manifest(m{"kind": "PodDisruptionBudget"})),
 		change("kubernetes_manifest", "kubernetes_manifest.svc", create, nil, manifest(m{"kind": "Service", "spec": m{"type": "ClusterIP"}})),
 	), "", DefaultPolicy(), Approval{})
-	if len(r.Unchecked) != 1 || r.Unchecked[0] != "kubernetes_manifest (Ingress)" {
+	if len(r.Unchecked) != 1 || r.Unchecked[0] != "kubernetes_manifest (PodDisruptionBudget)" {
 		t.Errorf("a manifest of a kind no rule reads should be named as not checked, got %v", r.Unchecked)
 	}
 }
@@ -528,8 +528,8 @@ func TestResultSaysWhatWasNotJudged(t *testing.T) {
 	}
 	res := Evaluate(plan(
 		change("aws_db_instance", "aws_db_instance.p", create, nil, m{"publicly_accessible": true, "storage_encrypted": false}),
-		change("aws_instance", "aws_instance.web", create, nil, m{}),
-		change("aws_lb", "aws_lb.web", create, nil, m{}),
+		change("aws_iam_user", "aws_iam_user.bot", create, nil, m{}),
+		change("aws_vpc", "aws_vpc.main", create, nil, m{}),
 	), "", pol, Approval{})
 	if res.Decision != Allow {
 		t.Fatalf("decision = %s", res.Decision)
@@ -537,11 +537,11 @@ func TestResultSaysWhatWasNotJudged(t *testing.T) {
 	if got := strings.Join(res.Overrides, "; "); got != "SW005 is lowered from deny to info; SW006 is switched off" {
 		t.Errorf("overrides = %q", got)
 	}
-	if got := strings.Join(res.Unchecked, ","); got != "aws_instance,aws_lb" {
+	if got := strings.Join(res.Unchecked, ","); got != "aws_iam_user,aws_vpc" {
 		t.Errorf("unchecked = %q", got)
 	}
 	for _, out := range []string{Text(res), Markdown(res)} {
-		for _, want := range []string{"SW005 is lowered from deny to info", "SW006 is switched off", "aws_instance, aws_lb"} {
+		for _, want := range []string{"SW005 is lowered from deny to info", "SW006 is switched off", "aws_iam_user, aws_vpc"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("the report should say %q:\n%s", want, out)
 			}

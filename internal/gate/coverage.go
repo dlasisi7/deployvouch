@@ -23,14 +23,18 @@ func init() {
 		"google_storage_object_acl", "google_bigquery_dataset_access", "google_service_account_key",
 		"azurerm_network_security_rule", "azurerm_network_security_group", "azurerm_storage_container", "azurerm_role_assignment",
 		"azurerm_management_lock", "azurerm_storage_account", "google_compute_security_policy",
+		"aws_network_acl", "aws_default_network_acl", "aws_network_acl_rule", "aws_ec2_managed_prefix_list",
+		"aws_ec2_managed_prefix_list_entry", "aws_subnet", "aws_api_gateway_method", "aws_apigatewayv2_route",
+		"aws_sns_topic", "aws_db_parameter_group", "aws_rds_cluster_parameter_group", "aws_redshift_parameter_group",
+		"aws_api_gateway_domain_name", "google_compute_ssl_policy",
 	} {
 		checkedTypes[t] = true
 	}
 }
 
 var checkedPatterns = []*regexp.Regexp{
-	gcpIAM, gcpIAMPolicy, azureFirewallRule, workloadType,
-	regexp.MustCompile(`^kubernetes_(cluster_role_binding|role_binding|cluster_role|role|service)(_v1)?$`),
+	gcpIAM, gcpIAMPolicy, azureFirewallRule, workloadType, admissionType,
+	regexp.MustCompile(`^kubernetes_(cluster_role_binding|role_binding|cluster_role|role|service|network_policy)(_v1)?$`),
 }
 
 func checked(typ string) bool {
@@ -43,7 +47,9 @@ func checked(typ string) bool {
 	_, d := publicFlag[typ]
 	_, e := auditTypes[typ]
 	_, f := encryptionKeys[typ]
-	if a || b || c || d || e || f {
+	_, g := serving[typ]
+	_, h := identities[typ]
+	if a || b || c || d || e || f || g || h || volumeTypes[typ] {
 		return true
 	}
 	for _, re := range checkedPatterns {

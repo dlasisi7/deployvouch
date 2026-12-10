@@ -6,6 +6,7 @@ gate:
   rules:
     SW001: { severity: deny }      # never destroy stateful resources without a waiver
     SW006: { enabled: true }
+    SW012: { severity: info }      # VMs here are rebuilt on every image bump, so note it and move on
 
   # How findings passed with --sarif (Checkov, Trivy, KICS) count. Defaults: error review, others info.
   # A result the scanner marks as suppressed still counts unless honor_suppressions is true.

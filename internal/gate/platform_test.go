@@ -55,6 +55,7 @@ func TestGCPRules(t *testing.T) {
 		"SW005 google_storage_bucket_iam_policy.doc":     Deny,
 		"SW005 google_storage_bucket_acl.pub":            Deny,
 		"SW005 google_storage_bucket.pap":                Review,
+		"SW012 google_compute_instance.web":              Review,
 	}
 	for k, sev := range want {
 		if got[k] != sev {
@@ -114,6 +115,7 @@ func TestKubernetesRules(t *testing.T) {
 		"SW004 kubernetes_cluster_role_binding.anon":    Deny,
 		"SW004 kubernetes_cluster_role_v1.god":          Review,
 		"SW005 kubernetes_service_v1.public":            Review,
+		"SW012 kubernetes_deployment_v1.web":            Review,
 	}
 	for k, sev := range want {
 		if got[k] != sev {
