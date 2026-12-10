@@ -4,13 +4,13 @@ This page is generated. Do not edit it by hand. To rebuild it, run `deployvouch 
 
 Measured against the aws 6.75.0, azurerm 5.16.0, google 8.12.0, helm 3.3.0 and kubernetes 3.6.0 providers.
 
-Of 4395 resource types, 725 have a rule written for them, 1393 more have at least one setting the gate reads by its name, and 2277 have nothing the gate reads.
+Of 4395 resource types, 732 have a rule written for them, 1390 more have at least one setting the gate reads by its name, and 2273 have nothing the gate reads.
 
 | Provider | Resource types | Rule written for the type | Read by setting name only | Nothing read |
 |---|---|---|---|---|
-| aws | 1775 | 131 | 360 | 1284 |
-| azurerm | 1115 | 56 | 179 | 880 |
-| google | 1423 | 499 | 852 | 72 |
+| aws | 1775 | 134 | 360 | 1281 |
+| azurerm | 1115 | 57 | 179 | 879 |
+| google | 1423 | 502 | 849 | 72 |
 | helm | 1 | 1 | 0 | 0 |
 | kubernetes | 81 | 38 | 2 | 41 |
 
@@ -29,8 +29,8 @@ These are read on every resource type, except where a rule written for the type 
 | Inbound address ranges | SW003 | 39 |
 | Encryption in transit | SW013 | 43 |
 | Logging switches | SW010 | 34 |
-| Sign-in settings | SW017 | 88 |
-| Versions | SW015 | 52 |
+| Sign-in settings | SW017 | 89 |
+| Versions | SW015 | 56 |
 | Deletion guards and retention | SW002 | 1011 |
 
 Reading by name is a guess from what a setting is called. It catches a switch being turned the unsafe way. It does not know what a type-specific value means, so a rule written for the type always reads more.

@@ -67,6 +67,7 @@ func safeguardOff(p *tfjson.Plan, _ Policy) []Finding {
 		case rc.Type == "azurerm_kubernetes_cluster":
 			off("Kubernetes roles are no longer enforced in the cluster", "role_based_access_control_enabled")
 			off("the cluster's policy checks stop", "azure_policy_enabled")
+			off("pods can no longer take an Entra ID identity of their own", "workload_identity_enabled")
 			off("the cluster's shared admin credentials work again, outside Entra ID", "local_account_disabled")
 		case k8sType(rc.Type, "namespace"):
 			level := func(m map[string]interface{}) string {
