@@ -250,7 +250,7 @@ func gcpTargetsWidened(before, after map[string]interface{}) bool {
 var (
 	gcpIAM       = regexp.MustCompile(`^google_.+_iam_(member|binding)$`)
 	gcpIAMPolicy = regexp.MustCompile(`^google_.+_iam_policy$`)
-	gcpWide      = regexp.MustCompile(`^google_(project|folder|organization)_iam_`)
+	gcpWide      = regexp.MustCompile(`^google_(project|folder|organization|billing_account)_iam_`)
 	// Serving the public is what these roles are for, so it is a review, not a block.
 	publicByDesign = map[string]bool{"roles/run.invoker": true, "roles/cloudfunctions.invoker": true}
 	// Roles whose holder can act as other identities or rewrite who has access.
@@ -335,7 +335,7 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 				}
 			}
 			scope := strings.TrimPrefix(gcpWide.FindString(rc.Type), "google_")
-			scope = strings.TrimSuffix(scope, "_iam_")
+			scope = strings.ReplaceAll(strings.TrimSuffix(scope, "_iam_"), "_", " ")
 			for _, b := range gcpBindings(rc.Type, after) {
 				var added []string
 				for _, m := range b.members {
@@ -355,6 +355,8 @@ func platformBroad(p *tfjson.Plan, _ Policy) []Finding {
 				default:
 					if gcpEscalation[b.role] {
 						add(Review, fmt.Sprintf("Grants %s on the whole %s to %s, which the holder can use to give themselves more access.", b.role, scope, to))
+					} else if strings.HasPrefix(b.role, "roles/") && strings.HasSuffix(strings.ToLower(b.role), "admin") {
+						add(Review, fmt.Sprintf("Grants %s on the whole %s to %s, which is full control of that service everywhere in it.", b.role, scope, to))
 					}
 				}
 			}

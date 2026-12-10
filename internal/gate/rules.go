@@ -27,15 +27,18 @@ func Rules() []Rule { return rules }
 var rules = []Rule{
 	{"SW001", "Stateful resource destroyed or replaced", Review, statefulDestroy},
 	{"SW002", "Data protection turned off", Review, protectionRemoved},
-	{"SW003", "Ingress opened to the internet", Review, openIngress},
-	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, manifestUnknown)},
-	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic)},
-	{"SW006", "Encryption at rest turned off", Review, encryptionOff},
+	{"SW003", "Ingress opened to the internet", Review, both(openIngress, surfaceIngress)},
+	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, defaultIdentity, manifestUnknown)},
+	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic, surfacePublic)},
+	{"SW006", "Encryption at rest turned off", Review, both(encryptionOff, moreEncryption)},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
 	{"SW009", "CDN taken down or its protection weakened", Review, edgeWeakened},
 	{"SW010", "Audit logging or threat detection turned off", Review, auditOff},
-	{"SW011", "Workload given control of its node", Review, nodeAccess},
+	{"SW011", "Workload given control of its node", Review, both(nodeAccess, helmNode)},
+	{"SW012", "Running service taken down", Review, servingDown},
+	{"SW013", "Encryption in transit weakened", Review, transitWeakened},
+	{"SW014", "Cluster safeguard turned off", Review, safeguardOff},
 }
 
 var stateful = map[string]string{
@@ -1025,6 +1028,28 @@ func auditOff(p *tfjson.Plan, _ Policy) []Finding {
 		if !a.Update() {
 			return
 		}
+		if rc.Type == "aws_eks_cluster" && contains(strList(before["enabled_cluster_log_types"]), "audit") &&
+			!contains(strList(after["enabled_cluster_log_types"]), "audit") && !unknown(rc, "enabled_cluster_log_types") {
+			add("audit is removed from enabled_cluster_log_types, so the cluster stops recording who did what through its API.")
+		}
+		if rc.Type == "google_org_policy_policy" {
+			enforced := func(m map[string]interface{}) bool {
+				for _, r := range objList(first(m, "spec")["rules"]) {
+					if strings.EqualFold(str(r["enforce"]), "TRUE") {
+						return true
+					}
+				}
+				return false
+			}
+			if enforced(before) && !enforced(after) && !unknown(rc, "spec") {
+				add("No rule in the policy is enforced any more, so the guardrail no longer applies.")
+			}
+		}
+		if strings.HasSuffix(rc.Type, "organization_policy") {
+			if gone, _ := turnedOff(rc, before, after, "enforced", "boolean_policy"); gone {
+				add("boolean_policy.enforced goes from true to false, so the guardrail no longer applies.")
+			}
+		}
 		for _, k := range off[rc.Type] {
 			if b, ok := boolAttr(before, k); ok && b {
 				if now, ok := boolAttr(after, k); ok && !now {
@@ -1224,6 +1249,10 @@ func numAttr(m map[string]interface{}, k string) (float64, bool) {
 	switch n := m[k].(type) {
 	case float64:
 		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
 	case string:
 		if f, err := strconv.ParseFloat(n, 64); err == nil {
 			return f, true
