@@ -332,6 +332,10 @@ This repository does the same for its own site in [.github/workflows/site-check.
 - Live-state checks and gate rules for Azure
 - Posting the gate report as a pull request comment
 
+## Contributing
+
+New rules, fixes and plans the gate got wrong are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 Apache 2.0
