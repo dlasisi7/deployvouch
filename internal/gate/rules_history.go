@@ -378,7 +378,7 @@ func branchWeakened(p *tfjson.Plan, _ Policy) []Finding {
 			switch had := count(before, key); {
 			case had == 0:
 				continue
-			case lateAt(au, checkPath...) || lateAt(au, append(checkPath, key)...):
+			case lateAt(au, checkPath...) || anyTrue(block(au, checkPath)[key]):
 				late("Which status checks are required")
 			case count(after, key) == 0 && count(after, "contexts")+count(after, "checks")+count(after, "required_check") == 0:
 				add("Every required status check is removed, so a pull request can merge with failing checks.")
@@ -410,10 +410,11 @@ func branchWeakened(p *tfjson.Plan, _ Policy) []Finding {
 			}
 		}
 		for _, k := range []string{"allows_force_pushes", "allows_deletions"} {
-			if now, ok := boolAttr(after, k); ok && now {
-				if was, _ := boolAttr(before, k); !was {
-					add(k + " becomes true on a protected branch.")
-				}
+			was, _ := boolAttr(before, k)
+			if now, ok := boolAttr(after, k); ok && now && !was {
+				add(k + " becomes true on a protected branch.")
+			} else if !ok && !was && lateAt(au, k) {
+				late("Whether " + k + " stays off")
 			}
 		}
 		if str(before["enforcement"]) == "active" && str(after["enforcement"]) != "active" {

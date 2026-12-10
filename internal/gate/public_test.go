@@ -120,6 +120,8 @@ func TestOtherProviderGaps(t *testing.T) {
 		"SW018 github_repository_ruleset.bypass":       Review,
 		"SW018 github_repository_ruleset.switched_off": Review,
 		"SW009 cloudflare_record.direct":               Review,
+		"SW018 github_branch_protection.late_check":    Review,
+		"SW018 github_branch_protection.late_force":    Review,
 		"SW018 github_branch_protection.checks_only":   Review,
 		"SW018 github_repository_ruleset.fewer":        Review,
 		"SW018 github_repository_ruleset.swapped":      Review,
@@ -164,6 +166,10 @@ func TestOtherProviderGaps(t *testing.T) {
 
 		change("github_branch_protection", "github_branch_protection.checks_only", update,
 			m{"required_status_checks": l{m{"contexts": l{}, "checks": l{"ci:1"}}}}, m{"required_status_checks": l{m{"contexts": l{}, "checks": l{}}}}),
+
+		withUnknown(change("github_branch_protection", "github_branch_protection.late_check", update,
+			m{"required_status_checks": l{m{"contexts": l{"ci"}}}}, m{"required_status_checks": l{m{"contexts": l{}}}}), m{"required_status_checks": l{m{"contexts": l{true}}}}),
+		withUnknown(change("github_branch_protection", "github_branch_protection.late_force", update, m{"allows_force_pushes": false}, m{}), m{"allows_force_pushes": true}),
 
 		// Quiet: moving to private access, and a ruleset that was not active.
 		change("azurerm_cosmosdb_account", "azurerm_cosmosdb_account.private", update,
