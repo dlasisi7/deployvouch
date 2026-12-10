@@ -1,0 +1,12 @@
+{
+  "name": "deployvouch",
+  "description": "DeployVouch plugins for Claude Code",
+  "owner": { "name": "Funsho Lasisi", "url": "https://github.com/dlasisi7" },
+  "plugins": [
+    {
+      "name": "deployvouch",
+      "source": "./claude-plugin",
+      "description": "Stops Claude from running terraform apply or destroy on a plan nobody checked."
+    }
+  ]
+}

@@ -328,7 +328,14 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 - A Terraform program other than the one on the PATH, such as `./terraform`: asks you. The plan is always read with the `terraform` on the PATH.
 - Everything else, including `terraform plan`: no effect.
 
-For Claude Code, add this to `.claude/settings.json` in the project (or copy [examples/claude-code/settings.json](examples/claude-code/settings.json)):
+For Claude Code, install the plugin. It sets up the check and adds a short skill that tells Claude to plan first and apply the saved plan. It needs the `deployvouch` program (see [Install](#install)):
+
+```sh
+claude plugin marketplace add dlasisi7/deployvouch
+claude plugin install deployvouch@deployvouch
+```
+
+Or add the hook yourself, to `.claude/settings.json` in the project (or copy [examples/claude-code/settings.json](examples/claude-code/settings.json)):
 
 ```json
 {
