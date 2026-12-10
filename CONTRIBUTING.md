@@ -32,7 +32,9 @@ go run ./cmd/deployvouch gate --plan testdata/risky-plan.json --receipts -
 ## How the gate is laid out
 
 - `internal/gate/rules*.go` hold the rules. Each rule is a function that walks the plan's `resource_changes` and returns findings.
-- `internal/gate/coverage.go` holds the list of resource types some rule reads. Anything not on it is printed as "not checked".
+- `internal/gate/coverage.go` holds the list of resource types that have a rule written for them. Anything not on it is printed as having no rule of its own.
+- `internal/gate/rules_generic.go` holds the by-name rules. They read a setting by what it is called, on every type, and stay out of a type whose own rule already reads that setting (the `owned` table).
+- `docs/coverage.md` is generated: `terraform providers schema -json > schema.json`, then `go run ./cmd/deployvouch coverage --schema schema.json --versions "..." > docs/coverage.md`. Rebuild it when a rule changes what is read.
 - `internal/gate/*_test.go` hold the tests. `check(t, want, changes...)` runs a plan and fails on any finding that is not in `want`, so quiet cases are tested too.
 - `testdata/tf-*` are Terraform configurations planned with the real providers and fake credentials. The JSON next to them is the plan.
 

@@ -25,20 +25,23 @@ type Rule struct {
 func Rules() []Rule { return rules }
 
 var rules = []Rule{
-	{"SW001", "Stateful resource destroyed or replaced", Review, statefulDestroy},
-	{"SW002", "Data protection turned off", Review, protectionRemoved},
-	{"SW003", "Ingress opened to the internet", Review, both(openIngress, surfaceIngress)},
-	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, defaultIdentity, manifestUnknown)},
-	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic, surfacePublic)},
-	{"SW006", "Encryption at rest turned off", Review, both(encryptionOff, moreEncryption)},
+	{"SW001", "Stateful resource destroyed or replaced", Review, both(statefulDestroy, anyStateful)},
+	{"SW002", "Data protection turned off", Review, both(protectionRemoved, bySetting("SW002"))},
+	{"SW003", "Ingress opened to the internet", Review, both(openIngress, surfaceIngress, bySetting("SW003"))},
+	{"SW004", "IAM or resource policy too broad", Review, both(broadPolicy, platformBroad, defaultIdentity, manifestUnknown, bySetting("SW004"))},
+	{"SW005", "Resource made public", Deny, both(madePublic, platformPublic, surfacePublic, bySetting("SW005"))},
+	{"SW006", "Encryption at rest turned off", Review, both(encryptionOff, moreEncryption, bySetting("SW006"))},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
 	{"SW009", "CDN taken down or its protection weakened", Review, edgeWeakened},
-	{"SW010", "Audit logging or threat detection turned off", Review, auditOff},
+	{"SW010", "Audit logging or threat detection turned off", Review, both(auditOff, bySetting("SW010"))},
 	{"SW011", "Workload given control of its node", Review, both(nodeAccess, helmNode)},
 	{"SW012", "Running service taken down", Review, servingDown},
-	{"SW013", "Encryption in transit weakened", Review, transitWeakened},
+	{"SW013", "Encryption in transit weakened", Review, both(transitWeakened, bySetting("SW013"))},
 	{"SW014", "Cluster safeguard turned off", Review, safeguardOff},
+	{"SW015", "Version downgraded", Review, bySetting("SW015")},
+	{"SW016", "Resource dropped from state", Info, forgotten},
+	{"SW017", "Sign-in weakened", Review, bySetting("SW017")},
 }
 
 var stateful = map[string]string{
@@ -47,6 +50,7 @@ var stateful = map[string]string{
 	"aws_rds_cluster_instance":            "an Aurora instance",
 	"aws_rds_global_cluster":              "an Aurora global cluster",
 	"aws_docdb_cluster":                   "a DocumentDB cluster",
+	"aws_docdb_cluster_instance":          "a DocumentDB instance",
 	"aws_dynamodb_table":                  "a DynamoDB table",
 	"aws_elasticache_cluster":             "an ElastiCache cluster",
 	"aws_elasticache_replication_group":   "an ElastiCache replication group",

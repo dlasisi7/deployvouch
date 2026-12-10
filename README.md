@@ -250,6 +250,9 @@ A scanner `error` needs a review by default; warnings and notes are recorded but
 | SW012 | review | Taking down something that serves traffic or runs workloads: destroying or replacing a load balancer or listener, a virtual machine or instance group, a cluster node group, a DNS record, a reserved IP address, an API gateway, a NAT gateway, a Lambda function, an ECS, Cloud Run, Cloud Functions or App Service app, or a Kubernetes Deployment, DaemonSet, Service or Ingress. Also scaling a Deployment, Auto Scaling group, ECS service or node group to zero. |
 | SW013 | review | Weakening encryption in transit: a load balancer listener going from HTTPS to HTTP or taking a TLS policy older than 1.2, ElastiCache, MSK or OpenSearch allowing plaintext, a database parameter group that stops forcing TLS, Cloud SQL allowing unencrypted connections, a GCP SSL policy below TLS 1.2, Memorystore transit encryption off, an Ingress losing its `tls` block, and on Azure HTTPS-only turned off, a minimum TLS version below 1.2 or Redis's plain port turned on. |
 | SW014 | review | Turning off a cluster safeguard: Binary Authorization, network policy, Workload Identity or shielded nodes on GKE; RBAC, Azure Policy or the local-accounts ban on AKS; deleting a NetworkPolicy or a validating admission webhook or policy; lowering a namespace's enforced pod security level. |
+| SW015 | review | A version going down: `engine_version`, `kubernetes_version`, `min_master_version`, `database_version` and the like on any resource type, and `version` on a cluster. |
+| SW016 | info | A resource dropped from state without being destroyed (a `removed` block, or `terraform state rm` shown in the plan as `forget`). Shown as a notice. |
+| SW017 | review | Sign-in loosened on any resource type: IAM database authentication or client certificates turned off, local or basic authentication turned on, an authorization type set to `NONE`. |
 
 Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update. A replaced resource is treated as new.
 
@@ -257,16 +260,23 @@ When a value the rules care about isn't known until apply, such as a policy buil
 
 ### What the gate does not read
 
-The rules are written by hand, one resource type at a time. Anything they don't name passes without a finding, so the gate says so instead of staying quiet. Each run lists the changed resource types that no rule looks at:
+The rules in the table are written by hand, one resource type at a time. No one can write a rule for every type: the AWS, GCP and Azure providers have more than 4,000 between them. So the gate reads in two layers, and says which one a result came from.
+
+1. A rule written for the type. It knows what the type's settings mean.
+2. For every other type, a setting is read by its name. A `publicly_accessible` that turns on, an `encrypted` that turns off, a policy document open to everyone, `0.0.0.0/0` under a source range, a TLS minimum that drops, a logging switch that turns off, a sign-in setting that is loosened, an `engine_version` that goes down, a deletion guard that is removed, or a destroy of something whose name says it holds data. These findings ask for a review and say the setting was read by its name.
+
+[docs/coverage.md](docs/coverage.md) has the numbers for each provider. It is generated from the provider schemas, not written by hand.
+
+Each run lists the changed resource types that only got the second layer:
 
 ```
 deployvouch gate: ALLOW (create 3, update 0, replace 0, destroy 0)
-  not checked (no built-in rule for these types): aws_iam_user, aws_vpc, azurerm_service_plan
+  no rule of its own (only commonly named settings were read on these types): aws_iam_user, aws_vpc, azurerm_service_plan
 ```
 
-The same list is in the pull request report and in the receipt as `unchecked_types`. For those types, pair the gate with a scanner (above) or read the plan yourself.
+The same list is in the pull request report and in the receipt as `unchecked_types`. Reading by name is a guess. It catches a switch turned the unsafe way, not a value that only means something for that one type. For those types, pair the gate with a scanner (above) or read the plan yourself.
 
-A type that is on the checked list is only read for the settings in the table. What that leaves out, on purpose or because a plan does not show it:
+A type with a rule of its own is only read for the settings in the table. What that leaves out, on purpose or because a plan does not show it:
 
 - Things that are public by design are not flagged when they are new: a public load balancer, a public subnet, a VM with a public IP, an API method with no authorization, a plain HTTP listener. The gate flags the change from private to public, not the first choice.
 - A new SNS topic or Kinesis stream without a KMS key is not flagged, only the removal of one. DynamoDB and MSK always encrypt at rest, so there is nothing to turn off.
@@ -274,7 +284,7 @@ A type that is on the checked list is only read for the settings in the table. W
 - Ranges are added up across the rules and prefix list entries in one plan. Rules that already exist and are not in the plan are not counted.
 - A network ACL that lets in a wide range of high ports is not noted, because that is how return traffic gets back in.
 - A Helm release is read for its values only. The chart's templates are never rendered, so what a chart does by default is not seen.
-- `kubernetes_manifest` and `kubectl_manifest` are read for the same kinds as the typed resources (namespaces, volume claims, secrets, CRDs, roles, bindings, Services, Ingresses, NetworkPolicies, workloads). A manifest of any other kind is listed as not checked, with its kind.
+- `kubernetes_manifest` and `kubectl_manifest` are read for the same kinds as the typed resources (namespaces, volume claims, secrets, CRDs, roles, bindings, Services, Ingresses, NetworkPolicies, workloads). A manifest of any other kind is listed as having no rule of its own, with its kind.
 - A setting is compared with the same resource before the change. A rule that depends on another resource, such as a bucket policy that stops requiring TLS, is not worked out.
 
 The rules have been run against plans made by the real AWS, GCP, Kubernetes, Helm and Azure providers ([testdata/tf-audit](testdata/tf-audit), [testdata/tf-gaps](testdata/tf-gaps)). Those plans only create resources, so the rules for updates and deletes are tested with hand-built plan entries that follow each provider's schema.
