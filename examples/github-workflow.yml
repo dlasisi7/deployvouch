@@ -16,7 +16,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - run: terraform init -input=false && terraform plan -input=false -out=tfplan && terraform show -json tfplan > plan.json
       - id: gate
-        uses: dlasisi7/deployvouch@v0.4.0
+        uses: dlasisi7/deployvouch@v0.5.0
         with: { command: gate, plan: plan.json }
         continue-on-error: true
       - if: steps.gate.outputs.decision == 'deny' || steps.gate.outputs.decision == ''
@@ -35,7 +35,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       # Re-read the exact plan about to be applied, and check it again.
       - run: terraform init -input=false && terraform show -json tfplan > plan.json
-      - uses: dlasisi7/deployvouch@v0.4.0
+      - uses: dlasisi7/deployvouch@v0.5.0
         with:
           command: gate
           plan: plan.json
@@ -43,7 +43,7 @@ jobs:
           approved-plan: ${{ needs.plan.outputs.approval-digest }}
       # Apply, then check the state holds what the approved plan promised. A step that exits 0
       # without applying fails here. See deployvouch.checks.yaml in this directory.
-      - uses: dlasisi7/deployvouch@v0.4.0
+      - uses: dlasisi7/deployvouch@v0.5.0
         env:
           PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
           DEPLOYVOUCH_SIGNING_KEY: ${{ secrets.DEPLOYVOUCH_SIGNING_KEY }}
