@@ -356,6 +356,8 @@ This repository does the same for its own site in [.github/workflows/site-check.
 
 `action.yml` makes DeployVouch a step in any workflow: `uses: dlasisi7/deployvouch@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `deployvouch run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
 
+On a pull request, `gate` also posts its report as a comment and updates that same comment on each run, so reviewers see the findings without opening the job. It needs `permissions: { pull-requests: write }`; without it the step warns and goes on. Set `comment: false` to turn it off. A pull request from a fork gets a read-only token, so it gets the job summary but no comment.
+
 ## Exit codes
 
 | Code | Meaning |

@@ -41,6 +41,9 @@ inputs:
   version:
     description: Version to install. Defaults to the ref this action was used at.
     default: ""
+  comment:
+    description: For gate on a pull request, post the report as a comment and update it on each run. Needs pull-requests write permission; without it the job warns and goes on.
+    default: "true"
 
 outputs:
   decision:
@@ -76,6 +79,10 @@ runs:
         DEPLOYVOUCH_APPROVED_PLAN: ${{ inputs.approved-plan }}
         DEPLOYVOUCH_STARTED_AT: ${{ inputs.started-at }}
         DEPLOYVOUCH_GITHUB_TOKEN: ${{ inputs.token }}
+        SW_COMMENT: ${{ inputs.comment }}
+        SW_PR: ${{ github.event.pull_request.number }}
+        SW_MARKER: "<!-- deployvouch-gate ${{ github.job }}${{ inputs.artifact-suffix }} -->"
+        GH_TOKEN: ${{ inputs.token }}
       run: |
         set +e
         case "$SW_COMMAND" in
@@ -85,6 +92,25 @@ runs:
             deployvouch gate --plan "$SW_PLAN" --policy "$SW_POLICY" "${sarif[@]}" --report .deployvouch/gate-report.md --outputs "$GITHUB_OUTPUT"
             code=$?
             cat .deployvouch/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+            if [ "$SW_COMMENT" = "true" ] && [ -n "$SW_PR" ] && [ -s .deployvouch/gate-report.md ]; then
+              # GitHub refuses a comment over 65,536 characters.
+              report=$(cat .deployvouch/gate-report.md)
+              if [ "$(wc -c < .deployvouch/gate-report.md)" -gt 60000 ]; then
+                report="$(head -c 60000 .deployvouch/gate-report.md | sed '$d')
+
+        _The report is longer than a comment allows. The full report is in the job summary._"
+              fi
+              body="$SW_MARKER
+        $report
+
+        <sub>Checked by [DeployVouch](https://deployvouch.com?from=pr-comment), an open-source gate for Terraform plans.</sub>"
+              id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$SW_PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$SW_MARKER\")) | .id" 2>/dev/null | head -n 1)
+              if [ -n "$id" ]; then
+                gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+              else
+                gh api "repos/$GITHUB_REPOSITORY/issues/$SW_PR/comments" -f body="$body" > /dev/null
+              fi || echo "::warning::DeployVouch could not comment on the pull request. Give the job pull-requests: write, or set comment: false."
+            fi
             ;;
           run)
             deployvouch run --checks "$SW_CHECKS" -- bash -c "$SW_RUN"; code=$? ;;
