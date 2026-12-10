@@ -458,6 +458,10 @@ func historyGaps(rule string) func(*tfjson.Plan, Policy) []Finding {
 					if on, ok := boolAttr(before, "disable_on_destroy"); ok && on {
 						add("SW012", Review, fmt.Sprintf("This turns the %s API off for the project (disable_on_destroy is true). Everything in the project that uses it stops working.", str(before["service"])))
 					}
+				case "aws_route":
+					if dest := str(before["destination_cidr_block"]) + str(before["destination_ipv6_cidr_block"]); dest == "0.0.0.0/0" || dest == "::/0" {
+						add("SW012", Review, "This removes the default route, or moves it to another table or destination. Whatever uses this route table loses its way out, to the internet or to the rest of the network.")
+					}
 				case "azurerm_private_endpoint":
 					add("SW012", Info, "This removes a private endpoint. Whatever reached the service through it loses that path, at least until a new one is in place.")
 				case "google_sql_user":
