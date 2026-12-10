@@ -1,15 +1,15 @@
 # DeployVouch
 
-Your pipeline said it succeeded. DeployVouch checks that it did.
+Stop your AI agent from running `terraform apply` on a plan nobody checked, and prove the change really landed.
 
-More and more infrastructure changes are made by pipelines, scripts and AI agents. They fail in two quiet ways:
+More and more infrastructure changes are made by AI agents, pipelines and scripts. They fail in two quiet ways:
 
-1. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add a third version of this: a final message that says the work is done when it isn't.
-2. **They apply something dangerous.** An agent runs `terraform apply` on a plan that destroys a database, and nobody read the plan.
+1. **They apply something dangerous.** An agent runs `terraform apply` or `destroy` on a plan that drops a database or opens a port to the internet, and nobody read the plan.
+2. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add their own version of this: a final message that says the work is done when it isn't.
 
-DeployVouch checks the outcome independently of the job that claims it, gates the plan before apply, and writes a signed, standard-format receipt of both.
+DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes a signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Status: early (v0.3, pre-release). The gate and the live checks cover AWS, GCP and Kubernetes. AWS has had the most use. The Kubernetes check is tested against a real cluster; the GCP live check has only been tested against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Status: v0.7. The gate reads AWS, GCP, Azure and Kubernetes plans. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
