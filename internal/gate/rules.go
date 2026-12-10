@@ -3,6 +3,8 @@ package gate
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"net/netip"
 	"sort"
 	"strings"
 
@@ -28,6 +30,7 @@ var rules = []Rule{
 	{"SW006", "Encryption at rest turned off", Review, encryptionOff},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
+	{"SW009", "CDN taken down or its protection weakened", Review, edgeWeakened},
 }
 
 var stateful = map[string]string{
@@ -148,6 +151,60 @@ func protectionRemoved(p *tfjson.Plan, _ Policy) []Finding {
 	return out
 }
 
+// wideRange reports whether a source range is too wide to be one network: everything, or an
+// IPv4 block wider than /8 or an IPv6 block wider than /7, which no private range is.
+func wideRange(c string) (string, bool) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(c))
+	if err != nil {
+		return "", false
+	}
+	switch {
+	case p.Bits() == 0:
+		return "the whole internet", true
+	case p.Addr().Is4() && p.Bits() < 8, p.Addr().Is6() && p.Bits() < 7:
+		return "a large part of the internet", true
+	}
+	return "", false
+}
+
+// wideRanges picks out the ranges that are wide on their own. When none is, it adds up what
+// the list covers, so the internet cut into /8 blocks is still caught.
+func wideRanges(cidrs []string) []string {
+	var out []string
+	var v4, v6 float64
+	for _, c := range cidrs {
+		if _, ok := wideRange(c); ok {
+			out = append(out, c)
+		} else if p, err := netip.ParsePrefix(strings.TrimSpace(c)); err == nil {
+			share := math.Pow(2, -float64(p.Bits()))
+			if p.Addr().Is4() {
+				v4 += share
+			} else {
+				v6 += share
+			}
+		}
+	}
+	// Public IPv6 is 2000::/3, an eighth of the space.
+	if len(out) == 0 && (v4 >= 0.5 || v6 >= 1.0/16) {
+		out = append(out, fmt.Sprintf("%d ranges combined", len(cidrs)))
+	}
+	return out
+}
+
+func rangeSize(label string) string {
+	if size, ok := wideRange(label); ok {
+		return size
+	}
+	return "a large part of the internet"
+}
+
+func firstWide(cidrs []string) (string, bool) {
+	if w := wideRanges(cidrs); len(w) > 0 {
+		return w[0], true
+	}
+	return "", false
+}
+
 type ingress struct {
 	cidr     string
 	from, to int
@@ -194,7 +251,7 @@ func openIngress(p *tfjson.Plan, _ Policy) []Finding {
 				}
 			}
 			out = append(out, Finding{Rule: "SW003", Severity: sev, Address: rc.Address, Action: actionName(rc.Change.Actions),
-				Message: fmt.Sprintf("Opens %s to %s, which is the whole internet.", why, r.cidr)})
+				Message: fmt.Sprintf("Opens %s to %s, which is %s.", why, r.cidr, rangeSize(r.cidr))})
 		}
 	})
 	return out
@@ -234,10 +291,8 @@ func openRules(typ string, m map[string]interface{}) []ingress {
 			proto, _ = strAttr(r, "ip_protocol")
 		}
 		for _, k := range cidrKeys {
-			for _, c := range strList(r[k]) {
-				if c == "0.0.0.0/0" || c == "::/0" {
-					res = append(res, ingress{cidr: c, from: int(from), to: int(to), allProto: proto == "-1" || proto == "all"})
-				}
+			for _, c := range wideRanges(strList(r[k])) {
+				res = append(res, ingress{cidr: c, from: int(from), to: int(to), allProto: proto == "-1" || proto == "all"})
 			}
 		}
 		return res
@@ -384,8 +439,15 @@ func madePublic(p *tfjson.Plan, _ Policy) []Finding {
 			}
 		case "aws_eks_cluster":
 			for _, vc := range objList(after["vpc_config"]) {
-				if pub, _ := boolAttr(vc, "endpoint_public_access"); pub && contains(strList(vc["public_access_cidrs"]), "0.0.0.0/0") {
-					add(Review, "The Kubernetes API endpoint is public and open to 0.0.0.0/0.")
+				if pub, _ := boolAttr(vc, "endpoint_public_access"); pub {
+					c, ok := firstWide(strList(vc["public_access_cidrs"]))
+					old := first(before, "vpc_config")
+					if was, _ := boolAttr(old, "endpoint_public_access"); was && contains(strList(old["public_access_cidrs"]), c) {
+						continue
+					}
+					if ok {
+						add(Review, fmt.Sprintf("The Kubernetes API endpoint is public and open to %s.", c))
+					}
 				}
 			}
 		}
