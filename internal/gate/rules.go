@@ -42,6 +42,7 @@ var rules = []Rule{
 	{"SW015", "Version downgraded", Review, bySetting("SW015")},
 	{"SW016", "Resource dropped from state", Info, forgotten},
 	{"SW017", "Sign-in weakened", Review, bySetting("SW017")},
+	{"SW018", "Branch protection weakened", Review, branchWeakened},
 }
 
 var stateful = map[string]string{

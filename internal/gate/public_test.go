@@ -88,3 +88,107 @@ func TestUnknownMemberFromOwnServiceAccount(t *testing.T) {
 		}
 	}
 }
+
+// Gaps found on public Azure, Kubernetes, GitHub and Cloudflare plans.
+func TestOtherProviderGaps(t *testing.T) {
+	site := func(action string, rules l) m {
+		return m{"site_config": l{m{"ip_restriction_default_action": action, "ip_restriction": rules}}}
+	}
+	one := l{m{"ip_address": "203.0.113.7/32", "action": "Allow"}}
+	pod := func(on bool) m {
+		return m{"spec": l{m{"template": l{m{"spec": l{m{"automount_service_account_token": on}}}}}}}
+	}
+	reviews := func(n float64) m {
+		return m{"required_pull_request_reviews": l{m{"required_approving_review_count": n}}}
+	}
+	check(t, map[string]Severity{
+		"SW005 azurerm_linux_function_app.open":        Review,
+		"SW005 azurerm_linux_web_app.no_rules":         Review,
+		"SW002 azurerm_storage_account.one_region":     Info,
+		"SW017 azurerm_storage_account.keys_on":        Review,
+		"SW014 azurerm_kubernetes_cluster.no_identity": Review,
+		"SW010 azurerm_mssql_server.no_scan":           Review,
+		"SW005 azurerm_cosmosdb_account.no_filter":     Review,
+		"SW012 azurerm_private_endpoint.gone":          Info,
+		"SW004 kubernetes_deployment_v1.token":         Info,
+		"SW005 github_repository.published":            Deny,
+		"SW010 github_repository.quiet":                Review,
+		"SW012 github_repository.archived":             Info,
+		"SW018 github_branch_protection.fewer":         Review,
+		"SW018 github_branch_protection.no_checks":     Review,
+		"SW018 github_branch_protection.gone":          Review,
+		"SW018 github_repository_ruleset.bypass":       Review,
+		"SW018 github_repository_ruleset.switched_off": Review,
+		"SW009 cloudflare_record.direct":               Review,
+		"SW018 github_branch_protection.checks_only":   Review,
+		"SW018 github_repository_ruleset.fewer":        Review,
+		"SW018 github_repository_ruleset.swapped":      Review,
+		"SW018 github_repository_ruleset.new_team":     Review,
+		"SW018 github_branch_protection.moved":         Review,
+		"SW005 github_repository.maybe_public":         Review,
+		"SW004 kubernetes_manifest.token":              Info,
+	},
+		change("azurerm_linux_function_app", "azurerm_linux_function_app.open", update, site("Deny", one), site("Allow", one)),
+		change("azurerm_linux_web_app", "azurerm_linux_web_app.no_rules", update, site("", one), site("", l{})),
+		change("azurerm_storage_account", "azurerm_storage_account.one_region", update, m{"account_replication_type": "GRS"}, m{"account_replication_type": "LRS"}),
+		change("azurerm_storage_account", "azurerm_storage_account.keys_on", update, m{"shared_access_key_enabled": false}, m{"shared_access_key_enabled": true}),
+		change("azurerm_kubernetes_cluster", "azurerm_kubernetes_cluster.no_identity", update, m{"workload_identity_enabled": true}, m{"workload_identity_enabled": false}),
+		change("azurerm_mssql_server", "azurerm_mssql_server.no_scan", update, m{"express_vulnerability_assessment_enabled": true}, m{"express_vulnerability_assessment_enabled": false}),
+		change("azurerm_cosmosdb_account", "azurerm_cosmosdb_account.no_filter", update, m{"is_virtual_network_filter_enabled": true}, m{"is_virtual_network_filter_enabled": false}),
+		change("azurerm_private_endpoint", "azurerm_private_endpoint.gone", destroy, m{"name": "pe"}, nil),
+		change("kubernetes_deployment_v1", "kubernetes_deployment_v1.token", update, pod(false), pod(true)),
+		change("github_repository", "github_repository.published", update, m{"visibility": "private"}, m{"visibility": "public"}),
+		change("github_repository", "github_repository.quiet", update, m{"vulnerability_alerts": true}, m{"vulnerability_alerts": false}),
+		change("github_repository", "github_repository.archived", update, m{"archived": false}, m{"archived": true}),
+		change("github_branch_protection", "github_branch_protection.fewer", update, reviews(2), reviews(1)),
+		change("github_branch_protection", "github_branch_protection.no_checks", update,
+			m{"required_status_checks": l{m{"contexts": l{"ci"}}}}, m{"required_status_checks": l{m{"contexts": l{}}}}),
+		change("github_branch_protection", "github_branch_protection.gone", destroy, m{"pattern": "main"}, nil),
+		change("github_repository_ruleset", "github_repository_ruleset.bypass", update, m{"bypass_actors": l{}}, m{"bypass_actors": l{m{"actor_type": "OrganizationAdmin"}}}),
+		change("github_repository_ruleset", "github_repository_ruleset.switched_off", update, m{"enforcement": "active"}, m{"enforcement": "evaluate"}),
+		change("cloudflare_record", "cloudflare_record.direct", update, m{"proxied": true}, m{"proxied": false}),
+
+		change("github_repository_ruleset", "github_repository_ruleset.fewer", update,
+			m{"enforcement": "active", "rules": l{m{"pull_request": l{m{"required_approving_review_count": 2.0}}, "non_fast_forward": true}}},
+			m{"enforcement": "active", "rules": l{m{"pull_request": l{m{"required_approving_review_count": 0.0}}, "non_fast_forward": false}}}),
+		change("github_repository_ruleset", "github_repository_ruleset.swapped", update,
+			m{"bypass_actors": l{m{"actor_type": "Team", "actor_id": 42.0, "bypass_mode": "pull_request"}}},
+			m{"bypass_actors": l{m{"actor_type": "OrganizationAdmin", "bypass_mode": "always"}}}),
+		withUnknown(change("github_repository_ruleset", "github_repository_ruleset.new_team", update,
+			m{"bypass_actors": l{}}, m{"bypass_actors": l{m{"actor_type": "Team", "bypass_mode": "always"}}}), m{"bypass_actors": l{m{"actor_id": true}}}),
+		change("github_branch_protection", "github_branch_protection.moved", replace, m{"pattern": "main"}, m{"pattern": "release/*"}),
+		withUnknown(change("github_repository", "github_repository.maybe_public", update, m{"visibility": "private"}, m{}), m{"visibility": true}),
+		change("kubernetes_manifest", "kubernetes_manifest.token", update,
+			m{"manifest": m{"apiVersion": "apps/v1", "kind": "Deployment", "spec": m{"template": m{"spec": m{"automountServiceAccountToken": false}}}}},
+			m{"manifest": m{"apiVersion": "apps/v1", "kind": "Deployment", "spec": m{"template": m{"spec": m{"automountServiceAccountToken": true}}}}}),
+
+		change("github_branch_protection", "github_branch_protection.checks_only", update,
+			m{"required_status_checks": l{m{"contexts": l{}, "checks": l{"ci:1"}}}}, m{"required_status_checks": l{m{"contexts": l{}, "checks": l{}}}}),
+
+		// Quiet: moving to private access, and a ruleset that was not active.
+		change("azurerm_cosmosdb_account", "azurerm_cosmosdb_account.private", update,
+			m{"is_virtual_network_filter_enabled": true, "public_network_access_enabled": true}, m{"is_virtual_network_filter_enabled": false, "public_network_access_enabled": false}),
+		change("azurerm_linux_web_app", "azurerm_linux_web_app.private", update,
+			m{"public_network_access_enabled": true, "site_config": l{m{"ip_restriction": one}}}, m{"public_network_access_enabled": false, "site_config": l{m{"ip_restriction": l{}}}}),
+		change("github_repository_ruleset", "github_repository_ruleset.idle_gone", destroy, m{"enforcement": "disabled"}, nil),
+		change("github_repository_ruleset", "github_repository_ruleset.switched_on", update,
+			m{"enforcement": "disabled", "rules": l{m{"pull_request": l{m{"required_approving_review_count": 2.0}}}}},
+			m{"enforcement": "active", "rules": l{m{"pull_request": l{m{"required_approving_review_count": 1.0}}}}}),
+		change("github_repository_ruleset", "github_repository_ruleset.tighter_bypass", update,
+			m{"bypass_actors": l{m{"actor_type": "Team", "actor_id": 42.0, "bypass_mode": "always"}}},
+			m{"bypass_actors": l{m{"actor_type": "Team", "actor_id": 42.0, "bypass_mode": "pull_request"}}}),
+		change("github_branch_protection_v3", "github_branch_protection_v3.both_lists", update,
+			m{"required_status_checks": l{m{"contexts": l{"ci"}, "checks": l{"ci:1"}}}}, m{"required_status_checks": l{m{"contexts": l{"ci"}, "checks": l{"ci:1"}}}}),
+
+		// Quiet: the same settings moving the safe way.
+		change("azurerm_linux_function_app", "azurerm_linux_function_app.closed", update, site("Allow", one), site("Deny", one)),
+		change("azurerm_linux_web_app", "azurerm_linux_web_app.deny_all", update, site("Deny", one), site("Deny", l{})),
+		change("azurerm_storage_account", "azurerm_storage_account.two_regions", update, m{"account_replication_type": "LRS"}, m{"account_replication_type": "GRS"}),
+		change("kubernetes_deployment_v1", "kubernetes_deployment_v1.no_token", update, pod(true), pod(false)),
+		change("github_repository", "github_repository.hidden", update, m{"visibility": "public"}, m{"visibility": "private"}),
+		change("github_branch_protection", "github_branch_protection.more", update, reviews(1), reviews(2)),
+		change("github_repository_ruleset", "github_repository_ruleset.same", update,
+			m{"bypass_actors": l{m{"actor_type": "OrganizationAdmin"}}, "name": "a"}, m{"bypass_actors": l{m{"actor_type": "OrganizationAdmin"}}, "name": "b"}),
+		change("cloudflare_record", "cloudflare_record.proxied", update, m{"proxied": false}, m{"proxied": true}),
+	)
+}

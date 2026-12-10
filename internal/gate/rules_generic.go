@@ -49,7 +49,7 @@ var (
 		"local_authentication_disabled": true, "disable_local_auth": true, "local_auth_disabled": true, "azuread_authentication_only": true,
 		"disable_password_authentication": true, "mtls_connection_required": true, "auth_enabled": true, "require_authentication": true,
 		"aad_auth_enabled": true, "tls_client_cert_enabled": true}
-	authOffKeys = map[string]bool{"local_auth_enabled": true, "local_authentication_enabled": true, "basic_auth_enabled": true, "enable_basic_auth": true,
+	authOffKeys = map[string]bool{"shared_access_key_enabled": true, "local_auth_enabled": true, "local_authentication_enabled": true, "basic_auth_enabled": true, "enable_basic_auth": true,
 		"ftp_publish_basic_authentication_enabled": true, "webdeploy_publish_basic_authentication_enabled": true}
 	authTypeKeys = map[string]bool{"authorization_type": true, "auth_type": true, "authentication_type": true, "authorization": true}
 	versionKeys  = map[string]bool{"engine_version": true, "kubernetes_version": true, "min_master_version": true, "node_version": true,

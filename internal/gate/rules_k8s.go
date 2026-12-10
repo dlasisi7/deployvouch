@@ -130,7 +130,8 @@ func podShape(ps map[string]interface{}) map[string]interface{} {
 	}
 	return map[string]interface{}{
 		"host_network": ps["hostNetwork"], "host_pid": ps["hostPID"], "host_ipc": ps["hostIPC"],
-		"container": containers(ps["containers"]), "init_container": containers(ps["initContainers"]), "volume": volumes,
+		"automount_service_account_token": ps["automountServiceAccountToken"],
+		"container":                       containers(ps["containers"]), "init_container": containers(ps["initContainers"]), "volume": volumes,
 	}
 }
 
