@@ -170,8 +170,17 @@ func documentOf(after, au map[string]interface{}) (string, bool) {
 				m = map[string]interface{}{}
 				cond[test] = m
 			}
+			// In a web identity trust an unknown variable is the claim name, built from the
+			// provider's URL. Anywhere else it could be a variable that narrows nothing.
 			variable, named := c["variable"].(string)
-			if _, isList := c["values"].([]interface{}); !isList || !named {
+			if !named {
+				who, _ := st["Principal"].(map[string]interface{})
+				if _, fed := who["Federated"]; !fed || len(who) != 1 {
+					return "", false
+				}
+				variable = fmt.Sprintf("%s %d", lateValue, len(m))
+			}
+			if _, isList := c["values"].([]interface{}); !isList {
 				return "", false
 			}
 			m[variable] = orLate(c["values"])
