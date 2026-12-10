@@ -35,8 +35,12 @@ func TestSARIFFindingsJoinTheDecision(t *testing.T) {
 	if err != nil || len(sum) != 64 {
 		t.Fatal(err)
 	}
-	if len(found) != 3 || !found[2].Waived {
-		t.Fatalf("a passing result is skipped and a suppressed one is kept as waived, got %+v", found)
+	if len(found) != 3 || found[2].Waived || !strings.Contains(found[2].Message, "honor_suppressions") {
+		t.Fatalf("a passing result is skipped and a suppressed one still counts, got %+v", found)
+	}
+	trusting, _ := ParsePolicy("p", []byte("gate:\n  external: { honor_suppressions: true }\n"))
+	if kept, _, _ := LoadSARIF(write(t, checkov), trusting); len(kept) != 3 || !kept[2].Waived {
+		t.Fatalf("with honor_suppressions a suppressed result is kept as waived, got %+v", kept)
 	}
 	res := Evaluate(p, sha, pol, Approval{}, found...)
 	if res.Decision != NeedsReview {
@@ -49,7 +53,7 @@ func TestSARIFFindingsJoinTheDecision(t *testing.T) {
 		t.Errorf("external.error: deny should block, got %s", res.Decision)
 	}
 
-	waived, _ := ParsePolicy("p", []byte("gate:\n  waivers:\n    - { rule: \"Checkov:CKV_AWS_20\", address: \"main.tf:12\", reason: public website bucket }\n"))
+	waived, _ := ParsePolicy("p", []byte("gate:\n  external: { honor_suppressions: true }\n  waivers:\n    - { rule: \"Checkov:CKV_AWS_20\", address: \"main.tf:12\", reason: public website bucket }\n"))
 	found, _, _ = LoadSARIF(write(t, checkov), waived)
 	if res := Evaluate(p, sha, waived, Approval{}, found...); res.Decision != Allow {
 		t.Errorf("a waived scanner finding should not block, got %s", res.Decision)
@@ -90,7 +94,7 @@ func TestSARIFRuleByIndexAndOddLocations(t *testing.T) {
 
 func TestScannerFindingsStayVisibleAndTunable(t *testing.T) {
 	p, sha, _ := ParsePlan("clean", []byte(`{"format_version":"1.2","terraform_version":"1.9.0","planned_values":{"root_module":{}},"resource_changes":[]}`))
-	pol := DefaultPolicy()
+	pol, _ := ParsePolicy("p", []byte("gate:\n  external: { honor_suppressions: true }\n"))
 	found, _, _ := LoadSARIF(write(t, checkov), pol)
 	res := Evaluate(p, "bound", pol, Approval{By: "sam", PlanSHA: sha}, found...)
 	res.PlanSHA256, res.ApprovalDigest = sha, "bound"
@@ -110,7 +114,7 @@ func TestScannerFindingsStayVisibleAndTunable(t *testing.T) {
 		t.Error("a rejected suppression does not suppress")
 	}
 
-	off, err := ParsePolicy("p", []byte("gate:\n  rules:\n    \"Checkov:CKV_AWS_20\": { enabled: false }\n"))
+	off, err := ParsePolicy("p", []byte("gate:\n  external: { honor_suppressions: true }\n  rules:\n    \"Checkov:CKV_AWS_20\": { enabled: false }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

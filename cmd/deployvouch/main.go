@@ -130,12 +130,26 @@ func cmdGate(args []string, stdout io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	// The default path may be absent, which means the defaults. A path someone chose may not.
+	if _, statErr := os.Stat(*policy); *policy != fs.Lookup("policy").DefValue && *policyRef == "" && os.IsNotExist(statErr) {
+		return fail(fmt.Errorf("the policy file %s does not exist", *policy))
+	}
 	pol, err := gate.LoadPolicy(*policy)
+	source := "working tree: " + filepath.ToSlash(*policy)
 	if *policyRef != "" {
 		pol, err = gate.LoadPolicyAt(*policyRef, *policy)
+		source = *policyRef + ":" + filepath.ToSlash(*policy)
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if *policyRef == "" && strings.HasPrefix(os.Getenv("GITHUB_EVENT_NAME"), "pull_request") && (len(pol.Waivers) > 0 || len(pol.Overrides()) > 0) {
+		fmt.Fprintln(os.Stderr, "deployvouch: warning: the policy comes from this pull request's own files, so the change can waive its own findings. Set --policy-ref to the target branch.")
+	}
+	for _, name := range []string{*approvedBy, *approveAs} {
+		if strings.ContainsFunc(strings.TrimSpace(name), func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+			return fail(errors.New("the approver name contains a line break or control character"))
+		}
 	}
 	approval := gate.Approval{By: strings.TrimSpace(*approvedBy), PlanSHA: strings.TrimSpace(*approvedPlan)}
 	if *approveAs != "" {
@@ -169,7 +183,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 		approval.PlanSHA = bound
 	}
 	res := gate.Evaluate(p, bound, pol, approval, external...)
-	res.PlanSHA256, res.ApprovalDigest = sha, bound
+	res.PlanSHA256, res.ApprovalDigest, res.PolicySource = sha, bound, source
 	if len(scans) > 0 {
 		res.Scans = scans
 	}

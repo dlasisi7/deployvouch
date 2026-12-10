@@ -8,7 +8,8 @@ gate:
     SW006: { enabled: true }
 
   # How findings passed with --sarif (Checkov, Trivy, KICS) count. Defaults: error review, others info.
-  external: { error: review, warning: info }
+  # A result the scanner marks as suppressed still counts unless honor_suppressions is true.
+  external: { error: review, warning: info, honor_suppressions: false }
 
   # Waivers go through code review like any other change, and every receipt records them.
   waivers:
