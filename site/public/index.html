@@ -223,7 +223,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? <a href="https://github.com/dlasisi7/deployvouch/releases/latest">Download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -260,24 +260,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     </div>
     <div class="agentstep">
 <h3>4. Using a coding agent? Put the gate in front of it</h3>
-<p class="exits">For Claude Code, add this to <code>.claude/settings.json</code>. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first.</p>
-<div class="code"><div class="bar"><span>.claude/settings.json</span><button type="button" class="copy" aria-label="Copy .claude/settings.json" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
-<pre>{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command":
-              "deployvouch agent-check"
-          }
-        ]
-      }
-    ]
-  }
-}</pre></div>
+<p class="exits">For Claude Code, install the plugin. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first.</p>
+<div class="code"><div class="bar"><span>install the Claude Code plugin</span><button type="button" class="copy" aria-label="Copy install the Claude Code plugin" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+<pre class="softwrap">claude plugin marketplace add dlasisi7/deployvouch
+claude plugin install deployvouch@deployvouch</pre></div>
+<p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">add the hook to your settings yourself</a>.</p>
 <p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
