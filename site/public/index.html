@@ -223,7 +223,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, use <code>go install</code>, or run the container image <code>ghcr.io/dlasisi7/deployvouch</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -266,6 +266,23 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 claude plugin install deployvouch@deployvouch</pre></div>
 <p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">add the hook to your settings yourself</a>.</p>
 <p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
+    </div>
+    <div class="agentstep">
+<h3>5. Gate every pull request</h3>
+<p class="exits">In GitHub Actions, add one step after your plan. The report goes in a comment on the pull request and is updated on each push. A plan that is blocked or needs review fails the check.</p>
+<div class="code"><div class="bar"><span>GitHub Actions step</span><button type="button" class="copy" aria-label="Copy GitHub Actions step" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+<pre>permissions:
+  contents: read
+  pull-requests: write
+steps:
+  # after terraform plan, and
+  # terraform show -json tfplan
+  #   > plan.json
+  - uses: dlasisi7/deployvouch@v0.8.1
+    with:
+      command: gate
+      plan: plan.json</pre></div>
+<p class="exits">Using Atlantis, Digger or Terrateam? <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/integrations.md">Add the step to their workflow instead</a>. For approvals before apply and a check after it, see <a href="https://github.com/dlasisi7/deployvouch/blob/main/examples/github-workflow.yml">the full workflow</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
