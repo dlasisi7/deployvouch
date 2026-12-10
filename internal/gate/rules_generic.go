@@ -411,6 +411,8 @@ func bySetting(rule string) func(*tfjson.Plan, Policy) []Finding {
 						late("SW010", "Whether audit stays in "+s.path)
 					case logListKeys[s.key] && contains(strList(s.was), "audit") && !contains(strList(s.now), "audit"):
 						add("SW010", Review, "audit is removed from "+s.path+", so the audit log is no longer kept.")
+					case logListKeys[s.key] && len(strList(s.was)) > 0 && len(strList(s.now)) == 0 && !s.unknown && a.Update():
+						add("SW010", Review, fmt.Sprintf("%s goes from %s to nothing, so none of these logs are kept any more.", s.path, strings.Join(strList(s.was), ", ")))
 					}
 				case class == "auth" && mine(class):
 					switch {

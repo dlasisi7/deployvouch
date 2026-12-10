@@ -33,10 +33,10 @@ var rules = []Rule{
 	{"SW006", "Encryption at rest turned off", Review, both(encryptionOff, moreEncryption, bySetting("SW006"))},
 	{"SW007", "Many resources destroyed in one change", Review, massDelete},
 	{"SW008", "Inbound rules not known until apply", Info, ingressUnknown},
-	{"SW009", "CDN taken down or its protection weakened", Review, edgeWeakened},
-	{"SW010", "Audit logging or threat detection turned off", Review, both(auditOff, bySetting("SW010"))},
+	{"SW009", "CDN taken down or its protection weakened", Review, both(edgeWeakened, historyGaps("SW009"))},
+	{"SW010", "Audit logging or threat detection turned off", Review, both(auditOff, bySetting("SW010"), historyGaps("SW010"))},
 	{"SW011", "Workload given control of its node", Review, both(nodeAccess, helmNode)},
-	{"SW012", "Running service taken down", Review, servingDown},
+	{"SW012", "Running service taken down", Review, both(servingDown, historyGaps("SW012"))},
 	{"SW013", "Encryption in transit weakened", Review, both(transitWeakened, bySetting("SW013"))},
 	{"SW014", "Cluster safeguard turned off", Review, safeguardOff},
 	{"SW015", "Version downgraded", Review, bySetting("SW015")},
@@ -726,7 +726,7 @@ func broadPolicy(p *tfjson.Plan, _ Policy) []Finding {
 			}
 		}
 		if key, ok := attachArn[rc.Type]; ok {
-			if unknown(rc, key) {
+			if unknown(rc, key) && !attachesOwnPolicy(p, rc, key) {
 				out = append(out, unknownFinding("SW004", rc, "The policy being attached"))
 			}
 			if arn := str(after[key]); arn != str(before[key]) {
@@ -769,7 +769,24 @@ func broadPolicy(p *tfjson.Plan, _ Policy) []Finding {
 		doc, _ := strAttr(after, attr)
 		prev, _ := strAttr(before, attr)
 		if doc == "" && unknown(rc, attr) && !computedPolicy[rc.Type] {
-			out = append(out, unknownFinding("SW004", rc, "The policy document"))
+			docs, ok := sourceDocs(p, rc, attr)
+			if !ok {
+				out = append(out, unknownFinding("SW004", rc, "The policy document"))
+				return
+			}
+			// Parts of the document are still unknown, so it is read from what it is written with.
+			// What the policy before the change already allowed is not new.
+			had := map[string]bool{}
+			if prev != "" {
+				checkDoc(prev, attr == "assume_role_policy", identityPolicy[rc.Type], func(_ Severity, msg string) { had[msg] = true })
+			}
+			for _, d := range docs {
+				checkDoc(d, attr == "assume_role_policy", identityPolicy[rc.Type], func(sev Severity, msg string) {
+					if !had[msg] {
+						add(sev, msg)
+					}
+				})
+			}
 			return
 		}
 		if doc == "" || sameJSON(doc, prev) {
@@ -1087,7 +1104,7 @@ func ingressUnknown(p *tfjson.Plan, _ Policy) []Finding {
 func massDelete(p *tfjson.Plan, pol Policy) []Finding {
 	var gone []string
 	managed(p, func(rc *tfjson.ResourceChange, _, _ map[string]interface{}) {
-		if rc.Change.Actions.Delete() || rc.Change.Actions.Replace() {
+		if countsAsDelete(rc) {
 			gone = append(gone, rc.Address)
 		}
 	})
