@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem in DeployVouch
+    url: https://github.com/dlasisi7/deployvouch/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.

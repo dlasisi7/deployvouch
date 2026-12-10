@@ -1,0 +1,56 @@
+# Contributing
+
+Thanks for looking. Fixes, new rules and reports of plans the gate got wrong are all welcome.
+
+## Before you start
+
+For a bug or a missed plan, open an issue first if you can. A small plan snippet that shows the problem is worth more than a long description.
+
+For a new rule or a bigger change, open an issue and say what you want to catch. It saves you writing something that does not fit.
+
+Please report security problems in DeployVouch itself privately, through "Report a vulnerability" on the repository's Security tab, not in a public issue.
+
+## Build and test
+
+You need Go 1.22 or newer.
+
+```sh
+go build ./cmd/deployvouch
+gofmt -l .            # must print nothing
+go vet ./...
+go test -race ./...
+```
+
+CI runs the same four commands on every pull request.
+
+To try the gate on a plan:
+
+```sh
+go run ./cmd/deployvouch gate --plan testdata/risky-plan.json --receipts -
+```
+
+## How the gate is laid out
+
+- `internal/gate/rules*.go` hold the rules. Each rule is a function that walks the plan's `resource_changes` and returns findings.
+- `internal/gate/coverage.go` holds the list of resource types some rule reads. Anything not on it is printed as "not checked".
+- `internal/gate/*_test.go` hold the tests. `check(t, want, changes...)` runs a plan and fails on any finding that is not in `want`, so quiet cases are tested too.
+- `testdata/tf-*` are Terraform configurations planned with the real providers and fake credentials. The JSON next to them is the plan.
+
+## Adding or changing a rule
+
+1. Look the attribute up in the provider's schema (`terraform providers schema -json`) or in a real plan. Do not go from memory. Names, types and which values are computed differ from what the docs suggest more often than you would think.
+2. Only flag what the change newly does. Compare `before` and `after`, and treat a replaced resource as new. An open rule that was already there must not be flagged again on an unrelated update.
+3. If a value the rule needs is not known until apply, ask for a review with `unknownFinding` instead of passing it. But check first whether the provider leaves that attribute unknown on every create. If it does, a review on every new resource is a false alarm.
+4. Write the message for the person reading the pull request: what changes, and what that means. One or two plain sentences.
+5. Add tests for both sides: plans that must be flagged, and plans that look similar and must stay quiet.
+6. If the rule reads a new resource type, add it to `coverage.go` (or to one of the maps it already reads).
+7. Update the rule table in the README, and "What the gate does not read" if you close or find a gap.
+
+A rule that is right nine times in ten is not good enough for a gate. If you cannot tell a risky change from a normal one, make it a notice (`Info`) or leave it out and say so in the README.
+
+## Pull requests
+
+- One change per pull request.
+- Keep comments in code short. The reasoning goes in the pull request description.
+- Do not put real account ids, credentials or plan output from a real environment in tests or fixtures. Plans can hold secrets.
+- By sending a pull request you agree your contribution is licensed under Apache 2.0, the same as the project.
