@@ -11,3 +11,15 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/deployvouch
+  action:
+    # Runs the action on a known plan, so every pull request shows the comment it posts.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        uses: ./
+        continue-on-error: true
+        with: { plan: testdata/risky-plan.json, artifact-suffix: -selftest }
+      - run: test "${{ steps.gate.outputs.decision }}" = deny
