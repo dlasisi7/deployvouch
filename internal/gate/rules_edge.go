@@ -98,6 +98,10 @@ func edgeWeakened(p *tfjson.Plan, _ Policy) []Finding {
 			if str(before["web_acl_id"]) != "" && str(after["web_acl_id"]) == "" && !unknown(rc, "web_acl_id") {
 				add("web_acl_id is removed, so the distribution is no longer behind its WAF.")
 			}
+		case "google_compute_security_policy":
+			if a.Delete() {
+				add("This destroys a Cloud Armor security policy. Whatever it protects loses those rules.")
+			}
 		case "aws_wafv2_web_acl_association", "aws_wafregional_web_acl_association":
 			switch {
 			case a.Delete():

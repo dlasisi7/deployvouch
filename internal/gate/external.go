@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // External maps the levels of another scanner's findings onto gate severities.
@@ -13,6 +14,9 @@ type External struct {
 	Error   Severity `yaml:"error"`
 	Warning Severity `yaml:"warning"`
 	Note    Severity `yaml:"note"`
+	// HonorSuppressions lets a skip comment in the scanned code waive a finding. Off by default,
+	// because the author of a change writes those comments.
+	HonorSuppressions bool `yaml:"honor_suppressions"`
 }
 
 func (e External) severity(level string) Severity {
@@ -22,7 +26,7 @@ func (e External) severity(level string) Severity {
 		}
 		return s
 	}
-	switch level {
+	switch strings.ToLower(level) {
 	case "error":
 		return pick(e.Error, Review)
 	case "note", "none":
@@ -44,6 +48,9 @@ type sarif struct {
 				} `json:"rules"`
 			} `json:"driver"`
 		} `json:"tool"`
+		Invocations []struct {
+			ExecutionSuccessful *bool `json:"executionSuccessful"`
+		} `json:"invocations"`
 		Results []struct {
 			RuleID    string `json:"ruleId"`
 			RuleIndex *int   `json:"ruleIndex"`
@@ -94,6 +101,14 @@ func LoadSARIF(path string, pol Policy) ([]Finding, string, error) {
 		if tool == "" {
 			tool = "scanner"
 		}
+		for _, inv := range run.Invocations {
+			if inv.ExecutionSuccessful != nil && !*inv.ExecutionSuccessful {
+				return nil, "", fmt.Errorf("%s: %s reports that it did not finish, so its results are not complete", path, tool)
+			}
+		}
+		if run.Results == nil {
+			return nil, "", fmt.Errorf("%s: %s has no results list, which in SARIF means the scan did not run", path, tool)
+		}
 		defaults := map[string]string{}
 		for _, r := range run.Tool.Driver.Rules {
 			defaults[r.ID] = r.DefaultConfiguration.Level
@@ -143,8 +158,11 @@ func LoadSARIF(path string, pol Policy) ([]Finding, string, error) {
 				Rule: tool + ":" + id, Severity: pol.External.severity(level), Address: addr,
 				Action: "scan", Message: r.Message.Text, External: true,
 			})
-			if suppressed {
+			switch {
+			case suppressed && pol.External.HonorSuppressions:
 				out[len(out)-1].Waived, out[len(out)-1].Reason = true, why
+			case suppressed:
+				out[len(out)-1].Message += " (It is " + why + ", which only counts when the policy sets external.honor_suppressions.)"
 			}
 		}
 	}

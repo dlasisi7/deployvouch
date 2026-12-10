@@ -99,6 +99,24 @@ func TestWrappedJobCantSeeSecrets(t *testing.T) {
 	}
 }
 
+func emptyPolicy(dir string) string {
+	p := filepath.Join(dir, "policy.yaml")
+	os.WriteFile(p, []byte("gate: {}\n"), 0o644)
+	return p
+}
+
+func TestGateRefusesWhatItCannotTrust(t *testing.T) {
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "plan.json")
+	os.WriteFile(plan, []byte(`{"format_version":"1.2","terraform_version":"1.9.0","planned_values":{"root_module":{}},"resource_changes":[]}`), 0o644)
+	if code := cmdGate([]string{"--plan", plan, "--policy", filepath.Join(dir, "typo.yaml"), "--receipts", "-"}, io.Discard); code != exitError {
+		t.Errorf("a policy file that was named and does not exist should stop the gate, got %d", code)
+	}
+	if code := cmdGate([]string{"--plan", plan, "--policy", emptyPolicy(dir), "--receipts", "-", "--approve-as", "bob\nNODE_OPTIONS=x"}, io.Discard); code != exitError {
+		t.Errorf("an approver name with a line break should be refused, got %d", code)
+	}
+}
+
 func TestApprovalDoesNotCarryToDifferentScanResults(t *testing.T) {
 	dir := t.TempDir()
 	plan := filepath.Join(dir, "plan.json")
@@ -109,7 +127,7 @@ func TestApprovalDoesNotCarryToDifferentScanResults(t *testing.T) {
 		return p
 	}
 	env := filepath.Join(dir, "approval.env")
-	args := []string{"--plan", plan, "--policy", filepath.Join(dir, "none.yaml"), "--receipts", "-", "--sarif", scan("first")}
+	args := []string{"--plan", plan, "--policy", emptyPolicy(dir), "--receipts", "-", "--sarif", scan("first")}
 	if code := cmdGate(args, io.Discard); code != exitNeedsReview {
 		t.Fatalf("a scanner error should need review, got %d", code)
 	}
@@ -137,7 +155,7 @@ func TestReceiptVerifyNeedsAKey(t *testing.T) {
 	priv, pub, _ := receipt.GenerateKey()
 	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", priv)
 	t.Setenv("DEPLOYVOUCH_PUBLIC_KEY", "")
-	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--policy", filepath.Join(dir, "none.yaml"), "--receipts", dir}, io.Discard); code != exitDenied {
+	if code := cmdGate([]string{"--plan", "../../testdata/risky-plan.json", "--policy", emptyPolicy(dir), "--receipts", dir}, io.Discard); code != exitDenied {
 		t.Fatalf("exit %d", code)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "gate-*.json"))

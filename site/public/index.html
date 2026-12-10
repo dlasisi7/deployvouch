@@ -107,6 +107,8 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 .verdict.allow{background:var(--allow-bg);color:var(--allow)}
 .summary{color:var(--muted);font-size:13px;margin:0 0 10px}
 .finding{border-top:1px solid var(--line);padding:10px 0;animation:rise .3s both}
+.summary.unchecked{border-top:1px solid var(--line);padding-top:10px;margin:0 0 6px}
+.summary .addr{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}
 .finding:first-of-type{border-top:0}
 .finding .head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;margin-bottom:3px}
@@ -170,7 +172,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <p class="sub">One small binary. It runs in your pipeline, next to the tools you already use.</p>
     <div class="flow">
       <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
-        <ul><li>Databases, buckets or clusters destroyed</li><li>Backups or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Findings from Checkov, Trivy or KICS</li></ul></div>
+        <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
       <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
@@ -195,6 +197,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="kicker">Try it</div>
     <h2>Run the gate on a plan, right here</h2>
     <p class="sub">Load an example, or paste the output of <code>terraform show -json tfplan</code>. It runs in your browser. Your plan is never uploaded.</p>
+    <p class="sub">The rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Any changed type they do not read is listed under the result as not checked, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Terraform JSON plan</label>

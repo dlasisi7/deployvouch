@@ -223,40 +223,67 @@ An **allow** means no enabled rule found a change that needs review. It is a sta
 
 ### Bring your own scanner
 
-The built-in rules are a short list aimed at destructive and exposing changes. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
+The built-in rules are aimed at destructive and exposing changes, and they only know the resource types listed below. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
 
 ```sh
 checkov -f plan.json -o sarif --output-file-path .   # or trivy config --format sarif
 deployvouch gate --plan plan.json --sarif results_sarif.sarif
 ```
 
-A scanner `error` needs a review by default; warnings and notes are recorded but don't block. Change that under `gate.external` in the policy (`error: deny`). Waive a finding by `rule: "Checkov:CKV_AWS_20"` and its `file:line` address. Suppressed and passing results are skipped. A SARIF file with no runs is refused, since it means the scanner didn't run. With `--sarif`, an approval names `approval_digest` (the plan and the scan results together), so it doesn't carry over to the same plan with different findings.
+A scanner `error` needs a review by default; warnings and notes are recorded but don't block. Change that under `gate.external` in the policy (`error: deny`). Waive a finding by `rule: "Checkov:CKV_AWS_20"` and its `file:line` address. Passing results are skipped. A result the scanner marks as suppressed still counts, because skip comments are written by the author of the change; set `gate.external.honor_suppressions: true` if your team reviews those comments and wants them honored. A SARIF file with no runs, with no results list, or from a scan that reports it did not finish is refused, since it does not show a completed scan. With `--sarif`, an approval names `approval_digest` (the plan and the scan results together), so it doesn't carry over to the same plan with different findings.
 
 ### Built-in rules
 
 | Rule | Default | Catches |
 |---|---|---|
-| SW001 | review | Destroying or replacing stateful resources: databases, buckets, clusters, KMS keys, OIDC providers, volumes, on AWS and GCP, plus Kubernetes namespaces, volume claims, StatefulSets, secrets and Helm releases. Deny when no final snapshot will be taken or a bucket is force-destroyed. |
-| SW002 | review | Turning off protection: deletion protection, final snapshots, automated backups, force_destroy, Cloud SQL backups, bucket versioning, Spanner drop protection. |
-| SW003 | review | Opening ingress to 0.0.0.0/0 or ::/0, in an AWS security group or a GCP firewall rule. Ranges too wide to be one network count too (IPv4 wider than /8, IPv6 wider than /7), so splitting the internet into 0.0.0.0/1 and 128.0.0.0/1 does not get through. Deny for every port and for SSH, RDP and database ports. Ports 80 and 443 are not flagged. |
-| SW004 | review | Over-broad policies: `Action *` on `Resource *` (deny), service wildcards, NotAction, trust and resource policies open to `Principal *` (deny). On GCP, `roles/owner` (deny) or `roles/editor` on a project, folder or organization. On Kubernetes, binding `cluster-admin`, a role with every verb on every resource, and any binding to anonymous or all authenticated users (deny). |
-| SW005 | deny | Making things public: public RDS, public bucket ACLs, disabled S3 public access blocks, public EKS endpoints. On GCP, any grant to `allUsers` or `allAuthenticatedUsers` (review for Cloud Run and Cloud Functions invoker), public bucket ACLs, Cloud SQL authorized for 0.0.0.0/0, a GKE API open to 0.0.0.0/0. On Kubernetes, a LoadBalancer Service with no source range and no internal annotation (review). The same wide-range test as SW003 applies to the CIDR lists here. |
-| SW006 | review | Turning off encryption at rest. |
-| SW007 | review | Destroying many resources in one change (10 by default). |
+| SW001 | review | Destroying or replacing something that holds data or that other things depend on: databases, buckets, snapshots, queues, log groups, clusters, KMS keys, secrets, OIDC providers and volumes on AWS, GCP and Azure, an Azure resource group, a GCP project, plus Kubernetes namespaces, volume claims, StatefulSets, secrets, CustomResourceDefinitions and Helm releases. Deny when no final snapshot will be taken or a bucket is force-destroyed. |
+| SW002 | review | Turning off protection: deletion protection, final snapshots, automated backups or a shorter backup retention, point-in-time recovery (DynamoDB, Cloud SQL), bucket versioning, `force_destroy`, a backup vault lock, an Azure management lock, Key Vault purge protection, blob soft delete, a GCS retention policy, a disabled KMS key, a shorter log retention, a volume's reclaim policy going from Retain to Delete. |
+| SW003 | review | Opening ingress to 0.0.0.0/0 or ::/0 in an AWS security group, a GCP firewall rule or firewall policy rule, or an Azure network security rule (`*` and `Internet` count). Ranges too wide to be one network count too (IPv4 wider than /8, IPv6 wider than /7), so splitting the internet into 0.0.0.0/1 and 128.0.0.0/1 does not get through. Deny for every port and for SSH, RDP, Telnet, SMB, database, Docker and Kubernetes API ports. Ports 80 and 443 are not flagged. |
+| SW004 | review | Too much access. On AWS: `Action *` on `Resource *` (deny), `iam:*` (deny), attaching `AdministratorAccess` (deny) or `IAMFullAccess` and `PowerUserAccess`, service wildcards, NotAction, actions that let the holder raise their own access such as `iam:PassRole`, trust and resource policies open to `Principal *` or to every account (deny) including when the only Condition narrows nothing, a web identity trust with no Condition, and a new access key. On GCP: `roles/owner` (deny), `roles/editor` and the roles that can act as other identities or rewrite access, on a project, folder or organization; a new service account key; legacy ABAC on GKE. On Azure: Owner on a subscription or management group (deny), Owner elsewhere, User Access Administrator, Contributor on a subscription. On Kubernetes: binding `cluster-admin`, binding `admin` or `edit` across the cluster or to a default service account, any role bound to every service account, a role that can change every resource or that allows `escalate`, `bind` or `impersonate`, and any binding to anonymous or all authenticated users (deny). |
+| SW005 | deny | Making things public. On AWS: a public database, cluster or broker, public bucket and object ACLs, S3 public access blocks turned off (bucket or account), a public EKS endpoint, a snapshot, AMI or SSM document shared with every account, a Lambda function URL with no auth (review). On GCP: any grant to `allUsers` or `allAuthenticatedUsers` (review for Cloud Run and Cloud Functions invoker), public bucket ACLs, a public BigQuery dataset, Cloud SQL authorized for 0.0.0.0/0 or given a public IP, a GKE API open to 0.0.0.0/0 or with its authorized networks removed, private nodes turned off. On Azure: a public blob container, a database firewall rule that covers the internet, public network access turned on, a default network action going from Deny to Allow, an AKS cluster made public. On Kubernetes: a LoadBalancer Service with no source range and no internal annotation (review). |
+| SW006 | review | Turning off encryption at rest on RDS, Aurora, DocumentDB, Neptune, EBS, EFS, Redshift, ElastiCache, OpenSearch and the account's EBS default. |
+| SW007 | review | Destroying many resources in one change (10 by default). This counts every resource type. |
 | SW008 | info | A security group whose inbound rules aren't known until apply. A plan can't tell a group with no inline rules from one built by a dynamic block, so this is a notice. Raise it to review in policy if you build rules dynamically. |
-| SW009 | review | Taking a CDN down or weakening it: destroying, replacing or disabling a CloudFront distribution, allowing plain HTTP (`allow-all`), a minimum TLS version below 1.2, removing its WAF, deleting a WAF web ACL or its association, removing WAF rules or setting them to count, or switching the default action from block to allow. |
+| SW009 | review | Taking a CDN down or weakening it: destroying, replacing or disabling a CloudFront distribution, allowing plain HTTP (`allow-all`), a minimum TLS version below 1.2, removing its WAF, deleting a WAF web ACL or its association, removing WAF rules or setting them to count, switching the default action from block to allow, or deleting a Cloud Armor policy. |
+| SW010 | review | Turning off the record of what happened: stopping or deleting a CloudTrail trail, GuardDuty, AWS Config, a VPC flow log or Security Hub, deleting a GCP log sink, audit log configuration or organization policy, or an Azure diagnostic setting. |
+| SW011 | review | A Kubernetes workload that reaches into its node: a privileged container, the node's network, process list or IPC, the `SYS_ADMIN` capability, or a mount of the node's root, `/etc`, kubelet directory or container runtime socket. |
 
-Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update.
+Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update. A replaced resource is treated as new.
 
-When a value the rules care about isn't known until apply, such as a policy built from a bucket created in the same plan, the gate asks for a review instead of assuming it's fine. It also refuses `terraform show -json` output that is state rather than a plan, so a wrong command can't produce a quiet "allow".
+When a value the rules care about isn't known until apply, such as a policy built from a bucket created in the same plan, the gate asks for a review instead of assuming it's fine.
+
+### What the gate does not read
+
+The rules are written by hand, one resource type at a time. Anything they don't name passes without a finding, so the gate says so instead of staying quiet. Each run lists the changed resource types that no rule looks at:
+
+```
+deployvouch gate: ALLOW (create 3, update 0, replace 0, destroy 0)
+  not checked (no built-in rule for these types): aws_instance, aws_lb, aws_subnet
+```
+
+The same list is in the pull request report and in the receipt as `unchecked_types`. For those types, pair the gate with a scanner (above) or read the plan yourself.
+
+A type that is on the checked list is only read for the settings in the table. Known gaps:
+
+- AWS: EC2 instances, load balancers, subnets, network ACLs and API Gateway are not read. Encryption is not checked on SQS, SNS, DynamoDB, MSK or instance volumes. Security group rules that use prefix lists are not followed. Wide ranges are added up within one rule, not across rules.
+- GCP: Compute instances, node pools, load balancer TLS policies and Cloud Run ingress are not read. Only the IAM roles named above are flagged; `roles/storage.admin` and other per-service admin roles are not. Binary Authorization, network policy and workload identity on GKE are not checked.
+- Azure: virtual machines, App Service, public IPs and Cosmos DB firewall ranges are not read. The Azure rules were written against the provider's schema and have not been run against a plan from a real subscription.
+- Kubernetes: `kubernetes_manifest` and `kubectl_manifest` are read for the same kinds as the typed resources (namespaces, volume claims, secrets, CRDs, roles, bindings, Services, workloads). A manifest of any other kind is listed as not checked, with its kind. Typed Ingress and NetworkPolicy resources, NodePort Services and the values of a Helm release are not read. Deleting a Deployment only counts toward SW007.
+- Encryption in transit and TLS settings are not checked outside CloudFront.
+
+The gate refuses a file it cannot read in full rather than pass it: state instead of a plan, a plan that errored, and any `resource_changes` entry with a mode, action or shape this version does not know.
 
 ### Policy
 
-`deployvouch.yaml` changes severities, turns rules off, and records waivers. A waiver needs a reason, goes through code review like any other change, and shows up in every receipt. See [examples/deployvouch.yaml](examples/deployvouch.yaml).
+`deployvouch.yaml` changes severities, turns rules off, and records waivers. A waiver needs a reason, goes through code review like any other change, and shows up in every receipt. A rule that the policy switches off or lowers is printed with every result (`policy: SW005 is lowered from deny to info`) and recorded in the receipt as `policy_overrides`, along with `policy_source`, which says whether the policy came from a git ref or from the working tree. See [examples/deployvouch.yaml](examples/deployvouch.yaml).
+
+`max_deletes` must be 1 or more; 1 asks for a review on any destroy. A `--policy` path other than the default that does not exist stops the gate, so a typo can't fall back to the defaults. Raising `max_deletes`, lowering scanner errors and honoring suppressions are listed as overrides too.
 
 A **review** decision can be approved in the pipeline. An approval names the hash of the exact plan it was given for, so it doesn't carry over to a re-run or edited plan. A **deny** cannot be approved: the only way past it is a waiver in the policy file, so the exception is reviewed and recorded.
 
-In CI, read the policy from the target branch with `--policy-ref`. Otherwise a change could add a waiver for itself in the same pull request. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
+The gate does not check who the approver is. `--approved-by` and `DEPLOYVOUCH_APPROVED_BY` are whatever the pipeline passes in, so the approval is as strong as the thing that sets them: use a protected environment with required reviewers and take the name from it, and sign receipts so the record can't be edited afterwards.
+
+In CI, read the policy from the target branch with `--policy-ref`. Otherwise a change could add a waiver for itself in the same pull request; on a pull request the gate prints a warning when it is run that way with a policy that waives or retunes anything. Severity overrides tune a rule's normal level, but never lower a finding the rule escalated itself, like a destroy with no final snapshot.
 
 ## GitHub Actions
 

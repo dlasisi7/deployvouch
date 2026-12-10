@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -89,7 +90,7 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 		}
 	}
 	if pol.MaxDeletes <= 0 {
-		pol.MaxDeletes = DefaultPolicy().MaxDeletes
+		return pol, fmt.Errorf("%s: max_deletes must be 1 or more (1 asks for a review on any destroy); leave it out for the default of %d", path, DefaultPolicy().MaxDeletes)
 	}
 	for id, rc := range pol.Rules {
 		if rc.Severity != "" && rc.Severity != Info && rc.Severity != Review && rc.Severity != Deny {
@@ -124,6 +125,38 @@ func (p Policy) severity(rule string) (Severity, bool) {
 		return "", false
 	}
 	return rc.Severity, true
+}
+
+// Overrides lists everything in the policy that makes the gate less strict than its defaults,
+// so a result shows it and a change can't loosen the rules judging it unseen.
+func (p Policy) Overrides() []string {
+	var out []string
+	ids := make([]string, 0, len(p.Rules))
+	for id := range p.Rules {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		def, builtin := defaultSeverity[id]
+		switch s, tuned := p.severity(id); {
+		case !p.enabled(id):
+			out = append(out, id+" is switched off")
+		case tuned && builtin && rank[s] < rank[def]:
+			out = append(out, fmt.Sprintf("%s is lowered from %s to %s", id, def, s))
+		case tuned && !builtin && s == Info:
+			out = append(out, id+" is set to info")
+		}
+	}
+	if p.External.Error == Info {
+		out = append(out, "scanner errors are lowered from review to info")
+	}
+	if p.External.HonorSuppressions {
+		out = append(out, "scanner suppressions are honored")
+	}
+	if def := DefaultPolicy().MaxDeletes; p.MaxDeletes > def {
+		out = append(out, fmt.Sprintf("max_deletes is raised from %d to %d", def, p.MaxDeletes))
+	}
+	return out
 }
 
 func (p Policy) waiver(rule, address string) (string, bool) {

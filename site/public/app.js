@@ -44,7 +44,9 @@ function render(out) {
       <div class="finding">
         <div class="head"><span class="sev info">notice</span><b>${esc(f.rule)}</b><span class="addr">${esc(f.address)}</span></div>
         <p>${esc(f.message)}</p>
-      </div>`).join('')}`;
+      </div>`).join('')}
+    ${(r.policy_overrides || []).length ? `<p class="summary unchecked">Policy overrides in effect: ${esc(r.policy_overrides.join('; '))}.</p>` : ''}
+    ${(r.unchecked_types || []).length ? `<p class="summary unchecked">Not checked: <span class="addr">${esc(r.unchecked_types.join(', '))}</span>. No built-in rule reads ${r.unchecked_types.length === 1 ? 'this type' : 'these types'}, so nothing here speaks for ${r.unchecked_types.length === 1 ? 'it' : 'them'}.</p>` : ''}`;
 }
 
 const busy = on => { for (const b of document.querySelectorAll('#run, [data-plan]')) b.disabled = on; };
