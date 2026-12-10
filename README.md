@@ -377,6 +377,10 @@ This repository does the same for its own site in [.github/workflows/site-check.
 
 On a pull request, `gate` also posts its report as a comment and updates that same comment on each run, so reviewers see the findings without opening the job. It needs `permissions: { pull-requests: write }`; without it the step warns and goes on. Set `comment: false` to turn it off. A pull request from a fork gets a read-only token, so it gets the job summary but no comment.
 
+## Atlantis, Digger and Terrateam
+
+These tools already plan on every pull request. [docs/integrations.md](docs/integrations.md) shows the one step to add after the plan in each of them.
+
 ## Exit codes
 
 | Code | Meaning |
