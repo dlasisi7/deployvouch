@@ -122,7 +122,7 @@ func platformProtection(rc *tfjson.ResourceChange, before, after map[string]inte
 
 var portRange = regexp.MustCompile(`^(\d+)(?:-(\d+))?$`)
 
-// gcpFirewallRules lists what a firewall rule lets in from the whole internet.
+// gcpFirewallRules lists what a firewall rule lets in from ranges too wide to be one network.
 func gcpFirewallRules(m map[string]interface{}) []ingress {
 	if dir, _ := strAttr(m, "direction"); strings.EqualFold(dir, "EGRESS") {
 		return nil
@@ -131,10 +131,7 @@ func gcpFirewallRules(m map[string]interface{}) []ingress {
 		return nil
 	}
 	var res []ingress
-	for _, c := range strList(m["source_ranges"]) {
-		if c != "0.0.0.0/0" && c != "::/0" {
-			continue
-		}
+	for _, c := range wideRanges(strList(m["source_ranges"])) {
 		for _, a := range objList(m["allow"]) {
 			proto, _ := strAttr(a, "protocol")
 			proto = strings.ToLower(proto)
@@ -353,7 +350,8 @@ func lbIsPublic(m map[string]interface{}) bool {
 		return false
 	}
 	ranges := strList(spec["load_balancer_source_ranges"])
-	open := len(ranges) == 0 || contains(ranges, "0.0.0.0/0") || contains(ranges, "::/0")
+	_, wide := firstWide(ranges)
+	open := len(ranges) == 0 || wide
 	return open && !lbIsInternal(first(m, "metadata"))
 }
 
@@ -431,8 +429,9 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 				old[str(n["value"])] = true
 			}
 			for _, n := range objList(first(after, "settings", "ip_configuration")["authorized_networks"]) {
-				if v := str(n["value"]); (v == "0.0.0.0/0" || v == "::/0") && !old[v] {
-					add(Deny, fmt.Sprintf("Authorizes %s, so the database accepts connections from the whole internet.", v))
+				v := str(n["value"])
+				if size, ok := wideRange(v); ok && !old[v] {
+					add(Deny, fmt.Sprintf("Authorizes %s, so the database accepts connections from %s.", v, size))
 				}
 			}
 		case rc.Type == "google_container_cluster":
@@ -441,8 +440,9 @@ func platformPublic(p *tfjson.Plan, _ Policy) []Finding {
 				old[str(n["cidr_block"])] = true
 			}
 			for _, n := range objList(first(after, "master_authorized_networks_config")["cidr_blocks"]) {
-				if v := str(n["cidr_block"]); v == "0.0.0.0/0" && !old[v] {
-					add(Review, "The Kubernetes API endpoint is open to 0.0.0.0/0.")
+				v := str(n["cidr_block"])
+				if _, ok := wideRange(v); ok && !old[v] {
+					add(Review, fmt.Sprintf("The Kubernetes API endpoint is open to %s.", v))
 				}
 			}
 		case k8sType(rc.Type, "service"):
