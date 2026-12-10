@@ -372,7 +372,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 - A container image
 - Receipt export to OSCAL assessment results for compliance tools
 - Registering receipts with a transparency log (SCITT)
-- Live-state checks and gate rules for Azure
+- Live-state checks for Azure (the gate already reads Azure plans)
 - Posting the gate report as a pull request comment
 
 ## Contributing
