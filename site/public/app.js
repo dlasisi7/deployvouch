@@ -1,3 +1,9 @@
+// iPhones zoom into a text box with text under 16px when it is tapped. A maximum scale stops that
+// zoom; iOS still lets people pinch to zoom, so it is set there only.
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  const vp = document.querySelector('meta[name=viewport]');
+  if (vp && !/maximum-scale/.test(vp.content)) vp.setAttribute('content', vp.content + ', maximum-scale=1');
+}
 const $ = id => document.getElementById(id);
 let ready = null;
 
