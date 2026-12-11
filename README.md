@@ -260,6 +260,7 @@ deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
 - `--previous` is the YAML deployed last time. An object in it that the new YAML drops is deleted, as `helm upgrade` and `kubectl apply --prune` do, and a setting it had that the new YAML drops is removed. Without it, nothing is judged as deleted. For Helm, always pass it.
 - Without a cluster, pass `--live` with saved `kubectl get -o json` output. The gate then sees what the YAML sets but can't always see what it removes, and says so. It never judges without the cluster's state, because every object would look new.
 - Use `helm template --skip-tests`: `helm get manifest` leaves out test hooks, so they would look new.
+- In CI, give the job kubectl access to the cluster and set `manifests` on the GitHub Action (one path per line, plus `previous`, `namespace` and `kube-context`), or `DEPLOYVOUCH_MANIFESTS` on the GitLab template ([docs/gitlab.md](docs/gitlab.md#kubernetes-yaml)). The container image includes kubectl.
 - Kinds the rules read: namespaces, volume claims, persistent volumes, secrets, CRDs, roles and bindings, Services, Ingresses, NetworkPolicies, admission webhooks and workloads. Any other kind is listed as having no rule of its own.
 
 ### Bring your own scanner
@@ -295,6 +296,7 @@ A scanner `error` needs a review by default; warnings and notes are recorded but
 | SW016 | info | A resource dropped from state without being destroyed (a `removed` block, or `terraform state rm` shown in the plan as `forget`). Shown as a notice. |
 | SW017 | review | Sign-in loosened on any resource type: IAM database authentication or client certificates turned off, local or basic authentication turned on, an authorization type set to `NONE`. |
 | SW018 | review | A GitHub branch protection rule or ruleset removed or weakened: fewer required approvals, required status checks emptied, `enforce_admins` off, force pushes or deletions allowed, enforcement no longer active, or bypass actors added. |
+| SW019 | info | A Kubernetes workload whose container image newly uses a tag that moves: `:latest`, or no tag at all. A restart can then pull a different image than the one reviewed. An image pinned by version or digest passes, and one that already used `latest` is not flagged again. Shown as a notice, because a third of the public plans with Kubernetes workloads do this; set it to `review` in your policy to require pinned images. |
 
 Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update. A replaced resource is treated as new.
 
@@ -347,7 +349,7 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 
 ## AI coding agents
 
-`deployvouch agent-check` stops a coding agent from changing infrastructure that nobody checked. It runs before every shell command the agent sends, and only acts on Terraform and OpenTofu:
+`deployvouch agent-check` stops a coding agent from changing infrastructure that nobody checked. It runs before every shell command the agent sends, and only acts on Terraform, OpenTofu, kubectl and Helm:
 
 - `terraform apply tfplan` with a saved plan, run as a command on its own: the gate checks that exact plan first. A pass lets the command run as usual. A plan that needs review asks you in the agent's permission prompt, with the findings. A denied plan is refused, and the agent is told why.
 - `terraform apply` with no saved plan, `terraform destroy`, and an apply that comes after another command in the same line (which could change the plan file between the check and the apply): refused, with what to run instead.
@@ -355,7 +357,10 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 - `state rm`, `state mv`, `state push`, `import`, `taint`, `untaint`, `refresh`, `workspace delete`, `force-unlock` and `terraform test` (which creates real infrastructure): asks you, because there is no plan to check.
 - Terraform run in a form it can't read with certainty, such as inside `$(...)`, a loop, `eval`, `bash -c`, `xargs`, or with `PATH` or `TF_CLI_ARGS` set on the command: asks you. It reads plain commands, `cd`, `-chdir` and plain `sudo`, `env` and `time`, and fails closed on the rest.
 - A Terraform program other than the one on the PATH, such as `./terraform`: asks you. The plan is always read with the `terraform` on the PATH.
-- Everything else, including `terraform plan`: no effect.
+- `kubectl apply -f FILE` or `-k DIR`, run on its own: the YAML is compared with the cluster and gated like a plan (see [Kubernetes YAML](#kubernetes-yaml)). From standard input, a URL, or with `--prune`: asks you.
+- `kubectl delete` of a namespace, volume, volume claim, CRD, StatefulSet or secret, `kubectl delete --all`, and `helm uninstall`: refused. Any other `kubectl delete`: asks you.
+- Other commands that change a cluster with no YAML to check (`kubectl create`, `patch`, `edit`, `scale`, `set`, `rollout restart`, `drain`, `exec`, and `helm install`, `upgrade` or `rollback`): asks you, and for Helm says how to gate the chart first.
+- Everything else, including `terraform plan`, `kubectl get`, `kubectl diff`, any `--dry-run`, and `helm template`: no effect.
 
 For Claude Code, install the plugin. It sets up the check and adds a short skill that tells Claude to plan first and apply the saved plan. It needs the `deployvouch` program (see [Install](#install)):
 
@@ -394,7 +399,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.8.2
+      - uses: dlasisi7/deployvouch@v0.9.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -403,6 +408,15 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
 This repository does the same for its own site in [.github/workflows/site-check.yml](.github/workflows/site-check.yml).
 
 `action.yml` makes DeployVouch a step in any workflow: `uses: dlasisi7/deployvouch@<version>` with `command: gate`, `run` or `verify`. The gate report goes to the job summary, receipts are uploaded as an artifact, and the step outputs `decision`, `plan-sha256` and `approval-digest`. Review-level plans can wait on a protected environment's required reviewers; the apply job re-reads the binary plan and passes the approved digest, so a different plan can't ride on the approval. The apply itself runs under `deployvouch run` with a `terraform_applied` check, so a green apply step that changed nothing fails. For pull requests, fetch the base branch and set `policy-ref` so a PR can't waive its own findings. See [examples/github-workflow.yml](examples/github-workflow.yml).
+
+For Kubernetes YAML, set `manifests` instead of `plan`, after a step that gives the job kubectl access to the cluster:
+
+```yaml
+      - uses: dlasisi7/deployvouch@v0.9.0
+        with:
+          command: gate
+          manifests: k8s/
+```
 
 On a pull request, `gate` also posts its report as a comment and updates that same comment on each run, so reviewers see the findings without opening the job. It needs `permissions: { pull-requests: write }`; without it the step warns and goes on. Set `comment: false` to turn it off. A pull request from a fork gets a read-only token, so it gets the job summary but no comment.
 

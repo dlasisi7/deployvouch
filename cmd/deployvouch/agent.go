@@ -18,8 +18,10 @@ import (
 type tfCall struct {
 	bin, dir, sub, plan string
 	args                []string
-	words               []string // the words after the subcommand that are not flags
-	before              []string // the commands that run before it in the same line
+	words               []string            // the words after the subcommand that are not flags
+	before              []string            // the commands that run before it in the same line
+	kube                bool                // kubectl or helm, not Terraform
+	flags               map[string][]string // kubectl and helm flags with their values
 }
 
 var tfBins = map[string]bool{"terraform": true, "tofu": true, "terragrunt": true}
@@ -84,10 +86,10 @@ func words(s string) []string {
 }
 
 // Words that mean a command can change infrastructure or state.
-var risky = regexp.MustCompile(`(?i)\b(apply|destroy|import|taint|untaint|refresh|force-unlock|run-all|apply-all|destroy-all|test|state (rm|mv|push|replace-provider)|workspace delete)\b`)
+var risky = regexp.MustCompile(`(?i)\b(apply|destroy|import|taint|untaint|refresh|force-unlock|run-all|apply-all|destroy-all|test|state (rm|mv|push|replace-provider)|workspace delete|delete|uninstall|drain|patch|replace)\b`)
 
-// Terraform names written in any form a shell might still run, such as $'terraform' or `terraform`.
-var tfMention = regexp.MustCompile(`(?i)(terraform|tofu|terragrunt)`)
+// Terraform, kubectl and Helm names written in any form a shell might still run, such as $'terraform'.
+var tfMention = regexp.MustCompile(`(?i)(terraform|tofu|terragrunt|kubectl|(^|[^\w-])helm([^\w-]|$))`)
 
 // Subcommands that only read or prepare, and leave infrastructure and state alone.
 var readOnly = map[string]bool{"plan": true, "init": true, "validate": true, "fmt": true, "show": true, "output": true, "providers": true,
@@ -119,13 +121,16 @@ var textOnly = map[string]bool{"echo": true, "printf": true, "cat": true, "grep"
 var wrappers = map[string]bool{"time": true, "nohup": true, "exec": true, "command": true, "env": true, "sudo": true}
 
 // Settings that change which program runs, or what Terraform does with its arguments.
-var steering = regexp.MustCompile(`^(PATH|TF_CLI_ARGS\w*|TF_CLI_CONFIG_FILE|TERRAGRUNT_\w+|TG_\w+)=`)
+// The same settings named without a value, as `export KUBECONFIG` exports one set earlier.
+var steeringName = regexp.MustCompile(`^(PATH|TF_CLI_ARGS\w*|TF_CLI_CONFIG_FILE|TERRAGRUNT_\w+|TG_\w+|KUBECONFIG|KUBECTL_\w+|HELM_\w+)$`)
+
+var steering = regexp.MustCompile(`^(PATH|TF_CLI_ARGS\w*|TF_CLI_CONFIG_FILE|TERRAGRUNT_\w+|TG_\w+|KUBECONFIG|KUBECTL_\w+|HELM_\w+)=`)
 
 // namesTerraform reports whether any word, or any part of a quoted word, is a Terraform program.
 func namesTerraform(ws []string) bool {
 	for _, w := range ws {
 		for _, tok := range strings.Fields(w) {
-			if tfBins[filepath.Base(tok)] {
+			if base := strings.ToLower(filepath.Base(tok)); tfBins[base] || kubeBins[base] {
 				return true
 			}
 		}
@@ -157,7 +162,14 @@ func tfCalls(command, dir string) (calls []tfCall, unread bool) {
 		if len(seg) == 0 {
 			continue
 		}
-		name := filepath.Base(seg[0])
+		name := strings.ToLower(filepath.Base(seg[0]))
+		if name == "export" || name == "set" || name == "declare" || name == "typeset" || name == "readonly" || name == "local" {
+			for _, w := range seg[1:] {
+				if steering.MatchString(w) || steeringName.MatchString(w) {
+					unread = true
+				}
+			}
+		}
 		substitutes := strings.Contains(text, "$(") || strings.Contains(text, "`")
 		switch {
 		case name == "cd" && len(seg) == 2 && !strings.ContainsAny(seg[1], "$`"):
@@ -166,6 +178,15 @@ func tfCalls(command, dir string) (calls []tfCall, unread bool) {
 			} else {
 				dir = filepath.Join(dir, seg[1])
 			}
+			continue
+		case kubeBins[name]:
+			c := kubeCall(seg, dir, before)
+			before = append(before, text+" >")
+			if strings.ContainsAny(text, "$`") {
+				unread = true
+				continue
+			}
+			calls = append(calls, c)
 			continue
 		case !tfBins[name]:
 			switch {
@@ -263,6 +284,9 @@ var rank = map[string]int{"": 0, "ask": 1, "deny": 2}
 // checkCall decides one Terraform command. Only an apply of a saved plan can be checked, because
 // only then is the change fixed before it runs.
 func checkCall(c tfCall) verdict {
+	if c.kube {
+		return checkKube(c)
+	}
 	hasArg := func(a string) bool {
 		for _, x := range c.args {
 			if x == a || strings.HasPrefix(x, a+"=") {
@@ -383,14 +407,18 @@ func gatePlan(c tfCall) verdict {
 	tmp.Write(out.Bytes())
 	tmp.Close()
 
+	return runGate(c.dir, []string{"--plan", tmp.Name(), "--plan-name", c.plan}, "plan")
+}
+
+// runGate runs the gate where the change is made and turns its answer into the hook's.
+func runGate(dir string, gateArgs []string, what string) verdict {
 	// The gate reads the policy and writes receipts relative to the directory it runs in.
 	if wd, err := os.Getwd(); err == nil {
 		defer os.Chdir(wd)
 	}
-	if err := os.Chdir(c.dir); err != nil {
-		return verdict{"ask", "DeployVouch could not check the plan: " + err.Error()}
+	if err := os.Chdir(dir); err != nil {
+		return verdict{"ask", "DeployVouch could not check the " + what + ": " + err.Error()}
 	}
-	gateArgs := []string{"--plan", tmp.Name(), "--plan-name", c.plan}
 	switch {
 	case agentPolicyRef != "":
 		gateArgs = append(gateArgs, "--policy-ref", agentPolicyRef)
@@ -399,7 +427,7 @@ func gatePlan(c tfCall) verdict {
 	default:
 		// The agent can edit files in its working tree. A policy that differs from the last commit
 		// could waive its own finding, so a person looks first.
-		if v, changed := policyEdited(c.dir); changed {
+		if v, changed := policyEdited(dir); changed {
 			return v
 		}
 	}
@@ -410,11 +438,11 @@ func gatePlan(c tfCall) verdict {
 	case exitOK:
 		return verdict{}
 	case exitDenied:
-		return verdict{"deny", "DeployVouch blocked this plan. Change the configuration and plan again.\n\n" + text}
+		return verdict{"deny", "DeployVouch blocked this " + what + ". Change it and try again.\n\n" + text}
 	case exitNeedsReview:
-		return verdict{"ask", "DeployVouch says this plan needs a person to approve it.\n\n" + text}
+		return verdict{"ask", "DeployVouch says this " + what + " needs a person to approve it.\n\n" + text}
 	}
-	return verdict{"ask", "DeployVouch could not check the plan, so a person should confirm it."}
+	return verdict{"ask", "DeployVouch could not check the " + what + ", so a person should confirm it."}
 }
 
 // policyEdited reports whether deployvouch.yaml where Terraform runs differs from the copy in the
@@ -491,7 +519,7 @@ func cmdAgentCheck(args []string, stdin io.Reader, stdout io.Writer) int {
 	calls, unread := tfCalls(*command, abs)
 	if unread {
 		worst.decision = "ask"
-		reasons = append(reasons, "This command runs Terraform in a form DeployVouch can't read, such as inside a script, a substitution, a loop or another program, so it could not check it. Run `terraform apply tfplan` as a plain command so it can be checked.")
+		reasons = append(reasons, "This command runs Terraform, kubectl or Helm in a form DeployVouch can't read, such as inside a script, a substitution, a loop or another program, so it could not check it. Run `terraform apply tfplan` or `kubectl apply -f FILE` as a plain command so it can be checked.")
 	}
 	for _, c := range calls {
 		v := checkCall(c)

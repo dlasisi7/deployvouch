@@ -9,6 +9,18 @@ inputs:
   plan:
     description: JSON plan for gate (terraform show -json tfplan)
     default: plan.json
+  manifests:
+    description: Kubernetes YAML for gate to judge instead of a plan, one file or directory per line. The job needs kubectl access to the cluster.
+    default: ""
+  previous:
+    description: With manifests, the YAML deployed last time (helm get manifest), so dropped objects count as deleted. One per line.
+    default: ""
+  namespace:
+    description: With manifests, the namespace for objects that name none
+    default: ""
+  kube-context:
+    description: With manifests, the kubectl context to read the cluster from
+    default: ""
   policy:
     default: deployvouch.yaml
   sarif:
@@ -74,6 +86,10 @@ runs:
         SW_CHECKS: ${{ inputs.checks }}
         SW_RUN: ${{ inputs.run }}
         SW_SARIF: ${{ inputs.sarif }}
+        SW_MANIFESTS: ${{ inputs.manifests }}
+        SW_PREVIOUS: ${{ inputs.previous }}
+        SW_NAMESPACE: ${{ inputs.namespace }}
+        SW_KUBE_CONTEXT: ${{ inputs.kube-context }}
         DEPLOYVOUCH_POLICY_REF: ${{ inputs.policy-ref }}
         DEPLOYVOUCH_APPROVED_BY: ${{ inputs.approved-by }}
         DEPLOYVOUCH_APPROVED_PLAN: ${{ inputs.approved-plan }}
@@ -89,7 +105,15 @@ runs:
           gate)
             sarif=()
             while IFS= read -r f; do [ -n "$f" ] && sarif+=(--sarif "$f"); done <<< "$SW_SARIF"
-            deployvouch gate --plan "$SW_PLAN" --policy "$SW_POLICY" "${sarif[@]}" --report .deployvouch/gate-report.md --outputs "$GITHUB_OUTPUT"
+            what=(--plan "$SW_PLAN")
+            if [ -n "$SW_MANIFESTS" ]; then
+              what=()
+              while IFS= read -r f; do [ -n "$f" ] && what+=(--manifests "$f"); done <<< "$SW_MANIFESTS"
+              while IFS= read -r f; do [ -n "$f" ] && what+=(--previous "$f"); done <<< "$SW_PREVIOUS"
+              [ -n "$SW_NAMESPACE" ] && what+=(--namespace "$SW_NAMESPACE")
+              [ -n "$SW_KUBE_CONTEXT" ] && what+=(--context "$SW_KUBE_CONTEXT")
+            fi
+            deployvouch gate "${what[@]}" --policy "$SW_POLICY" "${sarif[@]}" --report .deployvouch/gate-report.md --outputs "$GITHUB_OUTPUT"
             code=$?
             cat .deployvouch/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
             if [ "$SW_COMMENT" = "true" ] && [ -n "$SW_PR" ] && [ -s .deployvouch/gate-report.md ]; then

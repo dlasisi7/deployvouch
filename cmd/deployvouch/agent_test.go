@@ -231,3 +231,102 @@ func TestAgentCheckPolicyTheAgentEdited(t *testing.T) {
 	}
 	agentPolicy, agentPolicyRef = "", ""
 }
+
+func TestAgentCheckKubernetes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake kubectl is a shell script")
+	}
+	bin, work := t.TempDir(), t.TempDir()
+	live := filepath.Join(work, "live.json")
+	os.WriteFile(live, []byte(`{"apiVersion":"v1","kind":"List","items":[
+	 {"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"default"},"spec":{"replicas":2,"template":{"spec":{"containers":[{"name":"web","image":"nginx:1.27"}]}}}},
+	 {"apiVersion":"v1","kind":"Service","metadata":{"name":"web","namespace":"default"},"spec":{"type":"ClusterIP","ports":[{"port":80}]}}]}`), 0o644)
+	// A stand-in for kubectl: it reads the cluster from live.json, refuses dry runs, and builds kustomize dirs from app.yaml.
+	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\ncase \"$1\" in\nconfig) echo default;;\nget) cat \""+live+"\";;\nkustomize) cat \"$2/app.yaml\";;\n*) echo refused >&2; exit 1;;\nesac\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", "")
+	t.Setenv("DEPLOYVOUCH_ACTOR", "")
+	deploy := func(extra string) string {
+		return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec:\n  replicas: 2\n  template:\n    spec:\n      " + extra + "containers: [{name: web, image: \"nginx:1.28\"}]\n"
+	}
+	os.WriteFile(filepath.Join(work, "safe.yaml"), []byte(deploy("")), 0o644)
+	os.WriteFile(filepath.Join(work, "risky.yaml"), []byte(deploy("hostNetwork: true\n      ")), 0o644)
+	os.WriteFile(filepath.Join(work, "public.yaml"), []byte("apiVersion: v1\nkind: Service\nmetadata: {name: web}\nspec: {type: LoadBalancer, ports: [{port: 80}]}\n"), 0o644)
+	os.MkdirAll(filepath.Join(work, "kz"), 0o755)
+	os.WriteFile(filepath.Join(work, "kz", "app.yaml"), []byte(deploy("hostNetwork: true\n      ")), 0o644)
+	os.WriteFile(filepath.Join(work, "ns.yaml"), []byte("apiVersion: v1\nkind: Namespace\nmetadata: {name: prod}\n"), 0o644)
+	os.MkdirAll(filepath.Join(work, "withvalues"), 0o755)
+	os.WriteFile(filepath.Join(work, "withvalues", "app.yaml"), []byte(deploy("")), 0o644)
+	os.WriteFile(filepath.Join(work, "withvalues", "values.yaml"), []byte("apiVersion: v1\nkind: Namespace\nmetadata: {name: prod}\n"), 0o644)
+
+	for _, c := range []struct{ command, want, says string }{
+		{"kubectl get pods -n default", "", ""},
+		{"kubectl rollout status deploy/web", "", ""},
+		{"kubectl apply -f safe.yaml", "", ""},
+		{"kubectl apply -f risky.yaml", "ask", "SW011"},
+		{"kubectl -n default apply -f public.yaml", "ask", "SW005"},
+		{"kubectl apply -k kz", "ask", "SW011"},
+		{"kubectl apply -f risky.yaml --dry-run=client", "", ""},
+		{"kubectl apply -f -", "ask", "standard input"},
+		{"kubectl apply --prune -f safe.yaml -l app=web", "ask", "--prune"},
+		{"cp other.yaml safe.yaml && kubectl apply -f safe.yaml", "deny", "on its own"},
+		{"./kubectl apply -f safe.yaml", "ask", "not the kubectl on the PATH"},
+		{"kubectl delete pod web-1", "ask", "kubectl delete"},
+		{"kubectl delete ns payments", "deny", "ns"},
+		{"kubectl delete pvc,svc data", "deny", "pvc"},
+		{"kubectl delete persistentvolumeclaim/data", "deny", "persistentvolumeclaim"},
+		{"kubectl delete deploy --all", "deny", "every object"},
+		{"kubectl scale deploy web --replicas=0", "ask", "changes the cluster directly"},
+		{"kubectl exec web -- rm -rf /", "ask", "changes the cluster directly"},
+		{"helm list -A", "", ""},
+		{"helm template shop ./chart", "", ""},
+		{"helm upgrade --install shop ./chart -f prod.yaml", "ask", "helm template"},
+		{"helm uninstall shop", "deny", "helm uninstall"},
+		{`bash -c "kubectl delete ns payments"`, "ask", "can't read"},
+		{"echo web | xargs kubectl delete pod", "ask", "can't read"},
+		{"grep -r kubectl docs/", "", ""},
+		{"kubectl --cache-dir get delete namespace prod", "ask", "--cache-dir"},
+		{"helm --repository-cache list uninstall prod", "ask", "--repository-cache"},
+		{"helm uninstall prod-db --dry-run=false", "deny", "helm uninstall"},
+		{"kubectl delete ns prod --dry-run=server", "", ""},
+		{"kubectl auth reconcile -f rbac.yaml", "ask", "changes the cluster directly"},
+		{"kubectl auth can-i delete pods", "", ""},
+		{"KUBECONFIG=~/.kube/prod kubectl apply -f safe.yaml", "ask", "can't read"},
+		{"kubectl --server https://prod:6443 --token t apply -f safe.yaml", "ask", "server or identity"},
+		{"kubectl apply -R -f kz", "ask", "subfolders"},
+		{"kubectl apply --force -f safe.yaml", "ask", "re-creates"},
+		{"kubectl delete all -l app=db", "deny", "all"},
+		{"kubectl delete -f ns.yaml", "deny", "Namespace"},
+		{"kubectl delete -f safe.yaml", "ask", "kubectl delete"},
+		{"kubectl delete -k kz", "deny", "kustomization"},
+		{"pip install requests", "", ""},
+		{"$PYTHON -m pip install x", "", ""},
+		{"cd charts/helm-values && ls $(pwd)", "", ""},
+		{"kubectl delete ns prod --cache-dir --dry-run=server", "ask", "--cache-dir"},
+		{"helm uninstall prod-db --repository-cache --dry-run", "ask", "--repository-cache"},
+		{"kubectl auth --cache-dir can-i reconcile -f rbac.yaml", "ask", "--cache-dir"},
+		{"kubectl rollout --cache-dir status undo deploy/web", "ask", "--cache-dir"},
+		{"kubectl get pods --sort-by .metadata.name", "", ""},
+		{"KUBECTL scale deploy web --replicas=0", "ask", "changes the cluster directly"},
+		{"Helm upgrade prod ./chart", "ask", "helm template"},
+		{"kubectl apply --cache-dir='/tmp/a>' --filename=risky.yaml -f public.yaml", "ask", "SW011"},
+		{"kubectl proxy", "ask", "changes the cluster directly"},
+		{"kubectl apply -f withvalues", "ask", "values.yaml"},
+		{"kubectl delete -f withvalues", "deny", "can't read"},
+		{"kubectl delete -R -f kz", "deny", "subfolders"},
+		{"export KUBECONFIG=~/.kube/prod && kubectl apply -f safe.yaml", "ask", "can't read"},
+		{"kubectl cnpg destroy prod-db 1 --dry-run", "ask", "does not know"},
+		{"kubectl apply -f risky.yaml --dry-run=server", "", ""},
+		{"KUBECONFIG=/x/config; export KUBECONFIG; kubectl apply -f safe.yaml", "ask", "can't read"},
+		{"declare -x KUBECONFIG=/x/config; kubectl apply -f safe.yaml", "deny", "can't read"},
+	} {
+		var out bytes.Buffer
+		if code := cmdAgentCheck(nil, hookEvent(c.command, work), &out); code != exitOK {
+			t.Errorf("%q: exit %d", c.command, code)
+		}
+		got, why := decision(t, out.String())
+		if got != c.want || !strings.Contains(why, c.says) {
+			t.Errorf("%q: got %q (%q), want %q containing %q", c.command, got, why, c.want, c.says)
+		}
+	}
+}
