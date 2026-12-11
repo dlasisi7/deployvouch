@@ -9,7 +9,7 @@ More and more infrastructure changes are made by AI agents, pipelines and script
 
 DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes a signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Status: v0.7. The gate reads AWS, GCP, Azure and Kubernetes plans. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Status: v0.8. The gate reads Terraform and OpenTofu plans for AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
@@ -223,6 +223,8 @@ terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
 deployvouch gate --plan plan.json
 ```
+
+OpenTofu works the same way: `tofu plan -out=tfplan` and `tofu show -json tfplan > plan.json`.
 
 ```
 deployvouch gate: DENY (create 7, update 0, replace 0, destroy 0)
