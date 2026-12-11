@@ -235,6 +235,33 @@ deployvouch gate: DENY (create 7, update 0, replace 0, destroy 0)
 
 An **allow** means no enabled rule found a change that needs review. It is a statement about these rules and this policy, not a guarantee that the change is safe.
 
+### Kubernetes YAML
+
+Most Kubernetes changes ship as YAML through `kubectl apply`, Kustomize or Helm, not Terraform. The gate reads those too. It compares the new YAML with what the cluster runs now and judges only what the change newly does, with the same rules:
+
+```sh
+deployvouch gate --manifests app.yaml                      # kubectl apply -f app.yaml
+kubectl kustomize overlays/prod | deployvouch gate --manifests -
+helm template shop ./chart -f prod.yaml --skip-tests > new.yaml
+helm get manifest shop > old.yaml
+deployvouch gate --manifests new.yaml --previous old.yaml  # helm upgrade
+```
+
+```
+deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
+  [REVIEW] SW011 Deployment/default/web (update): This workload reaches past its container into the node it runs on. It gets a privileged container (web), the node's network (host_network).
+  [REVIEW] SW012 Deployment/default/web (update): spec.replicas goes from 2 to 0, so nothing is left running.
+  [REVIEW] SW001 Namespace/payments (delete): This destroys a Kubernetes namespace (and everything in it). Anything stored in it can be lost.
+  [REVIEW] SW001 PersistentVolumeClaim/default/data (delete): This destroys a Kubernetes volume claim. Anything stored in it can be lost.
+  [REVIEW] SW005 Service/default/web (update): This LoadBalancer Service has no source range limit and no internal annotation, so the cloud gives it a public address open to everyone.
+```
+
+- It reads the cluster with your current kubectl context, or `--context` and `--namespace`, and asks the API server for a dry run of the apply (`kubectl apply --dry-run=server`). The dry run shows exactly what the object becomes, including settings the change removes, so it needs the same permissions as the deploy. If the cluster refuses, the gate says so and works the result out itself. Add `--server-side` when you deploy with server-side apply.
+- `--previous` is the YAML deployed last time. An object in it that the new YAML drops is deleted, as `helm upgrade` and `kubectl apply --prune` do, and a setting it had that the new YAML drops is removed. Without it, nothing is judged as deleted. For Helm, always pass it.
+- Without a cluster, pass `--live` with saved `kubectl get -o json` output. The gate then sees what the YAML sets but can't always see what it removes, and says so. It never judges without the cluster's state, because every object would look new.
+- Use `helm template --skip-tests`: `helm get manifest` leaves out test hooks, so they would look new.
+- Kinds the rules read: namespaces, volume claims, persistent volumes, secrets, CRDs, roles and bindings, Services, Ingresses, NetworkPolicies, admission webhooks and workloads. Any other kind is listed as having no rule of its own.
+
 ### Bring your own scanner
 
 The built-in rules are aimed at destructive and exposing changes, and they only know the resource types listed below. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
