@@ -1,4 +1,4 @@
-# What the cluster runs now (kubectl get -f example.yaml -o yaml, trimmed).
+# Running now (kubectl get -o yaml)
 apiVersion: apps/v1
 kind: Deployment
 metadata:

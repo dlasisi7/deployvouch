@@ -63,6 +63,8 @@ const mark = active => { for (const b of document.querySelectorAll('#run, #own, 
 // Draws the eye to the box that just changed.
 const nudge = el => { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); };
 let touched = false;
+// The example's running state is written to show the change, so the note about removals doesn't apply to it.
+let exampleLive = false;
 const where = () => matchMedia('(max-width:860px)').matches ? 'below' : 'on the right';
 // A big file is kept here and not put in the box, which would freeze the page.
 let held = null;
@@ -76,6 +78,7 @@ function setPlan(text) {
   $('plan').scrollTop = 0;
 }
 const planText = () => (held ? held.text : $('plan').value).trim();
+$('live').addEventListener('input', () => { exampleLive = false; });
 // Text that replaces the whole box is new YAML, so running state pasted for the old one no longer fits.
 $('plan').addEventListener('paste', () => {
   const box = $('plan');
@@ -86,6 +89,7 @@ $('plan').addEventListener('paste', () => {
 });
 $('plan').addEventListener('input', () => {
   touched = true;
+  exampleLive = false;
   if (held) setPlan($('plan').value);
   mark($('run'));
   $('status').textContent = 'Press Run the check when you are ready.';
@@ -125,7 +129,7 @@ async function runGate(done) {
     render(out);
     const fresh = !k8s ? '' : !live ? ' Nothing was added for what is running now, so every object was judged as new.'
       : out.unmatched_live ? ' None of these objects matched what is running now, so every one was judged as new. Check the names and namespaces.'
-      : out.unseen ? ' Settings the YAML removes can\'t be seen here, only what it sets. The command line sees removals by asking the cluster.' : '';
+      : out.unseen && !exampleLive ? ' Settings the YAML removes can\'t be seen here, only what it sets. The command line sees removals by asking the cluster.' : '';
     $('status').textContent = (typeof done === 'string' ? done : `Checked your ${k8s ? 'YAML' : 'plan'}. The result is ${where()}.`) + fresh;
     nudge($('result'));
   } catch (e) {
@@ -140,6 +144,7 @@ $('run').addEventListener('click', () => runGate());
 
 $('own').addEventListener('click', () => {
   turn++;
+  exampleLive = false;
   touched = true;
   setPlan('');
   $('live').value = '';
@@ -171,6 +176,7 @@ async function loadExample(btn, auto) {
     setPlan(text);
     $('live').value = live;
     $('livebox').open = !!live;
+    exampleLive = !!live;
     $('plan').scrollTop = 0;
     mark(btn);
   } catch {
