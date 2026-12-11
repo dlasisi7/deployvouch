@@ -263,6 +263,10 @@ deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
 - In CI, give the job kubectl access to the cluster and set `manifests` on the GitHub Action (one path per line, plus `previous`, `namespace` and `kube-context`), or `DEPLOYVOUCH_MANIFESTS` on the GitLab template ([docs/gitlab.md](docs/gitlab.md#kubernetes-yaml)). The container image includes kubectl.
 - Kinds the rules read: namespaces, volume claims, persistent volumes, secrets, CRDs, roles and bindings, Services, Ingresses, NetworkPolicies, admission webhooks and workloads. Any other kind is listed as having no rule of its own.
 
+### How it does on real plans
+
+On 19,523 Terraform plans posted in public pull requests, the gate flagged all 1,304 risky changes a script labelled, and none of the 1,036 plans that only changed tags, descriptions or placeholders. [docs/benchmark.md](docs/benchmark.md) has the tables, the limits, and how to rerun it.
+
 ### Bring your own scanner
 
 The built-in rules are aimed at destructive and exposing changes, and they are written for the resource types listed below; other types are only read for settings with a common name. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:

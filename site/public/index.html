@@ -216,7 +216,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="kicker">Try it</div>
     <h2>Run the gate on your own change, right here</h2>
     <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>) or your Kubernetes YAML, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
-    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
+    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
