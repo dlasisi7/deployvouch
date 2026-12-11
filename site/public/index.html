@@ -50,12 +50,12 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--blu
 .facts{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:var(--muted);font-size:13px}
 .facts span::before{content:"✓ ";color:var(--accent)}
 .term{background:var(--code);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px -24px rgba(0,0,0,.6);overflow:hidden}
-.term .bar{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:#0c1220;color:#7f8bab;font-size:12px}
+.term .bar{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:#0c1220;color:#7f8bab;font-size:12px;line-height:normal}
 .term .bar i{width:10px;height:10px;border-radius:50%;background:#2a3554}
 .term .bar span{margin-left:8px;font-family:ui-monospace,Menlo,monospace}
 .term .bar button{margin-left:auto;background:none;border:0;color:#7f8bab;font:inherit;cursor:pointer}
 .term .bar button:hover{color:#fff}
-.term pre{margin:0;border-radius:0;background:none;min-height:292px;font-size:12.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.term pre{margin:0;border-radius:0;background:none;min-height:292px;font-size:var(--code-size);line-height:var(--code-lh);white-space:pre-wrap;word-break:break-word}
 .t-dim{color:#7f8bab}.t-ok{color:#56dba6}.t-bad{color:#ff8092}.t-warn{color:#ffc46b}.t-cmd{color:#fff}
 .cursor{display:inline-block;width:7px;height:14px;background:#cdd6f4;vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
@@ -81,7 +81,8 @@ h2{font-size:clamp(21px,2.6vw,27px);letter-spacing:-.4px;font-weight:700;margin:
 .card li::before{content:"";position:absolute;left:2px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--blue)}
 pre,code,textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 code{font-size:.88em;background:var(--soft);padding:1px 6px;border-radius:5px}
-pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:12.5px;line-height:1.6;margin:0}
+:root{--code-size:12.5px;--code-lh:1.6}
+pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:var(--code-size);line-height:var(--code-lh);margin:0}
 .code{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--code);margin-bottom:10px}
 .code .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 14px;border-bottom:1px solid #1b2440;background:#0c1220;color:#7f8bab;font:12px ui-monospace,Menlo,monospace}
 .code .copy{background:none;border:0;border-radius:8px;color:#93a0bd;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}.code .copy svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -115,12 +116,12 @@ details.live{margin-top:10px}details.live summary{cursor:pointer;font-size:13px;
 #plan,#live{white-space:pre;overflow-wrap:normal;overflow-x:auto}
 .code.input{margin:0}
 .code.input .bar{padding:9px 14px}
-.code.input textarea{display:block;border:0;border-radius:0;background:none;font-size:12px;line-height:1.6;padding:12px;min-height:320px}
+.code.input textarea{display:block;border:0;border-radius:0;background:none;font-size:var(--code-size);line-height:var(--code-lh);padding:12px;min-height:320px}
 .code.input:focus-within{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:1px}
 @supports selector(:has(*)){.code.input textarea:focus,.code.input textarea.drop{outline:none}.code.input:has(textarea.drop){outline:2px dashed var(--accent);outline-offset:2px}}
 details.live .code.input{margin-top:8px}
 details.live .code.input textarea{min-height:200px}
-@media (max-width:860px){.code.input textarea{font-size:12px;min-height:360px}details.live .code.input textarea{min-height:240px}}
+@media (max-width:860px){.code.input textarea{min-height:360px}details.live .code.input textarea{min-height:240px}}
 
 @media (prefers-reduced-motion:reduce){.nudge{animation:none}}
 .steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.steps button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}.steps button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -154,7 +155,7 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:12px;padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
