@@ -385,7 +385,7 @@ func gatePlan(c tfCall) verdict {
 			return verdict{"ask", fmt.Sprintf("This runs %s, not the %s on the PATH, so DeployVouch can't be sure the plan it reads is the one that is applied. A person should confirm it.", c.bin, filepath.Base(c.bin))}
 		}
 	}
-	cmd := exec.Command(trusted, "show", "-json", planFile)
+	cmd := exec.Command(trusted, "show", "-json", "-no-color", planFile)
 	cmd.Dir = c.dir
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -393,6 +393,12 @@ func gatePlan(c tfCall) verdict {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = err.Error()
+		}
+		for _, line := range strings.Split(msg, "\n") {
+			if l := strings.Trim(line, " │╷╵"); strings.HasPrefix(l, "Error:") {
+				msg = strings.TrimSpace(strings.TrimPrefix(l, "Error:"))
+				break
+			}
 		}
 		if i := strings.IndexByte(msg, '\n'); i > 0 {
 			msg = msg[:i]

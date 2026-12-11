@@ -88,13 +88,13 @@ $('plan').addEventListener('input', () => {
   touched = true;
   if (held) setPlan($('plan').value);
   mark($('run'));
-  $('status').textContent = 'Press Check my plan when you are ready.';
+  $('status').textContent = 'Press Run the check when you are ready.';
 });
 
 async function runGate(done) {
   const text = planText();
   if (!text) {
-    $('status').textContent = 'The box above is empty. Paste your plan into it, or press an example button.';
+    $('status').textContent = 'The box above is empty. Paste your plan or YAML into it, or press an example button.';
     $('result').innerHTML = EMPTY;
     $('plan').focus();
     nudge($('plan'));
@@ -130,7 +130,7 @@ async function runGate(done) {
     nudge($('result'));
   } catch (e) {
     $('status').textContent = '';
-    $('result').innerHTML = `<p class="error">Something went wrong reading that plan: ${esc(e.message)}</p>`;
+    $('result').innerHTML = `<p class="error">Something went wrong reading that input: ${esc(e.message)}</p>`;
   } finally {
     busy(false);
   }
@@ -145,7 +145,7 @@ $('own').addEventListener('click', () => {
   $('live').value = '';
   $('result').innerHTML = EMPTY;
   mark($('own'));
-  $('status').textContent = 'Paste your plan into the box above, then press Check my plan.';
+  $('status').textContent = 'Paste your plan or YAML into the box above, then press Run the check.';
   $('plan').focus();
   nudge($('plan'));
 });
@@ -337,6 +337,32 @@ const WALK = [
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
+// reserve gives a terminal the height of its tallest output before it types, so the page below
+// never moves while someone is reading or using it.
+function tallest(el, fill, items) {
+  const probe = el.cloneNode(false);
+  probe.removeAttribute('id');
+  Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', minHeight: '0',
+    height: 'auto', maxHeight: 'none', overflowY: 'visible', boxSizing: 'border-box', width: el.getBoundingClientRect().width + 'px' });
+  el.parentNode.append(probe);
+  let max = 0;
+  for (const item of items) {
+    fill(probe, item);
+    max = Math.max(max, probe.offsetHeight);
+  }
+  probe.remove();
+  return max;
+}
+function reserve(el, outputs) {
+  const full = tallest(el, (p, lines) => { p.textContent = lines.map(l => l[1]).join('\n') + '\n'; }, outputs);
+  // On a small screen the longest output would leave a tall empty box, so it scrolls inside instead.
+  const h = Math.min(full, Math.max(320, Math.round(innerHeight * 0.55)));
+  Object.assign(el.style, { minHeight: h + 'px', height: h + 'px', overflowY: h < full ? 'auto' : '' });
+}
+function reserveText(el, texts) {
+  el.style.minHeight = tallest(el, (p, t) => { p.textContent = t; }, texts) + 'px';
+}
+
 // Types the lines into el. Resolves false if alive() turns false part way.
 async function typeOut(el, lines, alive) {
   el.textContent = '';
@@ -344,14 +370,17 @@ async function typeOut(el, lines, alive) {
     const line = document.createElement('span');
     if (cls) line.className = 't-' + cls;
     el.append(line, '\n');
+    el.scrollTop = el.scrollHeight;
     if (cls === 'cmd' && !still()) {
       for (const ch of text) {
         if (!alive()) return false;
         line.textContent += ch;
+        el.scrollTop = el.scrollHeight;
         await pause(22);
       }
     } else {
       line.textContent = text;
+      el.scrollTop = el.scrollHeight;
     }
     if (!still()) await pause(wait);
     if (!alive()) return false;
@@ -385,7 +414,6 @@ async function playWalk(i, auto) {
   for (; i < WALK.length; i++) {
     tabs.forEach((b, n) => b.setAttribute('aria-pressed', n === i));
     $('say').textContent = WALK[i].say;
-    $('walk').style.minHeight = $('walk').offsetHeight + 'px';
     if (!await typeOut($('walk'), WALK[i].lines, () => run === walkRun)) return;
     if (!auto || still()) return;
     await pause(2600);
@@ -393,6 +421,14 @@ async function playWalk(i, auto) {
   }
 }
 $('walkreplay').addEventListener('click', () => { seen?.disconnect(); playWalk(0, true); });
+function reserveAll() {
+  reserve($('demo'), [DEMO]);
+  reserve($('walk'), WALK.map(w => w.lines));
+  reserveText($('say'), WALK.map(w => w.say));
+}
+reserveAll();
+let resized;
+addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(reserveAll, 150); });
 playWalk(0, false);
 let seen;
 if ('IntersectionObserver' in window) {

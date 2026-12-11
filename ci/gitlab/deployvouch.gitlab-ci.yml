@@ -77,7 +77,7 @@
             echo "This merge request has too many comments to find the earlier report, so no new one was posted. The report is in the job log."
           fi
           { printf '%s\n' "$marker"; cat .deployvouch/gate-report.md
-            printf '\n<sub>Checked by [DeployVouch](https://deployvouch.com?from=mr-comment), an open-source gate for Terraform plans.</sub>\n'
+            printf '\n<sub>Checked by [DeployVouch](https://deployvouch.com?from=mr-comment), an open-source gate for Terraform plans and Kubernetes YAML.</sub>\n'
           } | jq -Rs '{body: .}' > .deployvouch/note.json
           send() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "$auth" -H "Content-Type: application/json" --data @.deployvouch/note.json "$2"; }
           status=""

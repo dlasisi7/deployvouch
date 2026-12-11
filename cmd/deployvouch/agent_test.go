@@ -110,7 +110,7 @@ func TestAgentCheckHook(t *testing.T) {
 	}
 	bin := t.TempDir()
 	// A stand-in for terraform: `show -json FILE` prints FILE, which is already plan JSON.
-	os.WriteFile(filepath.Join(bin, "terraform"), []byte("#!/bin/sh\n[ \"$1\" = show ] && exec cat \"$3\"\necho no >&2; exit 1\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "terraform"), []byte("#!/bin/sh\nif [ \"$1\" = show ]; then for a; do f=\"$a\"; done; exec cat \"$f\"; fi\necho no >&2; exit 1\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("DEPLOYVOUCH_SIGNING_KEY", "")
 	t.Setenv("DEPLOYVOUCH_ACTOR", "")
@@ -186,7 +186,7 @@ func TestAgentCheckPolicyTheAgentEdited(t *testing.T) {
 		t.Skip("the fake terraform is a shell script")
 	}
 	bin := t.TempDir()
-	os.WriteFile(filepath.Join(bin, "terraform"), []byte("#!/bin/sh\n[ \"$1\" = show ] && exec cat \"$3\"\nexit 1\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "terraform"), []byte("#!/bin/sh\nif [ \"$1\" = show ]; then for a; do f=\"$a\"; done; exec cat \"$f\"; fi\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("DEPLOYVOUCH_ACTOR", "")
 	work := t.TempDir()
@@ -272,9 +272,9 @@ func TestAgentCheckKubernetes(t *testing.T) {
 		{"cp other.yaml safe.yaml && kubectl apply -f safe.yaml", "deny", "on its own"},
 		{"./kubectl apply -f safe.yaml", "ask", "not the kubectl on the PATH"},
 		{"kubectl delete pod web-1", "ask", "kubectl delete"},
-		{"kubectl delete ns payments", "deny", "ns"},
-		{"kubectl delete pvc,svc data", "deny", "pvc"},
-		{"kubectl delete persistentvolumeclaim/data", "deny", "persistentvolumeclaim"},
+		{"kubectl delete ns payments", "deny", "Deleting a namespace"},
+		{"kubectl delete pvc,svc data", "deny", "persistent volume claim"},
+		{"kubectl delete persistentvolumeclaim/data", "deny", "persistent volume claim"},
 		{"kubectl delete deploy --all", "deny", "every object"},
 		{"kubectl scale deploy web --replicas=0", "ask", "changes the cluster directly"},
 		{"kubectl exec web -- rm -rf /", "ask", "changes the cluster directly"},
@@ -295,7 +295,7 @@ func TestAgentCheckKubernetes(t *testing.T) {
 		{"kubectl --server https://prod:6443 --token t apply -f safe.yaml", "ask", "server or identity"},
 		{"kubectl apply -R -f kz", "ask", "subfolders"},
 		{"kubectl apply --force -f safe.yaml", "ask", "re-creates"},
-		{"kubectl delete all -l app=db", "deny", "all"},
+		{"kubectl delete all -l app=db", "deny", "Deleting a set of objects"},
 		{"kubectl delete -f ns.yaml", "deny", "Namespace"},
 		{"kubectl delete -f safe.yaml", "ask", "kubectl delete"},
 		{"kubectl delete -k kz", "deny", "kustomization"},

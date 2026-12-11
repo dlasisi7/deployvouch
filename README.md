@@ -1,15 +1,15 @@
 # DeployVouch
 
-Stop your AI agent from running `terraform apply` on a plan nobody checked, and prove the change really landed.
+Stop your AI agent from applying a Terraform plan or Kubernetes change nobody checked, and prove the change really landed.
 
-More and more infrastructure changes are made by AI agents, pipelines and scripts. They fail in two quiet ways:
+AI agents, pipelines and scripts now make many infrastructure changes. They fail in two quiet ways:
 
 1. **They apply something dangerous.** An agent runs `terraform apply` or `destroy` on a plan that drops a database or opens a port to the internet, and nobody read the plan.
 2. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add their own version of this: a final message that says the work is done when it isn't.
 
 DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes a signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Status: v0.8. The gate reads Terraform and OpenTofu plans for AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Status: v0.9. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
@@ -21,7 +21,7 @@ That recording is [examples/demo-k8s](examples/demo-k8s), run against a throwawa
 |---|---|---|
 | `deployvouch run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
 | `deployvouch verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
-| `deployvouch gate` | Before apply | Reads a real Terraform plan, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
+| `deployvouch gate` | Before apply | Reads a Terraform or OpenTofu plan, or Kubernetes YAML, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
 | `deployvouch receipt verify` | Anytime | Checks a receipt's signature. |
 
 ## Install
@@ -214,7 +214,7 @@ Keep the signing key in a CI secret that only the checking job can read. The pub
 
 Set `DEPLOYVOUCH_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
 
-Receipts from v0.1 used a different format and are not read by v0.2.
+
 
 ## The gate
 
@@ -265,7 +265,7 @@ deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
 
 ### Bring your own scanner
 
-The built-in rules are aimed at destructive and exposing changes, and they only know the resource types listed below. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
+The built-in rules are aimed at destructive and exposing changes, and they are written for the resource types listed below; other types are only read for settings with a common name. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:
 
 ```sh
 checkov -f plan.json -o sarif --output-file-path .   # or trivy config --format sarif
@@ -296,7 +296,7 @@ A scanner `error` needs a review by default; warnings and notes are recorded but
 | SW016 | info | A resource dropped from state without being destroyed (a `removed` block, or `terraform state rm` shown in the plan as `forget`). Shown as a notice. |
 | SW017 | review | Sign-in loosened on any resource type: IAM database authentication or client certificates turned off, local or basic authentication turned on, an authorization type set to `NONE`. |
 | SW018 | review | A GitHub branch protection rule or ruleset removed or weakened: fewer required approvals, required status checks emptied, `enforce_admins` off, force pushes or deletions allowed, enforcement no longer active, or bypass actors added. |
-| SW019 | info | A Kubernetes workload whose container image newly uses a tag that moves: `:latest`, or no tag at all. A restart can then pull a different image than the one reviewed. An image pinned by version or digest passes, and one that already used `latest` is not flagged again. Shown as a notice, because a third of the public plans with Kubernetes workloads do this; set it to `review` in your policy to require pinned images. |
+| SW019 | info | A Kubernetes workload whose container image newly uses a tag that moves: `:latest`, or no tag at all. A restart can then pull a different image than the one reviewed. An image pinned by version or digest passes, and one that already used `latest` is not flagged again. Shown as a notice, because many public plans with Kubernetes workloads do this; set it to `review` in your policy to require pinned images. |
 
 Only rules that a change newly triggers count. An open rule that was already there is not flagged again on an unrelated update. A replaced resource is treated as new.
 
@@ -352,7 +352,7 @@ In CI, read the policy from the target branch with `--policy-ref`. Otherwise a c
 `deployvouch agent-check` stops a coding agent from changing infrastructure that nobody checked. It runs before every shell command the agent sends, and only acts on Terraform, OpenTofu, kubectl and Helm:
 
 - `terraform apply tfplan` with a saved plan, run as a command on its own: the gate checks that exact plan first. A pass lets the command run as usual. A plan that needs review asks you in the agent's permission prompt, with the findings. A denied plan is refused, and the agent is told why.
-- `terraform apply` with no saved plan, `terraform destroy`, and an apply that comes after another command in the same line (which could change the plan file between the check and the apply): refused, with what to run instead.
+- `terraform apply` with no saved plan, `terraform destroy`, and an apply that comes after a command in the same line that could change the plan file between the check and the apply (anything but printing, `export`, `cd` and cloud sign-in): refused, with what to run instead.
 - Terragrunt across many modules (`run-all apply`, `run --all apply`, `stack run apply`, `apply-all`): refused. The same with `plan` or `validate` is allowed.
 - `state rm`, `state mv`, `state push`, `import`, `taint`, `untaint`, `refresh`, `workspace delete`, `force-unlock` and `terraform test` (which creates real infrastructure): asks you, because there is no plan to check.
 - Terraform run in a form it can't read with certainty, such as inside `$(...)`, a loop, `eval`, `bash -c`, `xargs`, or with `PATH` or `TF_CLI_ARGS` set on the command: asks you. It reads plain commands, `cd`, `-chdir` and plain `sudo`, `env` and `time`, and fails closed on the rest.
@@ -388,6 +388,10 @@ The agent can edit files in its working tree, including `deployvouch.yaml`, and 
 For another agent or a wrapper script, pass the command: `deployvouch agent-check --command "terraform apply tfplan" --dir infra`. It prints the reason and exits 0, 2 or 3 like `gate`.
 
 It stops an agent from making a careless or unchecked change, such as applying without a plan or destroying the wrong stack. It does not stop an agent that is working to get around it: an agent that can write files, programs and git refs in its workspace can defeat any check that runs in that workspace. It also reads only the command the agent sends, so Terraform run inside a script or a Makefile target is not seen. For a hard limit, keep production credentials out of the agent's reach and let it plan only. In a non-interactive run, a command that needs your approval is refused, since nobody is there to answer.
+
+## Pipelines
+
+[docs/pipelines.md](docs/pipelines.md) shows the gate in GitHub Actions, GitLab CI (including shared templates and CI/CD components), Jenkins, Azure DevOps, Bitbucket Pipelines, CircleCI and any other CI, for one module or many, and for Kubernetes YAML.
 
 ## GitHub Actions
 
@@ -444,7 +448,6 @@ These tools already plan on every pull request. [docs/integrations.md](docs/inte
 - Receipt export to OSCAL assessment results for compliance tools
 - Registering receipts with a transparency log (SCITT)
 - Live-state checks for Azure (the gate already reads Azure plans)
-- Posting the gate report as a pull request comment
 
 ## Contributing
 

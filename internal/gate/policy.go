@@ -78,6 +78,11 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 	if err := yaml.Unmarshal(raw, &top); err != nil {
 		return pol, fmt.Errorf("%s: %w", path, err)
 	}
+	var keys map[string]interface{}
+	yaml.Unmarshal(raw, &keys)
+	if top.Gate.Kind == 0 && len(keys) > 0 {
+		fmt.Fprintf(os.Stderr, "deployvouch: warning: %s has no gate: section, so the default policy applies\n", path)
+	}
 	if top.Gate.Kind != 0 {
 		section, err := yaml.Marshal(&top.Gate)
 		if err != nil {
@@ -91,6 +96,26 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 	}
 	if pol.MaxDeletes <= 0 {
 		return pol, fmt.Errorf("%s: max_deletes must be 1 or more (1 asks for a review on any destroy); leave it out for the default of %d", path, DefaultPolicy().MaxDeletes)
+	}
+	known := map[string]bool{}
+	for _, r := range rules {
+		known[r.ID] = true
+	}
+	newer := regexp.MustCompile(`^SW\d{3}$`)
+	for id := range pol.Rules {
+		switch {
+		case known[id] || strings.Contains(id, ":"):
+		case newer.MatchString(id):
+			// A rule from a newer release, in a policy shared with older binaries.
+			fmt.Fprintf(os.Stderr, "deployvouch: warning: %s names rule %s, which this version doesn't have\n", path, id)
+		default:
+			return pol, fmt.Errorf("%s: unknown rule %q (rule IDs look like SW005; run `deployvouch rules` for the list)", path, id)
+		}
+	}
+	for i, w := range pol.Waivers {
+		if w.Rule != "*" && w.Rule != "" && !known[w.Rule] && !strings.Contains(w.Rule, ":") && !newer.MatchString(w.Rule) {
+			return pol, fmt.Errorf("%s: waiver %d names unknown rule %q (run `deployvouch rules` for the list)", path, i+1, w.Rule)
+		}
 	}
 	for id, rc := range pol.Rules {
 		if rc.Severity != "" && rc.Severity != Info && rc.Severity != Review && rc.Severity != Deny {

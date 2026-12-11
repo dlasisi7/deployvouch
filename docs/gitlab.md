@@ -1,6 +1,6 @@
 # Using DeployVouch in GitLab CI
 
-Include the template and add one job after your plan. The job reads the plan, fails on a blocked plan, shows a plan that needs review as a warning, and puts the report on the merge request.
+Include the template and add one job after your plan. The job reads the plan, fails on a blocked plan, shows a plan that needs review as a warning, and puts the report on the merge request. It gates Kubernetes YAML the same way; see [Kubernetes YAML](#kubernetes-yaml).
 
 ```yaml
 include:

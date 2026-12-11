@@ -1,0 +1,53 @@
+# A GitLab CI/CD component. Copy this folder into a components project in your own GitLab, then:
+#
+#   include:
+#     - component: $CI_SERVER_FQDN/your-group/ci-components/deployvouch@1.0.0
+#       inputs:
+#         needs: [plan]
+spec:
+  inputs:
+    job-name:
+      default: deployvouch
+    stage:
+      default: test
+    needs:
+      description: The job that writes plan.json (or the manifests), such as [plan]. Required so the plan reaches this job.
+      type: array
+    plan:
+      default: plan.json
+    manifests:
+      description: Kubernetes YAML to judge instead of a plan, separated by spaces
+      default: ""
+    previous:
+      default: ""
+    namespace:
+      default: ""
+    kube-context:
+      default: ""
+    policy:
+      default: deployvouch.yaml
+    policy-ref:
+      description: A branch to read the policy from, such as $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+      default: ""
+    comment:
+      type: boolean
+      default: true
+    version:
+      default: 0.9.0
+---
+include:
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v$[[ inputs.version ]]/ci/gitlab/deployvouch.gitlab-ci.yml
+
+"$[[ inputs.job-name ]]":
+  extends: .deployvouch-gate
+  stage: $[[ inputs.stage ]]
+  needs: $[[ inputs.needs ]]
+  variables:
+    DEPLOYVOUCH_PLAN: $[[ inputs.plan ]]
+    DEPLOYVOUCH_MANIFESTS: $[[ inputs.manifests ]]
+    DEPLOYVOUCH_PREVIOUS: $[[ inputs.previous ]]
+    DEPLOYVOUCH_NAMESPACE: $[[ inputs.namespace ]]
+    DEPLOYVOUCH_KUBE_CONTEXT: $[[ inputs.kube-context ]]
+    DEPLOYVOUCH_POLICY: $[[ inputs.policy ]]
+    DEPLOYVOUCH_POLICY_REF: $[[ inputs.policy-ref ]]
+    DEPLOYVOUCH_COMMENT: "$[[ inputs.comment ]]"

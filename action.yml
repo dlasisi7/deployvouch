@@ -48,7 +48,7 @@ inputs:
     description: For verify, when the job being checked started (RFC 3339)
     default: ""
   token:
-    description: Token github_comment checks read with. Withheld from the job that run wraps, but the default is the same token the workflow already has.
+    description: Token used by github_comment checks. It is not passed to the command that run wraps. Defaults to the workflow token.
     default: ${{ github.token }}
   version:
     description: Version to install. Defaults to the ref this action was used at.
@@ -127,7 +127,7 @@ runs:
               body="$SW_MARKER
         $report
 
-        <sub>Checked by [DeployVouch](https://deployvouch.com?from=pr-comment), an open-source gate for Terraform plans.</sub>"
+        <sub>Checked by [DeployVouch](https://deployvouch.com?from=pr-comment), an open-source gate for Terraform plans and Kubernetes YAML.</sub>"
               id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$SW_PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$SW_MARKER\")) | .id" 2>/dev/null | head -n 1)
               if [ -n "$id" ]; then
                 gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
