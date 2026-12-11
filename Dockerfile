@@ -7,8 +7,8 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION#v}" -o /out/deployvouch ./cmd/deployvouch
 
 FROM alpine:3.20
-# git lets the gate read the policy from another branch with --policy-ref.
-RUN apk add --no-cache ca-certificates git \
+# git reads the policy from another branch (--policy-ref); curl and jq post GitLab merge request comments.
+RUN apk add --no-cache ca-certificates curl git jq \
 	&& adduser -D -u 10001 deployvouch
 COPY --from=build /out/deployvouch /usr/local/bin/deployvouch
 RUN ln -s deployvouch /usr/local/bin/dv

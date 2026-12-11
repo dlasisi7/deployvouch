@@ -31,3 +31,38 @@ jobs:
       - run: test "$(docker run --rm deployvouch:ci version)" = "deployvouch 0.0.0-ci"
       - name: The install script installs the latest release
         run: DEPLOYVOUCH_INSTALL_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh && "$RUNNER_TEMP/bin/deployvouch" version
+      - name: The GitLab template blocks a risky plan
+        run: |
+          python3 -c 'import yaml; print(yaml.safe_load(open("ci/gitlab/deployvouch.gitlab-ci.yml"))[".deployvouch-gate"]["script"][0])' > "$RUNNER_TEMP/gate.sh"
+          mkdir -p "$RUNNER_TEMP/p" && cp testdata/risky-plan.json "$RUNNER_TEMP/p/plan.json" && chmod -R 777 "$RUNNER_TEMP/p"
+          set +e
+          docker run --rm -v "$RUNNER_TEMP/p:/builds/p" -v "$RUNNER_TEMP/gate.sh:/gate.sh:ro" -w /builds/p --entrypoint sh \
+            -e CI_PROJECT_DIR=/builds/p -e DEPLOYVOUCH_PLAN=plan.json -e DEPLOYVOUCH_POLICY=deployvouch.yaml \
+            -e DEPLOYVOUCH_COMMENT=true -e CI_MERGE_REQUEST_IID=1 deployvouch:ci /gate.sh
+          code=$?
+          set -e
+          test "$code" -eq 2
+          grep -qx DEPLOYVOUCH_DECISION=deny "$RUNNER_TEMP/p/.deployvouch/gate.env"
+          test -x "$RUNNER_TEMP/p/.deployvouch/bin/deployvouch"
+      - name: The GitLab template keeps one merge request comment up to date
+        run: |
+          python3 ci/gitlab/fake-gitlab-api.py &
+          for i in $(seq 50); do curl -sf http://127.0.0.1:8080/notes > /dev/null && break; sleep 0.2; done
+          gate() {
+            mkdir -p "$RUNNER_TEMP/$1" && cp "testdata/$2" "$RUNNER_TEMP/$1/plan.json" && chmod -R 777 "$RUNNER_TEMP/$1"
+            docker run --rm --network host -v "$RUNNER_TEMP/$1:/builds/p" -v "$RUNNER_TEMP/gate.sh:/gate.sh:ro" -w /builds/p --entrypoint sh \
+              -e CI_PROJECT_DIR=/builds/p -e CI_PROJECT_ID=1 -e CI_MERGE_REQUEST_PROJECT_ID=1 -e CI_MERGE_REQUEST_IID=5 \
+              -e CI_JOB_NAME=deployvouch -e CI_API_V4_URL=http://127.0.0.1:8080/api/v4 -e DEPLOYVOUCH_GITLAB_TOKEN="$3" \
+              -e DEPLOYVOUCH_PLAN=plan.json -e DEPLOYVOUCH_POLICY=deployvouch.yaml -e DEPLOYVOUCH_COMMENT=true deployvouch:ci /gate.sh && echo 0 || echo $?
+          }
+          test "$(gate first risky-plan.json test-token | tail -1)" = 2
+          test "$(gate second unknown-plan.json test-token | tail -1)" = 3
+          test "$(gate wrong risky-plan.json wrong-token | tail -1)" = 2
+          curl -s http://127.0.0.1:8080/notes > notes.json
+          jq -e 'length == 2' notes.json
+          jq -e '.[0].body | endswith("not ours")' notes.json
+          jq -e '.[1].author.id == 42 and .[1].edits == 1 and (.[1].body | contains("needs a human"))' notes.json
+          curl -sf -X DELETE "http://127.0.0.1:8080/notes/$(jq '.[1].id' notes.json)"
+          test "$(gate third risky-plan.json test-token | tail -1)" = 2
+          curl -s http://127.0.0.1:8080/notes > notes.json
+          jq -e 'length == 2 and .[1].edits == 0 and (.[1].body | contains("blocked"))' notes.json

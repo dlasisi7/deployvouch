@@ -22,7 +22,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.8.1"
+var version = "0.8.2"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -169,8 +169,8 @@ func cmdGate(args []string, stdout io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if *policyRef == "" && strings.HasPrefix(os.Getenv("GITHUB_EVENT_NAME"), "pull_request") && (len(pol.Waivers) > 0 || len(pol.Overrides()) > 0) {
-		fmt.Fprintln(os.Stderr, "deployvouch: warning: the policy comes from this pull request's own files, so the change can waive its own findings. Set --policy-ref to the target branch.")
+	if *policyRef == "" && reviewPipeline(os.Getenv("GITHUB_EVENT_NAME"), os.Getenv("CI_PIPELINE_SOURCE")) && (len(pol.Waivers) > 0 || len(pol.Overrides()) > 0) {
+		fmt.Fprintln(os.Stderr, "deployvouch: warning: the policy comes from this change's own files, so it can waive its own findings. Set --policy-ref to the target branch.")
 	}
 	for _, name := range []string{*approvedBy, *approveAs} {
 		if strings.ContainsFunc(strings.TrimSpace(name), func(r rune) bool { return r < 0x20 || r == 0x7f }) {
@@ -507,4 +507,16 @@ func oldSettings(env []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// reviewPipeline reports whether CI is checking a proposed change, whose own files could waive its findings.
+func reviewPipeline(githubEvent, gitlabSource string) bool {
+	if strings.HasPrefix(githubEvent, "pull_request") {
+		return true
+	}
+	switch gitlabSource {
+	case "merge_request_event", "external_pull_request_event", "parent_pipeline":
+		return true
+	}
+	return false
 }
