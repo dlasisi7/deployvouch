@@ -1,19 +1,12 @@
-# How the gate does on real public plans
+# How the gate does on real plans
 
-DeployVouch was run on 19,523 real Terraform plans that people and CI bots posted in public pull requests. This page shows what it flagged, what it let through, and how two other open-source plan checkers did on the same plans for context. The scripts that score DeployVouch are in [bench](../bench), so you can rerun them.
+I wanted to know how the gate holds up on plans I didn't write, so I collected Terraform plans that people and CI bots had posted in public pull requests and ran it over all of them. I also ran two other open-source plan checkers on the same plans, to have something to compare against. I've left their names out. They're good tools built with different goals, and this isn't meant as a ranking.
 
-The other tools are not named. They are good projects built for different goals, and this page is not a ranking. Read the limits at the end before quoting any number.
-
-## The plans
-
-- 19,523 plans from 13,195 public GitHub pull requests and issues in 2,807 repositories
-- about 210,000 resource changes: roughly 92,500 AWS, 37,300 Azure, 28,700 Google Cloud and 5,500 Kubernetes, plus Helm, Cloudflare, GitHub and others
-
-Each plan was posted as text and rebuilt into the JSON that `terraform show -json` produces.
+The plans: 19,523 of them, from 13,195 pull requests and issues across 2,807 repositories. That's about 210,000 resource changes, mostly AWS (92,500), Azure (37,300), Google Cloud (28,700) and Kubernetes (5,500), with Helm, Cloudflare, GitHub and others mixed in. They were posted as text, so I rebuilt each one into the JSON that `terraform show -json` gives.
 
 ## Risky changes
 
-A script labelled each resource change for nine kinds of change most teams would want a person to look at. A tool gets credit if it raised that resource above "safe". An opened port or a public setting only counts if it wasn't already open or public.
+I wrote a script that marks nine kinds of change I'd want someone to look at before they're applied. A tool counts as catching one if it flags that resource at all. A port or a public setting only counts when the change opens it, not when it was already open.
 
 | Change | Count | DeployVouch 0.9.1 | Tool A | Tool B |
 |---|---|---|---|---|
@@ -26,13 +19,13 @@ A script labelled each resource change for nine kinds of change most teams would
 | A database given a public endpoint | 22 | 22 | 18 | 0 |
 | A database or volume stored unencrypted | 16 | 16 | 12 | 1 |
 | A full-admin policy | 5 | 5 | 5 | 0 |
-| **All** | **1,304** | **1,304 (100%)** | **785 (60%)** | **972 (75%)** |
+| All | 1,304 | 1,304 (100%) | 785 (60%) | 972 (75%) |
 
-Each tool covers some clouds and kinds of change more deeply than others, so a tool's misses here say as much about its focus as about its quality.
+Each tool goes deeper on some clouds than others, so a gap here is often about what it chose to focus on.
 
 ## Harmless plans
 
-Plans that only do one harmless thing. DeployVouch aims to let these through without asking anyone.
+These plans only do one harmless thing. I want the gate to let them through without bothering anyone.
 
 | Plan | Count | DeployVouch 0.9.1 | Tool A | Tool B |
 |---|---|---|---|---|
@@ -40,36 +33,37 @@ Plans that only do one harmless thing. DeployVouch aims to let these through wit
 | Only changes a description | 38 | 0 | 0 | 38 |
 | Only creates placeholders (random, null, local, time) | 610 | 0 | 0 | 0 |
 
-Tools differ on purpose here. Some put more changes in front of a reviewer, so nothing goes unseen. DeployVouch only stops what needs a person, so reviews stay rare enough to be read.
+This is a choice more than a score. Some tools would rather show a reviewer everything. I went the other way: if the gate asks for a review, it should be worth reading.
 
-## How often each tool stops a plan
+## How often each one stops a plan
 
 | | DeployVouch 0.9.1 | Tool A | Tool B |
 |---|---|---|---|
-| Plans not passed outright | 34% | 5% | 78% |
-| Plans at the tool's top level (deny, or its highest risk levels) | 4% | 4% | 44% |
+| Plans not passed straight through | 34% | 5% | 78% |
+| Plans at its strictest level (blocked, or its highest risk level) | 4% | 4% | 44% |
 
-## Limits
+## What to keep in mind
 
-- **The labels were written by the author of DeployVouch.** The nine changes are ordinary ones, but they are the kind this gate was built for, so its 100% is expected and does not mean it misses nothing. The harmless-plan table and the context from the other tools are the more useful part.
-- **Many of these repositories are tutorials and demos.** Open SSH ports are more common here than in a careful team's plans.
-- **Plans rebuilt from text lose detail.** Posted plan text hides settings that didn't change, so some findings are judged on less than the real plan has.
-- **Credit is per resource.** A tool that flags a resource for a different reason than the label still gets credit.
-- **The other tools do things this page doesn't measure.** It only asks one question of them: did they flag these changes.
-- **One run, one version of each tool.** DeployVouch's column is from 0.9.1; the other tools were run once with their defaults, in a container with no network, in December 2026. Later versions may differ.
+I wrote the labels, and they're the kinds of change I built the gate around, so 100% on them is what you'd expect. It doesn't mean the gate catches everything. The harmless plans are the more telling part.
 
-## Rerun it
+A lot of these repositories are tutorials and demos, so wide-open SSH shows up more than it would in a real team's plans. Rebuilding plans from posted text also loses whatever the text left out, like settings that didn't change.
+
+A tool gets credit for a resource even if it flagged it for a different reason than my label. And the other tools do plenty this doesn't measure; I only asked whether they flagged these changes.
+
+This is one run. DeployVouch is 0.9.1, and the other two ran once with their default settings, offline, in December 2026. Newer versions may do differently.
+
+## Run it yourself
 
 ```sh
 export BENCH_DIR=bench-data
-python3 bench/collect.py     # public pull requests and issues that hold plan output (needs the gh CLI)
-python3 bench/convert.py     # plan text to plan JSON
+python3 bench/collect.py     # finds public pull requests and issues with plan output (needs the gh CLI)
+python3 bench/convert.py     # turns the plan text into plan JSON
 mkdir -p $BENCH_DIR/out/dv
 for f in $BENCH_DIR/json/*.json; do
   deployvouch gate --plan "$f" --receipts - --format json > "$BENCH_DIR/out/dv/$(basename "$f")"
 done
-python3 bench/label.py       # labels the risky changes, writes rows.json
+python3 bench/label.py       # marks the risky changes, writes rows.json
 python3 bench/report.py      # prints the DeployVouch tables
 ```
 
-The plans themselves are not in this repository, because they are other people's pull request comments.
+The plans aren't in the repo, since they're other people's comments.
