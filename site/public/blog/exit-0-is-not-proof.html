@@ -12,6 +12,7 @@
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/blog/exit-0-is-not-proof">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
 <style>
@@ -80,7 +81,7 @@ $ deployvouch verify --checks checks.yaml
 <span class="dim">deployvouch: receipt .deployvouch/receipts/verify-20261209T222048Z-5599f536864f2e15.json</span>
 <span class="bad">exit 4</span></pre>
 
-    <p>Before the deploy, it reads your Terraform or OpenTofu plan and stops the changes you'd regret, like a database open to the internet. Every decision gets a signed receipt that someone else can check later.</p>
+    <p>Before the deploy, it reads your Terraform or OpenTofu plan, or your Kubernetes YAML, and stops the changes you'd regret, like a database open to the internet. Every decision gets a signed receipt that someone else can check later.</p>
 
     <p>Two rules it never breaks. <b>If it can't see, it fails:</b> bad credentials or an unreachable cluster never count as all clear. <b>You don't have to trust it on day one:</b> <code>verify</code> only reads, so run it after your next deploy and see what it says.</p>
 

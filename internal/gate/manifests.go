@@ -32,6 +32,7 @@ var clusterScoped = map[string]bool{
 // List that `kubectl get -o json` prints.
 func ParseManifests(name string, raw []byte) ([]map[string]interface{}, error) {
 	var out []map[string]interface{}
+	docN := 0
 	var add func(doc map[string]interface{}) error
 	add = func(doc map[string]interface{}) error {
 		if doc == nil {
@@ -46,14 +47,17 @@ func ParseManifests(name string, raw []byte) ([]map[string]interface{}, error) {
 			return nil
 		}
 		meta := obj(doc["metadata"])
+		if doc["resource_changes"] != nil || doc["planned_values"] != nil || doc["format_version"] != nil {
+			return fmt.Errorf("%s is a Terraform plan, not Kubernetes YAML; pass it with --plan", name)
+		}
 		if str(doc["kind"]) == "" || (str(meta["name"]) == "" && str(meta["generateName"]) == "") {
-			return fmt.Errorf("%s has an object without a kind or a name, so it can't be judged", name)
+			return fmt.Errorf("%s has an object without a kind or a name (document %d), so it can't be judged", name, docN)
 		}
 		out = append(out, doc)
 		return nil
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	for {
+	for docN = 1; ; docN++ {
 		var doc interface{}
 		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {

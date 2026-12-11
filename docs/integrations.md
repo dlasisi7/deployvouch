@@ -2,7 +2,7 @@
 
 These tools already plan on every pull request. DeployVouch adds one step after the plan: read the plan as JSON and gate it. A blocked plan fails the step, so the tool stops before anyone can apply it.
 
-For GitHub Actions use the action in the [README](../README.md#github-actions), and for GitLab CI see [gitlab.md](gitlab.md).
+For GitHub Actions, GitLab CI, Jenkins and other CI systems, see [pipelines.md](pipelines.md).
 
 These setups are written from each tool's documentation in December 2026. They have not been run on a live server of each tool yet. If one doesn't work as written, please [open an issue](https://github.com/dlasisi7/deployvouch/issues/new/choose).
 

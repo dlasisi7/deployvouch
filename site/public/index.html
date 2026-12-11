@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeployVouch: checks that a deploy really happened</title>
 <meta property="og:title" content="DeployVouch: your pipeline said it succeeded. Did it?">
-<meta property="og:description" content="An open source CLI that checks a deploy really happened, gates Terraform plans before apply, and signs a receipt of what it saw.">
+<meta property="og:description" content="An open source CLI that checks a deploy really happened, gates Terraform plans and Kubernetes YAML before you apply them, and signs a receipt of what it saw.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://deployvouch.com/">
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/">
 <meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
 <style>
@@ -65,7 +66,7 @@ h2{font-size:clamp(21px,2.6vw,27px);letter-spacing:-.4px;font-weight:700;margin:
 .story{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .story div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;overflow:hidden}
 .story div::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--deny)}
-.story .chip{display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--allow);background:var(--allow-bg);border-radius:6px;padding:2px 7px;margin-bottom:9px}
+.story .chip{display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--allow);background:var(--allow-bg);border-radius:6px;padding:2px 7px;margin-bottom:9px}
 .story b{display:block;font-size:14.5px;margin-bottom:3px}
 .story span{color:var(--muted);font-size:13.5px}
 .flow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:step}
@@ -87,7 +88,8 @@ pre{background:var(--code);color:var(--code-ink);border:1px solid var(--line);bo
 .code .copy:hover{background:#18223c;color:#fff}.code .copy.done{color:#56dba6}.code .copy.failed{color:#ffc46b;width:auto;padding:0 10px;font:600 12px system-ui,sans-serif}
 .code pre{border:0;border-radius:0;background:none}
 pre.softwrap{white-space:pre-wrap;overflow-wrap:anywhere}
-.exits{font-size:13px;line-height:1.55;color:var(--muted);margin:0 0 12px}.exits b{color:var(--ink)}
+.exits{font-size:13.5px;line-height:1.55;color:var(--muted);margin:0 0 12px}
+.exits code{font-size:12.5px}.exits b{color:var(--ink)}
 .two h3.next{margin-top:18px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .two h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
@@ -142,7 +144,7 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:11.5px;padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:12px;padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -183,7 +185,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <h2>A gate before, proof after, a receipt for both</h2>
     <p class="sub">One small binary. Run it from your terminal, inside Claude Code, or in your pipeline.</p>
     <div class="flow">
-      <div class="card"><div class="n">Before</div><h3>Gate the plan</h3><p>Reads the real Terraform plan and decides: allow, needs a human, or blocked.</p>
+      <div class="card"><div class="n">Before</div><h3>Gate the change</h3><p>Reads your Terraform or OpenTofu plan, or your Kubernetes YAML, and decides: allow, needs a human, or blocked.</p>
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li><li>Coding agents stopped from applying a plan nobody checked</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
@@ -193,7 +195,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="where">
       <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
       <a href="#agents"><b>As a Claude Code plugin</b><span>Claude can't apply a plan nobody checked.</span></a>
-      <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/integrations.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Atlantis and more.</span></a>
+      <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
     </div>
   </section>
 
@@ -212,15 +214,15 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 
   <section id="try">
     <div class="kicker">Try it</div>
-    <h2>Run the gate on a plan, right here</h2>
+    <h2>Run the gate on your own change, right here</h2>
     <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>) or your Kubernetes YAML, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
     <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
-        <textarea id="plan" spellcheck="false" placeholder="Paste the output of  terraform show -json tfplan  or your Kubernetes YAML here, or drop the file on this box, then press Check my plan.&#10;&#10;Or press Open a file, or one of the example buttons below."></textarea>
+        <textarea id="plan" spellcheck="false" placeholder="Paste the output of  terraform show -json tfplan  or your Kubernetes YAML here, or drop the file on this box, then press Run the check.&#10;&#10;Or press Open a file, or one of the example buttons below."></textarea>
         <details class="live" id="livebox"><summary>Kubernetes YAML? Add what is running now, so only the change is judged (optional)</summary><textarea id="live" spellcheck="false" placeholder="Paste the output of  kubectl get -f your-app.yaml -o yaml"></textarea></details>
-        <div class="row"><button class="btn" id="example" data-plan="example-plan.json" data-name="AWS example">AWS example</button><button class="btn" id="example-gcp" data-plan="example-gcp-k8s-plan.json" data-name="GCP and Kubernetes example">GCP and Kubernetes example</button><button class="btn" id="example-k8s" data-plan="example-k8s.yaml" data-live="example-k8s-live.yaml" data-name="Kubernetes YAML example">Kubernetes YAML example</button><button class="btn" id="own">Paste my own</button><button class="btn" id="open">Open a file</button><input type="file" id="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden><button class="btn" id="run">Check my plan</button></div>
+        <div class="row"><button class="btn" id="example" data-plan="example-plan.json" data-name="AWS example">AWS example</button><button class="btn" id="example-gcp" data-plan="example-gcp-k8s-plan.json" data-name="GCP and Kubernetes example">GCP and Kubernetes example</button><button class="btn" id="example-k8s" data-plan="example-k8s.yaml" data-live="example-k8s-live.yaml" data-name="Kubernetes YAML example">Kubernetes YAML example</button><button class="btn" id="own">Paste my own</button><button class="btn" id="open">Open a file</button><input type="file" id="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden><button class="btn" id="run">Run the check</button></div>
         <p class="status" id="status" role="status"></p>
       </div>
       <div class="result" id="result" aria-live="polite"><p class="empty">The AWS example has a database open to the internet and a full-admin policy. The GCP and Kubernetes one has a firewall open to the world, a project owner grant and a cluster-admin binding. See what the gate says.</p></div>
@@ -257,13 +259,13 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <p class="exits">Deploy the way you do today, then run this. With the checks above it only reads the Terraform state and your URL. <code>--since</code> is how long ago the deploy started.</p>
 <div class="code"><div class="bar"><span>gate a plan</span><button type="button" class="copy" aria-label="Copy gate a plan" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch gate --plan plan.json</pre></div>
-<p class="exits">Reads the plan file and says allow, review or blocked. It applies nothing.</p>
+<p class="exits">Reads the plan file and says allow, review or deny. It applies nothing.</p>
 <h3 class="next">3. When you trust it, wrap the real apply</h3>
 <div class="code"><div class="bar"><span>apply and check</span><button type="button" class="copy" aria-label="Copy apply and check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch run \
   --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan</pre></div>
-<p class="exits"><b>This one is real.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. <code>exit 0</code> the change is live. <code>exit 4</code> the job said success, the checks disagree.</p>
+<p class="exits"><b>This step applies your change.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. Exit 0 means the change is live. Exit 4 means the job said success but the checks disagree.</p>
 <div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch receipt verify \
   --public-key "$KEY" \
@@ -272,7 +274,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     </div>
     <div class="agentstep" id="agents">
 <h3>4. Using a coding agent? Put the gate in front of it</h3>
-<p class="exits">For Claude Code, install the plugin. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first.</p>
+<p class="exits">For Claude Code, install the plugin. Before the agent runs a shell command, DeployVouch looks at it. <code>terraform apply tfplan</code> is checked first: a pass runs, a plan that needs review asks you, a blocked plan is refused. An apply with no saved plan, or a <code>destroy</code>, is refused with the commands to plan first. <code>kubectl apply</code> is checked the same way, and deleting a namespace or <code>helm uninstall</code> is refused.</p>
 <div class="code"><div class="bar"><span>install the Claude Code plugin</span><button type="button" class="copy" aria-label="Copy install the Claude Code plugin" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">claude plugin marketplace add dlasisi7/deployvouch
 claude plugin install deployvouch@deployvouch</pre></div>
@@ -288,7 +290,7 @@ claude plugin install deployvouch@deployvouch</pre></div>
       <h2>Had a job say "success" when it wasn't?</h2>
       <p class="sub">I'm collecting real cases to decide what DeployVouch checks next. Tell me yours and I'll reply.</p>
       <form class="wl" id="wl">
-        <label>Work email<input type="email" name="email" required autocomplete="email"></label>
+        <label>Email<input type="email" name="email" required autocomplete="email"></label>
         <label>Your role<select name="role"><option value="platform">Platform engineering</option><option value="devops">DevOps</option><option value="sre">SRE</option><option value="security">Security</option><option value="eng-lead">Engineering lead</option><option value="developer">Developer</option><option value="other">Other</option></select></label>
         <label class="full">Do AI agents or automation change your infrastructure today?<select name="uses_agents"><option value="yes">Yes</option><option value="planning">Not yet, but we're planning to</option><option value="no">No</option></select></label>
         <label class="full">What happened, and how did you find out? (optional)<textarea name="story" maxlength="2000"></textarea></label>

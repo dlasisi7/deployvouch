@@ -180,7 +180,15 @@ func expandCheck(c *Check) error {
 	var blank []string
 	need := func(name, v string, fn func(string) string) string {
 		out := fn(v)
-		if v != "" && out == "" {
+		unset := false
+		for _, m := range braced.FindAllStringSubmatch(v, -1) {
+			if m[1] != "" {
+				if _, ok := os.LookupEnv(m[1]); !ok {
+					unset = true
+				}
+			}
+		}
+		if v != "" && (out == "" || unset) {
 			blank = append(blank, name)
 		}
 		return out
@@ -197,6 +205,9 @@ func expandCheck(c *Check) error {
 		f.Path = need("path", f.Path, expand)
 	}
 	if cmd := c.Command; cmd != nil {
+		if strings.TrimSpace(cmd.Run) == "" {
+			return errors.New("command.run is empty, so the check would prove nothing")
+		}
 		cmd.StdoutContains, cmd.StdoutMatches = need("stdout_contains", cmd.StdoutContains, expand), need("stdout_matches", cmd.StdoutMatches, quoted)
 	}
 	if g := c.GitHubComment; g != nil {
@@ -229,7 +240,7 @@ func expandCheck(c *Check) error {
 		}
 	}
 	if len(blank) > 0 {
-		return fmt.Errorf("%s is empty after filling in ${...}; is the variable set?", strings.Join(blank, ", "))
+		return fmt.Errorf("%s is empty after filling in ${...}, or names a variable that is not set; is the variable set?", strings.Join(blank, ", "))
 	}
 	return nil
 }

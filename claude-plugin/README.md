@@ -6,7 +6,7 @@ Before Claude runs a shell command, the plugin passes it to `deployvouch agent-c
 
 - `terraform apply tfplan` with a saved plan: the DeployVouch gate checks that exact plan. A pass runs as usual, a plan that needs review asks you, a blocked plan is refused with the findings.
 - `terraform apply` with no saved plan, or `terraform destroy`: refused, with the commands to plan first.
-- Commands that change state with no plan, and Terraform hidden in forms it can't read: asks you.
+- Terraform commands that change state without a plan, and Terraform run in a form it can't read (inside a script or a loop, for example): asks you.
 - `kubectl apply -f` or `-k`: the YAML is compared with the cluster and gated the same way. `kubectl delete` of namespaces, volumes, CRDs, StatefulSets or secrets, `delete --all` and `helm uninstall`: refused. Other direct changes (`patch`, `edit`, `scale`, `exec`, `helm upgrade`): asks you.
 - Everything else: no effect.
 

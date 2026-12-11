@@ -130,7 +130,7 @@ func fail(err error) int {
 
 func cmdGate(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
-	plan := fs.String("plan", "", "output of `terraform show -json tfplan`")
+	plan := fs.String("plan", "", "the plan as JSON, from terraform show -json tfplan")
 	planName := fs.String("plan-name", "", "name the plan in the receipt (default: the --plan path)")
 	policy := fs.String("policy", "deployvouch.yaml", "policy file (optional)")
 	format := fs.String("format", "text", "text, markdown or json")
@@ -141,7 +141,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 	approvedPlan := fs.String("approved-plan", os.Getenv("DEPLOYVOUCH_APPROVED_PLAN"), "an earlier approval: the digest it was for (the plan sha256, or approval_digest when --sarif is used)")
 	approveAs := fs.String("approve-as", "", "approve this exact plan as NAME")
 	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
-	outputs := fs.String("outputs", "", "append decision= and plan_sha256= lines to this file (e.g. $GITHUB_OUTPUT)")
+	outputs := fs.String("outputs", "", "append decision=, plan_sha256= and approval_digest= lines to this file (e.g. $GITHUB_OUTPUT)")
 	var sarifs multi
 	fs.Var(&sarifs, "sarif", "also judge findings from another scanner's SARIF output (repeatable)")
 	var k8s k8sInput
@@ -155,8 +155,22 @@ func cmdGate(args []string, stdout io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
-	if (*plan == "") == (len(k8s.manifests) == 0) {
+	if *plan != "" && len(k8s.manifests) > 0 {
+		return fail(errors.New("use --plan or --manifests, not both"))
+	}
+	if *plan == "" && len(k8s.manifests) == 0 {
 		return fail(errors.New("gate needs --plan, or --manifests for Kubernetes YAML"))
+	}
+	switch *format {
+	case "text", "markdown", "md", "json":
+	default:
+		return fail(fmt.Errorf("unknown --format %q (use text, markdown or json)", *format))
+	}
+	if (*approvedBy == "") != (*approvedPlan == "") {
+		return fail(errors.New("--approved-by and --approved-plan go together: who approved, and the digest they approved"))
+	}
+	if *writeApproval != "" && *approveAs == "" {
+		return fail(errors.New("--write-approval needs --approve-as"))
 	}
 	if len(k8s.manifests) == 0 && (len(k8s.previous) > 0 || k8s.live != "" || k8s.namespace != "" || k8s.context != "" || k8s.serverSide || k8s.fieldManager != "") {
 		return fail(errors.New("--previous, --live, --namespace, --context, --server-side and --field-manager go with --manifests"))
@@ -179,11 +193,13 @@ func cmdGate(args []string, stdout io.Writer) int {
 	if _, statErr := os.Stat(*policy); *policy != fs.Lookup("policy").DefValue && *policyRef == "" && os.IsNotExist(statErr) {
 		return fail(fmt.Errorf("the policy file %s does not exist", *policy))
 	}
-	pol, err := gate.LoadPolicy(*policy)
+	var pol gate.Policy
 	source := "working tree: " + filepath.ToSlash(*policy)
 	if *policyRef != "" {
 		pol, err = gate.LoadPolicyAt(*policyRef, *policy)
 		source = *policyRef + ":" + filepath.ToSlash(*policy)
+	} else {
+		pol, err = gate.LoadPolicy(*policy)
 	}
 	if err != nil {
 		return fail(err)
@@ -253,27 +269,43 @@ func cmdGate(args []string, stdout io.Writer) int {
 	default:
 		fmt.Fprint(stdout, gate.Text(res))
 	}
+	// A file the gate can't write is an error, but never hides a deny.
+	failed := func(err error) int {
+		fail(err)
+		if res.Decision == gate.Denied {
+			return exitDenied
+		}
+		return exitError
+	}
 	if *report != "" {
 		if err := writeFile(*report, gate.Markdown(res)); err != nil {
-			return fail(err)
+			return failed(err)
 		}
 	}
 	if *outputs != "" {
 		f, err := os.OpenFile(*outputs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
-			return fail(err)
+			return failed(err)
 		}
 		fmt.Fprintf(f, "decision=%s\nplan_sha256=%s\napproval_digest=%s\n", res.Decision, sha, bound)
 		f.Close()
 	}
+	if *approveAs != "" && res.ApprovedBy == "" {
+		switch res.Decision {
+		case gate.Denied:
+			fmt.Fprintln(os.Stderr, "deployvouch: a blocked plan can't be approved; fix the change, or waive the finding in the policy")
+		case gate.Allow:
+			fmt.Fprintln(os.Stderr, "deployvouch: nothing to approve, the plan is already allowed")
+		}
+	}
 	if *writeApproval != "" && res.ApprovedBy != "" {
 		env := fmt.Sprintf("DEPLOYVOUCH_APPROVED_BY=%s\nDEPLOYVOUCH_APPROVED_PLAN=%s\n", res.ApprovedBy, bound)
 		if err := writeFile(*writeApproval, env); err != nil {
-			return fail(err)
+			return failed(err)
 		}
 	}
 	if err := writeReceipt(*receipts, key, "gate", string(res.Decision), res, subj...); err != nil {
-		return fail(err)
+		return failed(err)
 	}
 	switch res.Decision {
 	case gate.Denied:
@@ -317,7 +349,9 @@ func cmdRun(args []string) int {
 	if errors.As(runErr, &ee) {
 		exit = ee.ExitCode()
 	} else if runErr != nil {
-		return fail(runErr)
+		// A job that can't start failed like any other, with a receipt that says so.
+		fmt.Fprintln(os.Stderr, "deployvouch: could not start the command:", runErr)
+		exit = 127
 	}
 
 	// The job's own failure is already the answer, so skip the checks and their retries.
@@ -403,6 +437,7 @@ func cmdReceipt(args []string) int {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		enc.Encode(st)
+		fmt.Fprintln(os.Stderr, "deployvouch: shown without checking the signature; run `deployvouch receipt verify` to check it")
 		return exitOK
 	}
 	fs := flag.NewFlagSet("receipt verify", flag.ContinueOnError)

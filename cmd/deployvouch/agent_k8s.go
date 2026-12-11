@@ -116,6 +116,20 @@ var heavyKinds = map[string]bool{"namespace": true, "namespaces": true, "ns": tr
 	"customresourcedefinition": true, "customresourcedefinitions": true, "crd": true, "crds": true,
 	"statefulset": true, "statefulsets": true, "sts": true, "secret": true, "secrets": true, "all": true}
 
+// kindName spells out the short names kubectl accepts.
+func kindName(k string) string {
+	k = strings.SplitN(k, ".", 2)[0]
+	for _, n := range [][2]string{{"ns", "namespace"}, {"namespace", "namespace"}, {"pv", "persistent volume"},
+		{"pvc", "persistent volume claim"}, {"crd", "custom resource definition"}, {"customresourcedefinition", "custom resource definition"},
+		{"sts", "StatefulSet"}, {"statefulset", "StatefulSet"}, {"secret", "Secret"}, {"all", "set of objects"},
+		{"persistentvolumeclaim", "persistent volume claim"}, {"persistentvolume", "persistent volume"}} {
+		if strings.TrimSuffix(k, "s") == n[0] || k == n[0] {
+			return n[1]
+		}
+	}
+	return strings.TrimSuffix(k, "s")
+}
+
 var heavyManifestKinds = map[string]bool{"Namespace": true, "PersistentVolume": true, "PersistentVolumeClaim": true,
 	"CustomResourceDefinition": true, "StatefulSet": true, "Secret": true}
 
@@ -178,7 +192,7 @@ func checkKube(c tfCall) verdict {
 		for _, w := range c.words {
 			for _, kind := range strings.Split(strings.ToLower(strings.SplitN(w, "/", 2)[0]), ",") {
 				if heavyKinds[strings.SplitN(kind, ".", 2)[0]] {
-					return verdict{"deny", fmt.Sprintf("Deleting a %s takes its data, or everything inside it, with it. A person should run it.", kind)}
+					return verdict{"deny", fmt.Sprintf("Deleting a %s takes its data, or everything inside it, with it. A person should run it.", kindName(kind))}
 				}
 			}
 		}

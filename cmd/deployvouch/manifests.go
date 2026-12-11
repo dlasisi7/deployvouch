@@ -196,7 +196,7 @@ func k8sPlan(in k8sInput) (*tfjson.Plan, string, error) {
 		hint := "For Helm, pass --previous (helm get manifest); for server-side apply, pass --server-side."
 		switch {
 		case in.live != "":
-			hint = "Without --live, the gate asks the cluster, which can see them."
+			hint = "Run without --live so the gate can ask the cluster, which can see them."
 		case in.serverSide:
 			hint = "Another tool also applies these objects; pass the --field-manager your deploy applies as."
 		}
