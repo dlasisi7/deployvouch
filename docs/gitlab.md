@@ -4,7 +4,7 @@ Include the template and add one job after your plan. The job reads the plan, fa
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.1/ci/gitlab/deployvouch.gitlab-ci.yml
 
 deployvouch:
   extends: .deployvouch-gate
@@ -20,7 +20,7 @@ Plan on every merge request, gate it, and apply by hand on the default branch on
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.1/ci/gitlab/deployvouch.gitlab-ci.yml
 
 stages: [plan, check, apply]
 

@@ -32,8 +32,8 @@ That is the whole contract, so it works in any CI. The sections below show it in
 
 Pick whichever suits the runner:
 
-- **Install script:** `curl -fsSL https://deployvouch.com/install.sh | sh`, or with `wget -qO-` where there is no curl. It checks the download's checksum. Pin a version with `DEPLOYVOUCH_VERSION=0.9.0`, which CI should always do.
-- **Container image:** `ghcr.io/dlasisi7/deployvouch:v0.9.0`, which also has `kubectl`, `git`, `curl` and `jq`. Use it as the job image, or copy the program into your own image with `COPY --from=ghcr.io/dlasisi7/deployvouch:v0.9.0 /usr/local/bin/deployvouch /usr/local/bin/`.
+- **Install script:** `curl -fsSL https://deployvouch.com/install.sh | sh`, or with `wget -qO-` where there is no curl. It checks the download's checksum. Pin a version with `DEPLOYVOUCH_VERSION=0.9.1`, which CI should always do.
+- **Container image:** `ghcr.io/dlasisi7/deployvouch:v0.9.1`, which also has `kubectl`, `git`, `curl` and `jq`. Use it as the job image, or copy the program into your own image with `COPY --from=ghcr.io/dlasisi7/deployvouch:v0.9.1 /usr/local/bin/deployvouch /usr/local/bin/`.
 - **Homebrew or a download:** `brew install dlasisi7/tap/deployvouch`, or a binary from the [releases](https://github.com/dlasisi7/deployvouch/releases).
 
 ## GitHub Actions
@@ -58,7 +58,7 @@ jobs:
       - run: terraform init -input=false
       - run: terraform plan -input=false -out=tfplan
       - run: terraform show -json tfplan > plan.json
-      - uses: dlasisi7/deployvouch@v0.9.0
+      - uses: dlasisi7/deployvouch@v0.9.1
         with:
           command: gate
           plan: plan.json
@@ -72,7 +72,7 @@ Include the template and add one job after your plan. A blocked plan fails the j
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.1/ci/gitlab/deployvouch.gitlab-ci.yml
 
 deployvouch:
   extends: .deployvouch-gate
@@ -121,7 +121,7 @@ The component takes `job-name`, `stage`, `needs`, `plan`, `manifests`, `previous
     - terraform init -input=false
     - terraform plan -input=false -out=tfplan
     - terraform show -json tfplan > plan.json
-    - wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.0 DEPLOYVOUCH_INSTALL_DIR=$CI_PROJECT_DIR/.bin sh
+    - wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.1 DEPLOYVOUCH_INSTALL_DIR=$CI_PROJECT_DIR/.bin sh
     - $CI_PROJECT_DIR/.bin/deployvouch gate --plan plan.json --report gate-report.md
   allow_failure:
     exit_codes: [3]
@@ -152,7 +152,7 @@ jobs:
           terraform -chdir=${{ matrix.dir }} init -input=false
           terraform -chdir=${{ matrix.dir }} plan -input=false -out=tfplan
           terraform -chdir=${{ matrix.dir }} show -json tfplan > ${{ matrix.dir }}/plan.json
-      - uses: dlasisi7/deployvouch@v0.9.0
+      - uses: dlasisi7/deployvouch@v0.9.1
         with:
           command: gate
           plan: ${{ matrix.dir }}/plan.json
@@ -211,7 +211,7 @@ The same gate reads Kubernetes YAML before `kubectl apply`, Kustomize or `helm u
 
 ```yaml
 # GitHub Actions, after a step that sets up kubectl access
-- uses: dlasisi7/deployvouch@v0.9.0
+- uses: dlasisi7/deployvouch@v0.9.1
   with:
     command: gate
     manifests: k8s/
@@ -240,7 +240,7 @@ stage('Plan') {
 }
 stage('Gate') {
   steps {
-    sh 'curl -fsSL https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.0 DEPLOYVOUCH_INSTALL_DIR=$WORKSPACE/bin sh'
+    sh 'curl -fsSL https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.1 DEPLOYVOUCH_INSTALL_DIR=$WORKSPACE/bin sh'
     sh '$WORKSPACE/bin/deployvouch gate --plan plan.json --report gate-report.md'
   }
   post {
@@ -261,7 +261,7 @@ steps:
       terraform show -json tfplan > plan.json
     displayName: Plan
   - script: |
-      curl -fsSL https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.0 DEPLOYVOUCH_INSTALL_DIR=$(Agent.TempDirectory)/bin sh
+      curl -fsSL https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.1 DEPLOYVOUCH_INSTALL_DIR=$(Agent.TempDirectory)/bin sh
       $(Agent.TempDirectory)/bin/deployvouch gate --plan plan.json --report $(Build.ArtifactStagingDirectory)/gate-report.md
     displayName: DeployVouch gate
   - publish: $(Build.ArtifactStagingDirectory)
@@ -282,7 +282,7 @@ pipelines:
             - terraform init -input=false
             - terraform plan -input=false -out=tfplan
             - terraform show -json tfplan > plan.json
-            - wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.0 DEPLOYVOUCH_INSTALL_DIR=/usr/local/bin sh
+            - wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.1 DEPLOYVOUCH_INSTALL_DIR=/usr/local/bin sh
             - deployvouch gate --plan plan.json --report gate-report.md
           artifacts:
             - gate-report.md
@@ -301,7 +301,7 @@ jobs:
       - run: terraform init -input=false
       - run: terraform plan -input=false -out=tfplan
       - run: terraform show -json tfplan > plan.json
-      - run: wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.0 DEPLOYVOUCH_INSTALL_DIR=/usr/local/bin sh
+      - run: wget -qO- https://deployvouch.com/install.sh | DEPLOYVOUCH_VERSION=0.9.1 DEPLOYVOUCH_INSTALL_DIR=/usr/local/bin sh
       - run: deployvouch gate --plan plan.json --report gate-report.md
       - store_artifacts:
           path: gate-report.md
@@ -315,7 +315,7 @@ workflows:
 Buildkite, Drone, Woodpecker, TeamCity, Spacelift hooks, a cron job: run the three lines from the top of this page in the job that plans, and let the exit code decide. Or run the container with the plan mounted, as your own user so it can write its receipts next to the plan:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" ghcr.io/dlasisi7/deployvouch:v0.9.0 gate --plan plan.json
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" ghcr.io/dlasisi7/deployvouch:v0.9.1 gate --plan plan.json
 ```
 
 Useful flags in any CI:

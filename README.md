@@ -403,7 +403,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.9.0
+      - uses: dlasisi7/deployvouch@v0.9.1
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -416,7 +416,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 For Kubernetes YAML, set `manifests` instead of `plan`, after a step that gives the job kubectl access to the cluster:
 
 ```yaml
-      - uses: dlasisi7/deployvouch@v0.9.0
+      - uses: dlasisi7/deployvouch@v0.9.1
         with:
           command: gate
           manifests: k8s/
