@@ -1,4 +1,4 @@
-# The change: the shop's web Deployment, its Service, and a new binding for the CI robot.
+# The change to check
 apiVersion: apps/v1
 kind: Deployment
 metadata:

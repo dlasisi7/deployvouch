@@ -111,7 +111,8 @@ textarea:focus,input:focus,select:focus{outline:2px solid color-mix(in srgb,var(
 @keyframes nudge{0%,60%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 60%,transparent)}100%{box-shadow:0 0 0 3px transparent}}
 .nudge{animation:nudge .9s ease-out}
 textarea.drop{outline:2px dashed var(--accent);outline-offset:2px}
-details.live{margin-top:10px}details.live summary{cursor:pointer;font-size:13px;color:var(--muted)}details.live textarea{min-height:140px;margin-top:8px}
+details.live{margin-top:10px}details.live summary{cursor:pointer;font-size:13px;color:var(--muted)}details.live textarea{min-height:220px;margin-top:8px}
+#plan,#live{white-space:pre;overflow-wrap:normal;overflow-x:auto}
 @media (prefers-reduced-motion:reduce){.nudge{animation:none}}
 .steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.steps button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}.steps button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .walk .term pre{min-height:330px}.walk .say{font-size:16px;font-weight:600;margin:0 0 12px;min-height:2.9em}.walk .note{margin-top:12px}
@@ -144,7 +145,7 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:12px;padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}.code pre{font-size:12px;padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -220,8 +221,8 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
-        <textarea id="plan" spellcheck="false" placeholder="Paste the output of  terraform show -json tfplan  or your Kubernetes YAML here, or drop the file on this box, then press Run the check.&#10;&#10;Or press Open a file, or one of the example buttons below."></textarea>
-        <details class="live" id="livebox"><summary>Kubernetes YAML? Add what is running now, so only the change is judged (optional)</summary><textarea id="live" spellcheck="false" placeholder="Paste the output of  kubectl get -f your-app.yaml -o yaml"></textarea></details>
+        <textarea id="plan" spellcheck="false" wrap="off" placeholder="Paste the output of&#10;  terraform show -json tfplan&#10;or your Kubernetes YAML here,&#10;or drop the file on this box.&#10;&#10;Then press Run the check."></textarea>
+        <details class="live" id="livebox"><summary>Kubernetes YAML? Add what is running now, so only the change is judged (optional)</summary><textarea id="live" spellcheck="false" wrap="off" placeholder="Paste the output of&#10;  kubectl get -f your-app.yaml -o yaml"></textarea></details>
         <div class="row"><button class="btn" id="example" data-plan="example-plan.json" data-name="AWS example">AWS example</button><button class="btn" id="example-gcp" data-plan="example-gcp-k8s-plan.json" data-name="GCP and Kubernetes example">GCP and Kubernetes example</button><button class="btn" id="example-k8s" data-plan="example-k8s.yaml" data-live="example-k8s-live.yaml" data-name="Kubernetes YAML example">Kubernetes YAML example</button><button class="btn" id="own">Paste my own</button><button class="btn" id="open">Open a file</button><input type="file" id="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden><button class="btn" id="run">Run the check</button></div>
         <p class="status" id="status" role="status"></p>
       </div>
