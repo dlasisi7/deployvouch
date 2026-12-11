@@ -80,6 +80,52 @@ func nodeAccess(p *tfjson.Plan, _ Policy) []Finding {
 	return out
 }
 
+// unpinned reports whether an image names a tag that moves: latest, or none, which means latest.
+func unpinned(image string) bool {
+	if image == "" || strings.Contains(image, "@sha256:") {
+		return false
+	}
+	last := image[strings.LastIndex(image, "/")+1:]
+	i := strings.LastIndex(last, ":")
+	return i < 0 || last[i+1:] == "latest"
+}
+
+func podImages(ps map[string]interface{}) map[string]string {
+	out := map[string]string{}
+	for _, c := range append(objList(ps["container"]), objList(ps["init_container"])...) {
+		if img := str(c["image"]); img != "" {
+			out[str(c["name"])] = img
+		}
+	}
+	return out
+}
+
+func movingImage(p *tfjson.Plan, _ Policy) []Finding {
+	var out []Finding
+	managed(p, func(rc *tfjson.ResourceChange, before, after map[string]interface{}) {
+		a := rc.Change.Actions
+		if !workloadType.MatchString(rc.Type) || !(a.Create() || a.Update() || a.Replace()) {
+			return
+		}
+		was := podImages(podSpec(rc.Type, before))
+		now := podImages(podSpec(rc.Type, after))
+		names := make([]string, 0, len(now))
+		for name := range now {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			img := now[name]
+			if !unpinned(img) || (was[name] != "" && unpinned(was[name])) {
+				continue
+			}
+			out = append(out, Finding{Rule: "SW019", Severity: Info, Address: rc.Address, Action: actionName(a),
+				Message: fmt.Sprintf("Container %s runs %s, a tag that moves: a restart can pull a different image than the one reviewed, and a rollback can't bring the old one back. Pin a version or a digest.", name, img)})
+		}
+	})
+	return out
+}
+
 // Kinds read out of kubernetes_manifest and kubectl_manifest, and the typed resource each is judged as.
 var manifestKinds = map[string]string{
 	"Namespace": "kubernetes_namespace", "PersistentVolumeClaim": "kubernetes_persistent_volume_claim",
@@ -116,7 +162,7 @@ func podShape(ps map[string]interface{}) map[string]interface{} {
 		var out []interface{}
 		for _, c := range objList(v) {
 			sc := obj(c["securityContext"])
-			out = append(out, map[string]interface{}{"name": c["name"], "security_context": one(map[string]interface{}{
+			out = append(out, map[string]interface{}{"name": c["name"], "image": c["image"], "security_context": one(map[string]interface{}{
 				"privileged": sc["privileged"], "capabilities": one(map[string]interface{}{"add": obj(sc["capabilities"])["add"]}),
 			})})
 		}

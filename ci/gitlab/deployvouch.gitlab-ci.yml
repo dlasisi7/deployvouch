@@ -1,7 +1,7 @@
 # DeployVouch for GitLab CI. See https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.8.2/ci/gitlab/deployvouch.gitlab-ci.yml
+#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
 #
 #   deployvouch:
 #     extends: .deployvouch-gate
@@ -10,10 +10,14 @@
 
 .deployvouch-gate:
   image:
-    name: ghcr.io/dlasisi7/deployvouch:v0.8.2
+    name: ghcr.io/dlasisi7/deployvouch:v0.9.0
     entrypoint: [""]
   variables:
     DEPLOYVOUCH_PLAN: plan.json
+    DEPLOYVOUCH_MANIFESTS: ""
+    DEPLOYVOUCH_PREVIOUS: ""
+    DEPLOYVOUCH_NAMESPACE: ""
+    DEPLOYVOUCH_KUBE_CONTEXT: ""
     DEPLOYVOUCH_POLICY: deployvouch.yaml
     DEPLOYVOUCH_POLICY_REF: ""
     DEPLOYVOUCH_COMMENT: "true"
@@ -34,7 +38,15 @@
         [ -n "$ref" ] || { echo "Could not fetch $DEPLOYVOUCH_POLICY_REF to read the policy from it."; exit 1; }
         set -- --policy-ref "$ref"
       fi
-      deployvouch gate --plan "$DEPLOYVOUCH_PLAN" --policy "$DEPLOYVOUCH_POLICY" "$@" \
+      if [ -n "$DEPLOYVOUCH_MANIFESTS" ]; then
+        for f in $DEPLOYVOUCH_MANIFESTS; do set -- "$@" --manifests "$f"; done
+        for f in $DEPLOYVOUCH_PREVIOUS; do set -- "$@" --previous "$f"; done
+        [ -n "$DEPLOYVOUCH_NAMESPACE" ] && set -- "$@" --namespace "$DEPLOYVOUCH_NAMESPACE"
+        [ -n "$DEPLOYVOUCH_KUBE_CONTEXT" ] && set -- "$@" --context "$DEPLOYVOUCH_KUBE_CONTEXT"
+      else
+        set -- "$@" --plan "$DEPLOYVOUCH_PLAN"
+      fi
+      deployvouch gate --policy "$DEPLOYVOUCH_POLICY" "$@" \
         --report .deployvouch/gate-report.md --outputs .deployvouch/gate.out
       code=$?
       awk -F= 'NF > 1 { k = toupper($1); sub(/^[^=]*=/, ""); print "DEPLOYVOUCH_" k "=" $0 }' \

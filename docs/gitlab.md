@@ -4,7 +4,7 @@ Include the template and add one job after your plan. The job reads the plan, fa
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.8.2/ci/gitlab/deployvouch.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
 
 deployvouch:
   extends: .deployvouch-gate
@@ -20,7 +20,7 @@ Plan on every merge request, gate it, and apply by hand on the default branch on
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.8.2/ci/gitlab/deployvouch.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
 
 stages: [plan, check, apply]
 
@@ -69,6 +69,40 @@ apply:
 
 The gate job leaves the `deployvouch` program in `.deployvouch/bin/`, so the apply job can wrap the real apply with `deployvouch run` without installing anything. With a `terraform_applied` check in `deployvouch.checks.yaml`, an apply that exits 0 without applying the plan fails. See [Proving a job did its work](../README.md#proving-a-job-did-its-work) for the checks.
 
+## Kubernetes YAML
+
+The same job gates Kubernetes YAML before `kubectl apply` or `helm upgrade`. It compares the YAML with what the cluster runs, so the job needs access to the cluster; with the [GitLab agent for Kubernetes](https://docs.gitlab.com/user/clusters/agent/), name the agent's context:
+
+```yaml
+deployvouch:
+  extends: .deployvouch-gate
+  stage: check
+  variables:
+    DEPLOYVOUCH_MANIFESTS: k8s/
+    DEPLOYVOUCH_KUBE_CONTEXT: my-group/agent-config:prod
+```
+
+For Helm, render the chart and the last release in an earlier job and pass both:
+
+```yaml
+render:
+  stage: plan
+  image: alpine/helm:3
+  script:
+    - helm template shop ./chart -f prod.yaml --skip-tests > new.yaml
+    - helm get manifest shop > old.yaml
+  artifacts:
+    paths: [new.yaml, old.yaml]
+
+deployvouch:
+  extends: .deployvouch-gate
+  stage: check
+  needs: [render]
+  variables:
+    DEPLOYVOUCH_MANIFESTS: new.yaml
+    DEPLOYVOUCH_PREVIOUS: old.yaml
+```
+
 ## What the job does
 
 | The gate says | Exit | The job |
@@ -97,6 +131,10 @@ The comment is posted only in merge request pipelines, the ones that run with `$
 | Variable | Default | |
 |---|---|---|
 | `DEPLOYVOUCH_PLAN` | `plan.json` | the plan as JSON |
+| `DEPLOYVOUCH_MANIFESTS` | empty | Kubernetes YAML to judge instead of a plan: files or directories, separated by spaces |
+| `DEPLOYVOUCH_PREVIOUS` | empty | with manifests, the YAML deployed last time, such as `helm get manifest` |
+| `DEPLOYVOUCH_NAMESPACE` | empty | with manifests, the namespace for objects that name none |
+| `DEPLOYVOUCH_KUBE_CONTEXT` | empty | with manifests, the kubectl context to use, such as a GitLab agent's `path/to/agent-project:agent-name` |
 | `DEPLOYVOUCH_POLICY` | `deployvouch.yaml` | the policy file; optional |
 | `DEPLOYVOUCH_POLICY_REF` | empty | a branch to read the policy from instead of the working tree |
 | `DEPLOYVOUCH_COMMENT` | `true` | set `false` for no merge request comment |

@@ -1,10 +1,22 @@
 {
   "name": "deployvouch",
   "displayName": "DeployVouch",
-  "description": "Stops Claude from running terraform apply or destroy on a plan nobody checked. Saved plans are checked by the DeployVouch gate first.",
-  "author": { "name": "Funsho Lasisi", "url": "https://github.com/dlasisi7" },
+  "description": "Stops Claude from applying a Terraform plan or Kubernetes YAML nobody checked. Saved plans and kubectl apply are checked against the gate first; destroy, kubectl delete of data and helm uninstall are refused.",
+  "author": {
+    "name": "DeployVouch",
+    "url": "https://github.com/dlasisi7"
+  },
   "homepage": "https://deployvouch.com",
   "repository": "https://github.com/dlasisi7/deployvouch",
   "license": "Apache-2.0",
-  "keywords": ["terraform", "opentofu", "infrastructure", "safety", "guardrail"]
+  "keywords": [
+    "terraform",
+    "opentofu",
+    "kubernetes",
+    "kubectl",
+    "helm",
+    "infrastructure",
+    "safety",
+    "guardrail"
+  ]
 }

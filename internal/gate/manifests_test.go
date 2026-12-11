@@ -317,3 +317,32 @@ func TestManifestsFourthRound(t *testing.T) {
 		t.Fatal("an autoscaler moving replicas must not void the approval for deleting the workload")
 	}
 }
+
+func TestMovingImage(t *testing.T) {
+	for img, want := range map[string]bool{
+		"nginx": true, "nginx:latest": true, "reg.example.com:5000/app": true, "reg.example.com:5000/app:latest": true,
+		"nginx:1.27": false, "reg.example.com:5000/app:2.1": false, "nginx@sha256:abc": false, "ghcr.io/x/y:v1@sha256:abc": false,
+	} {
+		if unpinned(img) != want {
+			t.Errorf("unpinned(%q) = %v, want %v", img, !want, want)
+		}
+	}
+	dep := func(image string) string {
+		return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec: {template: {spec: {containers: [{name: web, image: \"" + image + "\"}]}}}\n"
+	}
+	live := func(image string) string {
+		return `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"default"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"` + image + `"}]}}}}`
+	}
+	if r, _ := k8sEval(t, dep("nginx:latest"), "", ""); !hasFinding(r, "SW019", "Deployment/default/web", "nginx:latest") {
+		t.Errorf("a new workload on :latest is flagged: %+v", r.Findings)
+	}
+	if r, _ := k8sEval(t, dep("nginx"), live("nginx:1.27"), ""); !hasFinding(r, "SW019", "Deployment/default/web", "a tag that moves") {
+		t.Errorf("a pinned image changed to no tag is flagged: %+v", r.Findings)
+	}
+	if r, _ := k8sEval(t, dep("nginx:latest"), live("nginx"), ""); hasFinding(r, "SW019", "Deployment/default/web", "") {
+		t.Errorf("an image that already moved is not flagged again: %+v", r.Findings)
+	}
+	if r, _ := k8sEval(t, dep("nginx:1.28"), live("nginx:latest"), ""); len(r.Findings) != 0 {
+		t.Errorf("pinning an image is fine: %+v", r.Findings)
+	}
+}
