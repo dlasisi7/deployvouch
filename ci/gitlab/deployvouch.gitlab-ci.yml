@@ -1,0 +1,92 @@
+# DeployVouch for GitLab CI. See https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.8.2/ci/gitlab/deployvouch.gitlab-ci.yml
+#
+#   deployvouch:
+#     extends: .deployvouch-gate
+#     stage: test
+#     needs: [plan]          # your job that writes plan.json with terraform show -json
+
+.deployvouch-gate:
+  image:
+    name: ghcr.io/dlasisi7/deployvouch:v0.8.2
+    entrypoint: [""]
+  variables:
+    DEPLOYVOUCH_PLAN: plan.json
+    DEPLOYVOUCH_POLICY: deployvouch.yaml
+    DEPLOYVOUCH_POLICY_REF: ""
+    DEPLOYVOUCH_COMMENT: "true"
+  script:
+    - |
+      set +e
+      git config --global --add safe.directory "$CI_PROJECT_DIR"
+      mkdir -p .deployvouch/bin
+      rm -f .deployvouch/gate.out .deployvouch/gate.env .deployvouch/gate-report.md
+      cp /usr/local/bin/deployvouch .deployvouch/bin/
+      if [ -n "$DEPLOYVOUCH_POLICY_REF" ]; then
+        # A merge request from a fork runs in the fork, where origin's branches belong to the contributor.
+        from=origin
+        if [ -n "$CI_MERGE_REQUEST_PROJECT_ID" ] && [ "$CI_PROJECT_ID" != "$CI_MERGE_REQUEST_PROJECT_ID" ]; then
+          from="$CI_MERGE_REQUEST_PROJECT_URL.git"
+        fi
+        git fetch --quiet --depth 1 "$from" "$DEPLOYVOUCH_POLICY_REF" && ref=FETCH_HEAD || ref=""
+        [ -n "$ref" ] || { echo "Could not fetch $DEPLOYVOUCH_POLICY_REF to read the policy from it."; exit 1; }
+        set -- --policy-ref "$ref"
+      fi
+      deployvouch gate --plan "$DEPLOYVOUCH_PLAN" --policy "$DEPLOYVOUCH_POLICY" "$@" \
+        --report .deployvouch/gate-report.md --outputs .deployvouch/gate.out
+      code=$?
+      awk -F= 'NF > 1 { k = toupper($1); sub(/^[^=]*=/, ""); print "DEPLOYVOUCH_" k "=" $0 }' \
+        .deployvouch/gate.out > .deployvouch/gate.env 2>/dev/null
+      if [ "$DEPLOYVOUCH_COMMENT" = "true" ] && [ -n "$CI_MERGE_REQUEST_IID" ] && [ -s .deployvouch/gate-report.md ]; then
+        if [ -z "$DEPLOYVOUCH_GITLAB_TOKEN" ]; then
+          echo "To get the report as a merge request comment, set DEPLOYVOUCH_GITLAB_TOKEN to a token with the api scope."
+        else
+          marker="<!-- deployvouch-gate $CI_JOB_NAME -->"
+          notes="$CI_API_V4_URL/projects/${CI_MERGE_REQUEST_PROJECT_ID:-$CI_PROJECT_ID}/merge_requests/$CI_MERGE_REQUEST_IID/notes"
+          auth="PRIVATE-TOKEN: $DEPLOYVOUCH_GITLAB_TOKEN"
+          id=""
+          looked=no
+          me=$(curl -sf -H "$auth" "$CI_API_V4_URL/user" | jq -r '.id // empty' 2>/dev/null)
+          [ -n "$me" ] || echo "Could not look up the user of DEPLOYVOUCH_GITLAB_TOKEN. Check that the token is valid and has the api scope."
+          page=1
+          while [ -n "$me" ] && [ "$page" -le 50 ]; do
+            got=$(curl -sf -H "$auth" "$notes?per_page=100&page=$page&sort=asc&order_by=created_at") || break
+            printf '%s' "$got" | jq -e 'type == "array"' > /dev/null 2>&1 || break
+            if [ "$(printf '%s' "$got" | jq length)" -eq 0 ]; then looked=yes; break; fi
+            id=$(printf '%s' "$got" | jq -r --arg m "$marker" --argjson me "$me" \
+              '[.[] | select(.author.id == $me and (.body | startswith($m))) | .id][0] // empty')
+            if [ -n "$id" ]; then looked=yes; break; fi
+            page=$((page + 1))
+          done
+          if [ "$page" -gt 50 ]; then
+            looked=full
+            echo "This merge request has too many comments to find the earlier report, so no new one was posted. The report is in the job log."
+          fi
+          { printf '%s\n' "$marker"; cat .deployvouch/gate-report.md
+            printf '\n<sub>Checked by [DeployVouch](https://deployvouch.com?from=mr-comment), an open-source gate for Terraform plans.</sub>\n'
+          } | jq -Rs '{body: .}' > .deployvouch/note.json
+          send() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "$auth" -H "Content-Type: application/json" --data @.deployvouch/note.json "$2"; }
+          status=""
+          if [ "$looked" = full ] || { [ "$looked" = no ] && [ -z "$me" ]; }; then
+            :
+          elif [ "$looked" = no ]; then
+            echo "Could not read the merge request's comments, so none was posted. Check that DEPLOYVOUCH_GITLAB_TOKEN has the api scope and can see this project."
+          else
+            [ -n "$id" ] && status=$(send PUT "$notes/$id")
+            if [ -z "$id" ] || [ "$status" = 404 ]; then status=$(send POST "$notes"); fi
+            case "$status" in 2??) ;; *) echo "Could not comment on the merge request (HTTP $status). Check that DEPLOYVOUCH_GITLAB_TOKEN has the api scope and can see this project." ;; esac
+          fi
+        fi
+      fi
+      exit $code
+  allow_failure:
+    exit_codes: [3]
+  artifacts:
+    when: always
+    expose_as: DeployVouch report
+    paths:
+      - .deployvouch/
+    reports:
+      dotenv: .deployvouch/gate.env

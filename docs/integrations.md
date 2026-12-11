@@ -2,6 +2,8 @@
 
 These tools already plan on every pull request. DeployVouch adds one step after the plan: read the plan as JSON and gate it. A blocked plan fails the step, so the tool stops before anyone can apply it.
 
+For GitHub Actions use the action in the [README](../README.md#github-actions), and for GitLab CI see [gitlab.md](gitlab.md).
+
 These setups are written from each tool's documentation in December 2026. They have not been run on a live server of each tool yet. If one doesn't work as written, please [open an issue](https://github.com/dlasisi7/deployvouch/issues/new/choose).
 
 ## Get deployvouch onto the runner
@@ -12,7 +14,7 @@ The step runs where the tool runs Terraform, so the `deployvouch` program has to
   ```dockerfile
   COPY --from=ghcr.io/dlasisi7/deployvouch:latest /usr/local/bin/deployvouch /usr/local/bin/deployvouch
   ```
-- On a runner that can download, install it before the step: `curl -fsSL https://deployvouch.com/install.sh | sh`. Pin a version with `DEPLOYVOUCH_VERSION=0.8.1`.
+- On a runner that can download, install it before the step: `curl -fsSL https://deployvouch.com/install.sh | sh`. Pin a version with `DEPLOYVOUCH_VERSION=0.8.2`.
 
 ## What a review means here
 
