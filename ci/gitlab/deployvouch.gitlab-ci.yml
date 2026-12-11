@@ -1,7 +1,7 @@
 # DeployVouch for GitLab CI. See https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.0/ci/gitlab/deployvouch.gitlab-ci.yml
+#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.1/ci/gitlab/deployvouch.gitlab-ci.yml
 #
 #   deployvouch:
 #     extends: .deployvouch-gate
@@ -10,7 +10,7 @@
 
 .deployvouch-gate:
   image:
-    name: ghcr.io/dlasisi7/deployvouch:v0.9.0
+    name: ghcr.io/dlasisi7/deployvouch:v0.9.1
     entrypoint: [""]
   variables:
     DEPLOYVOUCH_PLAN: plan.json
