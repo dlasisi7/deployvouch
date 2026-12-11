@@ -158,7 +158,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
       <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
       <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
-      <div class="facts"><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
+      <div class="facts"><span>Terraform and OpenTofu</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
       <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="replay" type="button">↻ replay</button></div>
@@ -212,7 +212,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   <section id="try">
     <div class="kicker">Try it</div>
     <h2>Run the gate on a plan, right here</h2>
-    <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code>, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
+    <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>), or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
     <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>.</p>
     <div class="play">
       <div>
