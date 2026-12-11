@@ -25,7 +25,7 @@ const VERDICT = {
 
 function render(out) {
   if (out.error) {
-    const why = String(out.error).replace(/^your plan /, 'This ');
+    const why = String(out.error).replace(/^your plan /, 'This ').replace(/^your text /, 'This text ');
     $('result').innerHTML = `<p class="error">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</p>`;
     return;
   }
@@ -76,6 +76,14 @@ function setPlan(text) {
   $('plan').scrollTop = 0;
 }
 const planText = () => (held ? held.text : $('plan').value).trim();
+// Text that replaces the whole box is new YAML, so running state pasted for the old one no longer fits.
+$('plan').addEventListener('paste', () => {
+  const box = $('plan');
+  if (box.selectionStart === 0 && box.selectionEnd === box.value.length) {
+    $('live').value = '';
+    $('livebox').open = false;
+  }
+});
 $('plan').addEventListener('input', () => {
   touched = true;
   if (held) setPlan($('plan').value);
@@ -92,14 +100,17 @@ async function runGate(done) {
     nudge($('plan'));
     return;
   }
-  try {
-    JSON.parse(text);
-  } catch (e) {
+  let doc = null;
+  try { doc = JSON.parse(text); } catch {}
+  const isPlan = doc && typeof doc === 'object' && !doc.kind && ('planned_values' in doc || 'resource_changes' in doc || 'format_version' in doc);
+  const k8s = !isPlan && (doc ? Array.isArray(doc) || (typeof doc === 'object' && 'kind' in doc) : /^\s*-?\s*kind\s*:/m.test(text));
+  if (!doc && !k8s) {
     $('status').textContent = '';
-    $('result').innerHTML = '<p class="error">That is not JSON. Paste the output of <code>terraform show -json tfplan</code>, or load an example.</p>';
+    $('result').innerHTML = '<p class="error">That is not a JSON plan or Kubernetes YAML. Paste the output of <code>terraform show -json tfplan</code>, or your Kubernetes YAML, or load an example.</p>';
     nudge($('result'));
     return;
   }
+  const live = $('live').value.trim();
   busy(true);
   $('status').textContent = 'Loading the gate…';
   try {
@@ -110,8 +121,12 @@ async function runGate(done) {
     return;
   }
   try {
-    render(JSON.parse(globalThis.deployvouchGate(text, '')));
-    $('status').textContent = typeof done === 'string' ? done : `Checked your plan. The result is ${where()}.`;
+    const out = JSON.parse(k8s ? globalThis.deployvouchK8sGate(text, live) : globalThis.deployvouchGate(text, ''));
+    render(out);
+    const fresh = !k8s ? '' : !live ? ' Nothing was added for what is running now, so every object was judged as new.'
+      : out.unmatched_live ? ' None of these objects matched what is running now, so every one was judged as new. Check the names and namespaces.'
+      : out.unseen ? ' Settings the YAML removes can\'t be seen here, only what it sets. The command line sees removals by asking the cluster.' : '';
+    $('status').textContent = (typeof done === 'string' ? done : `Checked your ${k8s ? 'YAML' : 'plan'}. The result is ${where()}.`) + fresh;
     nudge($('result'));
   } catch (e) {
     $('status').textContent = '';
@@ -127,6 +142,7 @@ $('own').addEventListener('click', () => {
   turn++;
   touched = true;
   setPlan('');
+  $('live').value = '';
   $('result').innerHTML = EMPTY;
   mark($('own'));
   $('status').textContent = 'Paste your plan into the box above, then press Check my plan.';
@@ -141,14 +157,20 @@ async function loadExample(btn, auto) {
   busy(true);
   if (!auto) $('status').textContent = `Loading the ${btn.dataset.name}…`;
   try {
-    const res = await fetch(btn.dataset.plan);
-    if (!res.ok) throw new Error(res.status);
-    const text = JSON.stringify(await res.json(), null, 2);
+    const get = async url => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status);
+      return url.endsWith('.json') ? JSON.stringify(await res.json(), null, 2) : res.text();
+    };
+    const text = await get(btn.dataset.plan);
+    const live = btn.dataset.live ? await get(btn.dataset.live) : '';
     if (yielded()) {
       busy(false);
       return;
     }
     setPlan(text);
+    $('live').value = live;
+    $('livebox').open = !!live;
     $('plan').scrollTop = 0;
     mark(btn);
   } catch {
@@ -211,6 +233,8 @@ async function openFile(file) {
   } else {
     setPlan(text);
   }
+  $('live').value = '';
+  $('livebox').open = false;
   mark($('open'));
   await runGate(`Checked ${file.name} (${size(file.size)}). It was read in your browser and not uploaded. The result is ${where()}.`);
   busy(false);

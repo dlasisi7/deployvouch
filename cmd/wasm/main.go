@@ -42,6 +42,52 @@ func main() {
 		out["result"], out["markdown"], out["text"] = res, gate.Markdown(res), gate.Text(res)
 		return marshal(out)
 	}))
+	// deployvouchK8sGate judges Kubernetes manifests against what is running now, which the
+	// visitor pastes from kubectl get -o yaml. Without it every object is judged as new.
+	js.Global().Set("deployvouchK8sGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
+		defer func() {
+			if r := recover(); r != nil {
+				ret = marshal(map[string]any{"error": fmt.Sprintf("could not read these manifests: %v", r)})
+			}
+		}()
+		arg := func(i int) string {
+			if len(args) > i && args[i].Type() == js.TypeString {
+				return args[i].String()
+			}
+			return ""
+		}
+		out := map[string]any{}
+		manifests, err := gate.ParseManifests("your text", []byte(arg(0)))
+		if err == nil && len(manifests) == 0 {
+			err = fmt.Errorf("your text holds no Kubernetes objects")
+		}
+		if err != nil {
+			out["error"] = err.Error()
+			return marshal(out)
+		}
+		live, err := gate.ParseManifests("the second box", []byte(arg(1)))
+		if err != nil {
+			out["error"] = err.Error()
+			return marshal(out)
+		}
+		if live == nil {
+			live = []map[string]any{}
+		}
+		ns := gate.InferNamespace(live)
+		if ns == "" {
+			ns = "default"
+		}
+		plan, sha, stats, err := gate.ManifestChanges(gate.ManifestInput{Manifests: manifests, Live: live, Namespace: ns})
+		if err != nil {
+			out["error"] = err.Error()
+			return marshal(out)
+		}
+		res := gate.Evaluate(plan, sha, gate.DefaultPolicy(), gate.Approval{})
+		out["result"], out["markdown"], out["text"] = res, gate.Markdown(res), gate.Text(res)
+		out["unmatched_live"] = len(live) > 0 && stats.Matched == 0
+		out["unseen"] = stats.Unseen
+		return marshal(out)
+	}))
 	select {}
 }
 

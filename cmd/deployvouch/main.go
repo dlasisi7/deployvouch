@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	tfjson "github.com/hashicorp/terraform-json"
 	"io"
 	"os"
 	"os/exec"
@@ -39,6 +40,7 @@ const usage = `deployvouch: a gate before infrastructure changes, and proof afte
 Usage:
   deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
+  deployvouch gate    --manifests app.yaml [--previous last.yaml] [--live live.json] [--context CTX] [--namespace NS]   (Kubernetes YAML)
   deployvouch run     --checks checks.yaml -- <command> [args...]
   deployvouch verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
   deployvouch agent-check [--command "terraform apply tfplan" --dir .]   (by default reads a Claude Code hook event on stdin)
@@ -142,17 +144,34 @@ func cmdGate(args []string, stdout io.Writer) int {
 	outputs := fs.String("outputs", "", "append decision= and plan_sha256= lines to this file (e.g. $GITHUB_OUTPUT)")
 	var sarifs multi
 	fs.Var(&sarifs, "sarif", "also judge findings from another scanner's SARIF output (repeatable)")
+	var k8s k8sInput
+	fs.Var(&k8s.manifests, "manifests", "Kubernetes YAML or JSON to judge instead of a plan: a file, a directory or - (repeatable)")
+	fs.Var(&k8s.previous, "previous", "with --manifests, the manifests deployed last time; objects they have and the new ones drop are deleted (repeatable)")
+	fs.StringVar(&k8s.live, "live", "", "with --manifests, the cluster's current objects (kubectl get -o json); default: read them with kubectl")
+	fs.StringVar(&k8s.namespace, "namespace", "", "with --manifests, the namespace for objects that name none (default: kubectl's current one, or with --live the one its objects share)")
+	fs.StringVar(&k8s.context, "context", "", "with --manifests, the kubectl context to read the cluster from")
+	fs.BoolVar(&k8s.serverSide, "server-side", false, "with --manifests, the deploy uses server-side apply (kubectl apply --server-side, Argo CD with ServerSideApply)")
+	fs.StringVar(&k8s.fieldManager, "field-manager", "", "with --server-side, the field manager the deploy applies as")
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
-	if *plan == "" {
-		return fail(errors.New("gate needs --plan"))
+	if (*plan == "") == (len(k8s.manifests) == 0) {
+		return fail(errors.New("gate needs --plan, or --manifests for Kubernetes YAML"))
+	}
+	if len(k8s.manifests) == 0 && (len(k8s.previous) > 0 || k8s.live != "" || k8s.namespace != "" || k8s.context != "" || k8s.serverSide || k8s.fieldManager != "") {
+		return fail(errors.New("--previous, --live, --namespace, --context, --server-side and --field-manager go with --manifests"))
 	}
 	key, err := signingKey()
 	if err != nil {
 		return fail(err)
 	}
-	p, sha, err := gate.LoadPlan(*plan)
+	var p *tfjson.Plan
+	var sha string
+	if *plan != "" {
+		p, sha, err = gate.LoadPlan(*plan)
+	} else {
+		p, sha, err = k8sPlan(k8s)
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -184,6 +203,9 @@ func cmdGate(args []string, stdout io.Writer) int {
 	var external []gate.Finding
 	scans := map[string]string{}
 	name := *plan
+	if name == "" {
+		name = "manifests: " + strings.Join(k8s.manifests, ", ")
+	}
 	if *planName != "" {
 		name = *planName
 	}
