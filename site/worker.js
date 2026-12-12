@@ -64,7 +64,8 @@ async function waitlist(request, env) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ error: 'Enter a valid email.' }, 400);
   if (body.website) return json({ ok: true }); // honeypot field, only bots fill it
   const ip = request.headers.get('cf-connecting-ip') || 'local';
-  if (await tooMany(env, `waitlist:${ip}`, 5, 3600000)) return json({ error: 'Too many sign-ups from here. Try again later.' }, 429);
+  // Phone carriers put many people behind one address, so the limit allows a busy one.
+  if (await tooMany(env, `waitlist:${ip}`, 30, 3600000)) return json({ error: 'Too many sign-ups from here. Try again in an hour.' }, 429);
   const role = ROLES.includes(body.role) ? body.role : 'other';
   const agents = AGENTS.includes(body.uses_agents) ? body.uses_agents : '';
   const story = String(body.story || '').slice(0, 2000);
