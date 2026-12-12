@@ -265,6 +265,14 @@ $('plan').addEventListener('drop', e => {
   openFile(file);
 });
 
+// Fetches the gate once the page has loaded and the phone is idle, so the playground is ready by the
+// time someone scrolls to it. Skipped when the visitor asked to save data.
+addEventListener('load', () => {
+  if (navigator.connection && navigator.connection.saveData) return;
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
+  idle(() => loadGate().catch(() => { ready = null; }), { timeout: 4000 });
+});
+
 // Shows the first example once the section is on screen, so the box is never empty by default.
 if ('IntersectionObserver' in window) {
   const first = new IntersectionObserver(entries => {
