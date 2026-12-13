@@ -102,3 +102,20 @@
       - .deployvouch/
     reports:
       dotenv: .deployvouch/gate.env
+
+# Use a trusted runner with the matching CLI on PATH. Run after the deploy job.
+.deployvouch-verify:
+  variables:
+    DEPLOYVOUCH_CHECKS: deployvouch.checks.yaml
+  script:
+    - |
+      export GIT_SHA="$CI_COMMIT_SHA"
+      result=0
+      deployvouch verify --checks "$DEPLOYVOUCH_CHECKS" --format json --summary verification.md > verification.json || result=$?
+      if [ -s verification.md ]; then cat verification.md; fi
+      exit "$result"
+  artifacts:
+    when: always
+    paths:
+      - verification.md
+      - verification.json
