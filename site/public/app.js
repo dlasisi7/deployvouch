@@ -494,7 +494,10 @@ for (const btn of document.querySelectorAll('.code .copy')) {
   btn.addEventListener('click', async () => {
     const ok = await copyText(btn.closest('.code').querySelector('pre').textContent);
     const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-    if (ok) btn.innerHTML = icon(DONE_ICON);
+    if (ok) {
+      btn.innerHTML = icon(DONE_ICON);
+      btn.dispatchEvent(new Event('copied'));
+    }
     else btn.textContent = 'Select and copy';
     btn.title = ok ? 'Copied' : 'Could not copy';
     btn.classList.toggle('done', ok);

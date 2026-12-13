@@ -184,28 +184,35 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   <section id="simulate" aria-labelledby="sim-title">
     <div class="kicker">Interactive demo · checkout-api / production</div>
     <h2 id="sim-title">Which release did customers get?</h2>
-    <p class="sub">The pipeline exited 0. Compare its intended commit with the response from a simulated version endpoint.</p>
+    <p class="sub">The pipeline exited 0. Investigate three simulated incidents and decide what to change before checking again.</p>
     <div class="sim-options" role="group" aria-label="Simulated endpoint response">
       <button class="btn" data-case="stale" aria-pressed="true">Old release</button>
       <button class="btn" data-case="missing" aria-pressed="false">Missing SHA</button>
       <button class="btn" data-case="timeout" aria-pressed="false">Timeout</button>
     </div>
-    <div class="sim-panel">
-      <div class="sim-proof">
-        <div class="sim-head"><span>Pipeline</span><b>✓ Succeeded</b></div>
-        <div class="sim-head"><span>Expected SHA</span><code>7a89b98</code></div>
-        <div class="sim-head"><span id="sim-response">HTTP 200</span><code id="sim-sha">4b17fd2</code></div>
+    <div class="play">
+      <div>
+        <div class="code"><div class="bar"><span>checkout-api · production</span><button type="button" class="copy" aria-label="Copy checkout-api · production" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+        <pre id="sim-trace" tabindex="0"></pre></div>
         <button class="btn primary" type="button" id="sim-run">Verify release →</button>
       </div>
-      <div class="sim-out" role="status" aria-live="polite" aria-atomic="true">
-        <div class="kicker" id="sim-status">Awaiting verification</div>
-        <h3 id="sim-result">Is checkout up to date?</h3>
-        <p id="sim-tip">Run the check to see whether this deployment delivered the intended change.</p>
+      <div class="code sim-out" data-state="ready" role="status" aria-live="polite" aria-atomic="true">
+        <div class="bar"><span>Verification report</span><span id="sim-exit">Ready</span></div>
+        <div class="sim-body">
+          <div id="sim-status" tabindex="-1"></div>
+          <h3 id="sim-result"></h3>
+          <p id="sim-tip"></p>
+          <ol id="sim-path" aria-label="Verification stages">
+            <li>Pipeline</li><li>Response</li><li>Build ID</li><li>Match</li>
+          </ol>
+        </div>
       </div>
     </div>
+    <div id="sim-actions" role="group" aria-label="Choose a response"></div>
     <details id="sim-config">
       <summary>Use this check in your project</summary>
       <p>Replace the example URL with your service’s release endpoint. Set <code>GIT_SHA</code> from the trusted build. Your endpoint must return the same commit format in its <code>sha</code> field.</p>
+      <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button id="sim-copy" type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
       <pre id="sim-yaml">project: shop
 environment: production
 checks:
@@ -216,10 +223,11 @@ checks:
       timeout: 5s
       json:
         - path: sha
-          equals: "${GIT_SHA}"</pre>
-      <div class="cta"><button class="btn" id="sim-copy">Copy YAML</button><a class="btn" id="sim-download" download="deployvouch.checks.yaml" href="#">Download checks</a></div>
+          equals: "${GIT_SHA}"</pre></div>
+      <div class="code"><div class="bar"><span>verify checkout-api</span><button type="button" class="copy" aria-label="Copy verify checkout-api" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
       <pre>dv doctor
-dv verify --service checkout-api</pre>
+dv verify --service checkout-api</pre></div>
+      <a class="btn" id="sim-download" download="deployvouch.checks.yaml" href="#">Download checks</a>
     </details>
     <p class="note">The simulated endpoint runs in this tab. Try the real CLI with <code>dv demo</code>, <a href="#try">scan a plan</a> or <a href="#waitlist">join the five-team pilot</a>.</p>
   </section>
