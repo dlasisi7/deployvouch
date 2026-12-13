@@ -4,7 +4,7 @@
 
 [Try the local demo and project setup](docs/outcomes.md) · [Replay an 18-workload rollout](examples/rollout/README.md) · [Team pilot](docs/pilot.md)
 
-For the new commands, build this checkout with `go build -o ./bin/dv ./cmd/deployvouch` and run `./bin/dv demo`. The published v0.9.2 CLI predates these commands.
+For the new commands, build this checkout with `go build -o ./bin/dv ./cmd/deployvouch` and run `./bin/dv demo`. These commands require v0.10.0 or later.
 
 AI agents, pipelines and scripts now make many infrastructure changes. They fail in two quiet ways:
 
@@ -13,7 +13,7 @@ AI agents, pipelines and scripts now make many infrastructure changes. They fail
 
 DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes an optionally signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Status: v0.9. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Status: v0.10. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
@@ -413,7 +413,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.9.2
+      - uses: dlasisi7/deployvouch@v0.10.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -426,7 +426,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 For Kubernetes YAML, set `manifests` instead of `plan`, after a step that gives the job kubectl access to the cluster:
 
 ```yaml
-      - uses: dlasisi7/deployvouch@v0.9.2
+      - uses: dlasisi7/deployvouch@v0.10.0
         with:
           command: gate
           manifests: k8s/

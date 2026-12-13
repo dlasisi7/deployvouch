@@ -23,7 +23,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.10.0-dev"
+var version = "0.10.0"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (

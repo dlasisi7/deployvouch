@@ -1,6 +1,6 @@
 # Know what actually shipped
 
-This guide uses the development build from this checkout. The published 0.9.2 binary predates the new commands. Build from a trusted checkout with Go 1.22 or later.
+This guide uses DeployVouch v0.10.0 or later. Build from a trusted checkout with Go 1.22 or later.
 
 ```sh
 go build -o ./bin/dv ./cmd/deployvouch
