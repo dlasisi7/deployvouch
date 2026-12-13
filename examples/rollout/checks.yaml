@@ -1,0 +1,19 @@
+project: cloudrecall
+environment: production
+owner: platform
+checks:
+  - name: Jobs rollout and unchanged services
+    fleet:
+      replay: true
+      expected: manifest.json
+      observed: snapshot.json
+  - name: Recorded jobs results and performance budgets
+    service: jobs
+    file:
+      path: jobs.json
+      json:
+        - {path: rows, equals: 20}
+        - {path: total, equals: 56}
+        - {path: matching_queries, equals: 4}
+        - {path: median_ms, min: 1, max: 1000}
+        - {path: query_after_ms, min: 1, max: 500}

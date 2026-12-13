@@ -1,13 +1,17 @@
 # DeployVouch
 
-Stop your AI agent from applying a Terraform plan or Kubernetes change nobody checked, and prove the change really landed.
+**Know what actually shipped.** Check the release customers receive, catch silent deployment failures and keep evidence your team can verify.
+
+[Try the local demo and project setup](docs/outcomes.md) · [Replay an 18-workload rollout](examples/rollout/README.md) · [Team pilot](docs/pilot.md)
+
+For the new commands, build this checkout with `go build -o ./bin/dv ./cmd/deployvouch` and run `./bin/dv demo`. The published v0.9.2 CLI predates these commands.
 
 AI agents, pipelines and scripts now make many infrastructure changes. They fail in two quiet ways:
 
 1. **They apply something dangerous.** An agent runs `terraform apply` or `destroy` on a plan that drops a database or opens a port to the internet, and nobody read the plan.
 2. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add their own version of this: a final message that says the work is done when it isn't.
 
-DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes a signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
+DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes an optionally signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
 > Status: v0.9. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
@@ -60,6 +64,8 @@ go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 Homebrew and the release archives also install `dv`, the same program under a shorter name: `dv verify --checks checks.yaml`. With `go install`, add `alias dv=deployvouch` to your shell if you want it.
 
 ## Quick start
+
+This example needs the applied plan JSON, a trusted `PLAN_SHA256` digest, the intended `GITHUB_SHA` and a real release URL. For a single HTTP check, start with [dv init](docs/outcomes.md).
 
 ```yaml
 # deployvouch.checks.yaml
@@ -199,7 +205,7 @@ That isn't a sandbox. Anything running as the same user on the same machine can 
 
 ## Receipts
 
-Every gate and run writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, signed with Ed25519, so supply-chain tooling that reads attestations can read these.
+By default, each gate, run and verification writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, optionally signed with Ed25519, so supply-chain tooling that reads attestations can read these.
 
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
 - **Predicate**: who made the change, the CI run and pull request, every finding and waiver, every check result, the approver, and the outcome.
