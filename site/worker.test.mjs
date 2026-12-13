@@ -64,3 +64,14 @@ test('visits aggregate repeated arrivals, skip internal navigation and reject un
   assert.equal(rows[0].source, 'news-1');
   assert.equal((await post('absent', {})).status, 404);
 });
+
+test('activation accepts fixed events and drops referral data', async t => {
+  const { db, post } = setup(t);
+  assert.equal((await post('activation', {event:'unknown'})).status, 400);
+  assert.equal((await post('activation', {event:'demo_checked'}, 'https://other.test')).status, 403);
+  for (let i=0;i<2;i++) assert.equal((await post('activation', {event:'demo_checked',from:'private',ref:'private.com'})).status, 200);
+  assert.deepEqual({...db.prepare('SELECT path,source,referrer,country,count FROM visits').get()},
+    {path:'/events/demo_checked',source:'',referrer:'',country:'',count:2});
+  await post('waitlist', {email:'pilot@example.test',pilot:'yes',story:'One service'});
+  assert.equal(db.prepare('SELECT story FROM waitlist').get().story, '[pilot] One service');
+});

@@ -11,7 +11,7 @@
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/">
-<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
+<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep optionally signed receipts.">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
@@ -158,20 +158,21 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 @media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
+<link rel="stylesheet" href="simulator.css">
 </head>
 <body>
 <div class="wrap">
   <header>
     <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
-    <nav><a href="#how">How it works</a><a href="#watch">Demo</a><a href="#try">Try it</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
+    <nav><a href="#how">How it works</a><a href="#watch">Demo</a><a href="#simulate">Try it</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
   </header>
 
   <div class="hero">
     <div>
       <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
-      <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
-      <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
+      <p class="lede">Know what actually shipped. DeployVouch compares your intended release with what customers receive. Keep the evidence and optionally sign it. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
+      <div class="cta"><a class="btn primary" href="#simulate">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
@@ -179,6 +180,49 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <pre id="demo"></pre>
     </div>
   </div>
+
+  <section id="simulate" aria-labelledby="sim-title">
+    <div class="kicker">Interactive demo · checkout-api / production</div>
+    <h2 id="sim-title">Which release did customers get?</h2>
+    <p class="sub">The pipeline exited 0. Compare its intended commit with the response from a simulated version endpoint.</p>
+    <div class="sim-options" role="group" aria-label="Simulated endpoint response">
+      <button class="btn" data-case="stale" aria-pressed="true">Old release</button>
+      <button class="btn" data-case="missing" aria-pressed="false">Missing SHA</button>
+      <button class="btn" data-case="timeout" aria-pressed="false">Timeout</button>
+    </div>
+    <div class="sim-panel">
+      <div class="sim-proof">
+        <div class="sim-head"><span>Pipeline</span><b>✓ Succeeded</b></div>
+        <div class="sim-head"><span>Expected SHA</span><code>7a89b98</code></div>
+        <div class="sim-head"><span id="sim-response">HTTP 200</span><code id="sim-sha">4b17fd2</code></div>
+        <button class="btn primary" type="button" id="sim-run">Verify release →</button>
+      </div>
+      <div class="sim-out" role="status" aria-live="polite" aria-atomic="true">
+        <div class="kicker" id="sim-status">Awaiting verification</div>
+        <h3 id="sim-result">Is checkout up to date?</h3>
+        <p id="sim-tip">Run the check to see whether this deployment delivered the intended change.</p>
+      </div>
+    </div>
+    <details id="sim-config">
+      <summary>Use this check in your project</summary>
+      <p>Replace the example URL with your service’s release endpoint. Set <code>GIT_SHA</code> from the trusted build. Your endpoint must return the same commit format in its <code>sha</code> field.</p>
+      <pre id="sim-yaml">project: shop
+environment: production
+checks:
+  - name: Intended checkout release is live
+    service: checkout-api
+    http:
+      url: https://checkout.example/release.json
+      timeout: 5s
+      json:
+        - path: sha
+          equals: "${GIT_SHA}"</pre>
+      <div class="cta"><button class="btn" id="sim-copy">Copy YAML</button><a class="btn" id="sim-download" download="deployvouch.checks.yaml" href="#">Download checks</a></div>
+      <pre>dv doctor
+dv verify --service checkout-api</pre>
+    </details>
+    <p class="note">The simulated endpoint runs in this tab. Try the real CLI with <code>dv demo</code>, <a href="#try">scan a plan</a> or <a href="#waitlist">join the five-team pilot</a>.</p>
+  </section>
 
   <section>
     <div class="kicker">Three green jobs</div>
@@ -200,8 +244,8 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li><li>Coding agents stopped from applying a plan nobody checked</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
-      <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
-        <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, Ed25519 signed</li></ul></div>
+      <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Save each decision as a receipt. Sign it so someone else can check its origin.</p>
+        <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, optional Ed25519 signatures</li></ul></div>
     </div>
     <div class="where">
       <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
@@ -243,12 +287,13 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
   <section id="install">
     <div class="kicker">Install</div>
     <h2>Check your own deploy in five minutes</h2>
-    <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here. Start with the read-only commands. Nothing touches your infrastructure until step 3.</p>
+    <p class="sub">Start locally with the demo. HTTP and file checks work without cloud credentials. Run cloud checks from your own trusted environment with read access.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. Homebrew and release archives include the <code>dv</code> alias. With Go, use <code>deployvouch</code>.</p>
+<p class="exits">The new commands and service labels require the development build until the next CLI release. For a local walkthrough run <code>dv demo</code>. To start your own HTTP check in a new project, run <code>dv init --url https://your-service.example/release.json --write</code> with your actual URL. Export <code>GIT_SHA</code> from your build and run <code>dv doctor</code> before verifying. The combined example below also needs an applied JSON plan and its Terraform directory.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -276,10 +321,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <pre>deployvouch run \
   --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan</pre></div>
-<p class="exits"><b>This step applies your change.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. Exit 0 means the change is live. Exit 4 means the job said success but the checks disagree.</p>
+<p class="exits"><b>This step applies your change.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. Exit 0 means the configured checks passed. Exit 4 means the job said success but the checks disagree.</p>
+<p class="exits">Signing is optional. Before verification, run <code>dv keygen</code> in a private terminal. Store <code>DEPLOYVOUCH_SIGNING_KEY</code> in the trusted verifier’s secret store. Give reviewers the matching <code>DEPLOYVOUCH_PUBLIC_KEY</code> through a trusted channel. Only signed receipts can pass this check.</p>
 <div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch receipt verify \
-  --public-key "$KEY" \
+  --public-key "${DEPLOYVOUCH_PUBLIC_KEY:?Set a trusted public key}" \
   .deployvouch/receipts/*.json</pre></div>
 </div>
     </div>
@@ -299,12 +345,13 @@ claude plugin install deployvouch@deployvouch</pre></div>
     <div class="ask">
       <div class="kicker">Talk to me</div>
       <h2>Had a job say "success" when it wasn't?</h2>
-      <p class="sub">I'm collecting real cases to decide what DeployVouch checks next. Tell me yours and I'll reply.</p>
+      <p class="sub">Share your story or join a five-team pilot. Try one service over three deployments and tell us where the checks helped. Please leave out credentials and customer data.</p>
       <form class="wl" id="wl">
         <label>Email<input type="email" name="email" required autocomplete="email"></label>
         <label>Your role<select name="role"><option value="platform">Platform engineering</option><option value="devops">DevOps</option><option value="sre">SRE</option><option value="security">Security</option><option value="eng-lead">Engineering lead</option><option value="developer">Developer</option><option value="other">Other</option></select></label>
         <label class="full">Do AI agents or automation change your infrastructure today?<select name="uses_agents"><option value="yes">Yes</option><option value="planning">Not yet, but we're planning to</option><option value="no">No</option></select></label>
         <label class="full">What happened, and how did you find out? (optional)<textarea name="story" maxlength="2000"></textarea></label>
+        <label class="full"><input type="checkbox" name="pilot" value="yes">Contact me about the three-deployment pilot.</label>
         <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="full row"><button class="btn primary" type="submit">Send</button><span class="note" id="wlstatus"></span></div>
       </form>
@@ -315,6 +362,7 @@ claude plugin install deployvouch@deployvouch</pre></div>
 </div>
 <script src="wasm_exec.js"></script>
 <script src="app.js"></script>
+<script src="simulator.js"></script>
 <script src="visit.js" defer></script>
 </body>
 </html>
