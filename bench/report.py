@@ -2,10 +2,14 @@
 import json, os, collections
 
 rows = json.load(open(os.path.join(os.environ.get('BENCH_DIR', 'bench-data'), 'rows.json')))
-ok = [r for r in rows if r['dv_ok']]
+incomplete = [r for r in rows if r.get('label_errors')]
+if incomplete:
+    print('Excluded plans with incomplete labels:', len(incomplete),
+          'unlabelled changes:', sum(r['label_errors'] for r in incomplete))
+ok = [r for r in rows if r['dv_ok'] and not r.get('label_errors')]
 print('plans read:', len(ok), 'of', len(rows))
 if not ok:
-    raise SystemExit('no DeployVouch output found; run the gate over the plans first (see docs/benchmark.md)')
+    raise SystemExit('no completely labelled plans with DeployVouch output; run the gate over the plans first (see docs/benchmark.md)')
 E = collections.defaultdict(lambda: [0, 0])
 for r in ok:
     for e, d in r['ev']:
