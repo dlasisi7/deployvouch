@@ -77,6 +77,7 @@ func readResult(path string, pub ed25519.PublicKey) (result, error) {
 		rep.Finished = p.CreatedAt
 	}
 	r := projectReport(rep, p.Kind, p.Outcome)
+	r.Commit = revision(p.CI.Commit)
 	if len(e.Signatures) == 0 {
 		r.Signature = "unsigned"
 	} else if pub != nil {
@@ -233,6 +234,9 @@ func history(command string, args []string) error {
 		if *format == "text" {
 			fmt.Println(msg)
 			a, b := rows[0], rows[1]
+			if a.Commit != "" && b.Commit != "" {
+				fmt.Printf("CI revision %s → %s\n", a.Commit, b.Commit)
+			}
 			fmt.Printf("Signatures %s → %s\n", a.Signature, b.Signature)
 			if len(a.Subjects) == 0 || len(b.Subjects) == 0 || a.Subjects[0] != b.Subjects[0] {
 				fmt.Println("Check definitions changed or unavailable. Timing comparison skipped.")
@@ -266,11 +270,11 @@ func history(command string, args []string) error {
 		return renderDashboard(rows)
 	case "csv":
 		w := csv.NewWriter(os.Stdout)
-		if err := w.Write([]string{"utc", "project", "environment", "owner", "kind", "outcome", "signature", "receipt_sha256", "subject_sha256", "service", "probe", "passed", "attempts", "ms"}); err != nil {
+		if err := w.Write([]string{"utc", "project", "environment", "owner", "kind", "outcome", "signature", "ci_commit", "receipt_sha256", "subject_sha256", "service", "probe", "passed", "attempts", "ms"}); err != nil {
 			return err
 		}
 		for _, r := range rows {
-			base := []string{r.Time.UTC().Format(time.RFC3339Nano), r.Project, r.Environment, r.Owner, r.Kind, r.Outcome, r.Signature, r.Digest, strings.Join(r.Subjects, " ")}
+			base := []string{r.Time.UTC().Format(time.RFC3339Nano), r.Project, r.Environment, r.Owner, r.Kind, r.Outcome, r.Signature, r.Commit, r.Digest, strings.Join(r.Subjects, " ")}
 			if len(r.Checks) == 0 {
 				if err := w.Write(append(base, "", "", "", "", "")); err != nil {
 					return err

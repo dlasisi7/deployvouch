@@ -32,6 +32,13 @@ func DetectCI() CI {
 			ci.PullRequest = strings.TrimSuffix(strings.TrimPrefix(ref, "refs/pull/"), "/merge")
 		}
 		return ci
+	case e("GITLAB_CI") == "true":
+		return CI{
+			Provider: "gitlab", Project: e("CI_PROJECT_PATH"), Pipeline: e("CI_PIPELINE_ID"),
+			Job: e("CI_JOB_ID"), JobURL: e("CI_JOB_URL"), Commit: e("CI_COMMIT_SHA"),
+			Ref: e("CI_COMMIT_REF_NAME"), PullRequest: e("CI_MERGE_REQUEST_IID"),
+			TriggeredBy: e("GITLAB_USER_LOGIN"),
+		}
 	}
 	return CI{Provider: "local"}
 }

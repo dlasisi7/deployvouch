@@ -32,7 +32,7 @@ var dashboard = template.Must(template.New("dashboard").Parse(`<!doctype html>
 <small>{{.When}} · {{.Owner}} · {{.Kind}} · {{.Score}} · signature {{.Signature}}</small></summary>
 <ol>{{range .Checks}}<li>{{.Service}} / {{.Kind}} · {{if .Passed}}PASS{{else}}FAIL{{end}} · {{.Duration}} ms · attempts {{.Attempts}}
 {{if .Advice}}<p>{{.Advice}}</p>{{end}}{{if .Passed}}{{with .Fleet}}<p>{{.Verified}} of {{.Total}} workloads healthy · {{.Changed}} changed · observed {{.ObservedAt}}</p>{{end}}{{end}}</li>{{end}}</ol>
-<small>Receipt SHA-256</small><code>{{.Digest}}</code></details>{{end}}
+{{if .Commit}}<small>CI revision</small><code>{{.Commit}}</code>{{end}}<small>Receipt SHA-256</small><code>{{.Digest}}</code></details>{{end}}
 <script>
 const query=document.querySelector('input')
 function filter(){

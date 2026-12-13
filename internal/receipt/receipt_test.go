@@ -138,3 +138,19 @@ func TestReceiptFromBeforeTheRenameStillOpens(t *testing.T) {
 		t.Errorf("a receipt written under the old name should verify: %v", err)
 	}
 }
+
+func TestGitLabRevision(t *testing.T) {
+	t.Setenv("GITHUB_ACTIONS", "")
+	t.Setenv("GITLAB_CI", "true")
+	t.Setenv("CI_PROJECT_PATH", "team/shop")
+	t.Setenv("CI_MERGE_REQUEST_IID", "45")
+	t.Setenv("CI_SERVER_URL", "https://gitlab.example")
+	t.Setenv("CI_COMMIT_SHA", strings.Repeat("a", 40))
+	s, err := New("verify", "dev", "verified", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Predicate.CI.Provider != "gitlab" || s.Predicate.CI.PullRequest != "45" || s.Subject[0].Name != "git+https://gitlab.example/team/shop" || s.Subject[0].Digest["gitCommit"] != strings.Repeat("a", 40) {
+		t.Fatal(s)
+	}
+}

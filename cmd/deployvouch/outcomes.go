@@ -6,9 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/dlasisi7/deployvouch/internal/receipt"
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
@@ -67,7 +69,18 @@ type finding struct {
 	Advice   string            `json:"advice,omitempty"`
 	Fleet    *verify.Inventory `json:"fleet,omitempty"`
 }
+
+var commitPattern = regexp.MustCompile("^[a-fA-F0-9]{7,64}$")
+
+func revision(s string) string {
+	if commitPattern.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
 type result struct {
+	Commit      string    `json:"ci_commit,omitempty"`
 	Time        time.Time `json:"time"`
 	Project     string    `json:"project"`
 	Environment string    `json:"environment"`
@@ -133,6 +146,9 @@ func (r result) score() string {
 func (r result) markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "### DeployVouch · %s / %s · %s\n\n%s · %s checks · Receipt signature %s\n\n", r.Project, r.Environment, r.Outcome, r.Kind, r.score(), r.Signature)
+	if r.Commit != "" {
+		fmt.Fprintf(&b, "CI revision `%s`\n\n", r.Commit)
+	}
 	if len(r.Checks) == 0 {
 		return b.String()
 	}
@@ -169,6 +185,7 @@ func (o outputOptions) output(checks string, rep verify.Report, kind, outcome st
 		fmt.Fprintln(os.Stderr, "Recheck:", recheck)
 	}
 	r := projectReport(rep, kind, outcome)
+	r.Commit = revision(receipt.DetectCI().Commit)
 	if !stored {
 		r.Signature = "skipped"
 	} else if !signed {

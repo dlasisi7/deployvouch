@@ -121,3 +121,34 @@ func TestServiceSelectionAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSimulatorTemplate(t *testing.T) {
+	raw, err := os.ReadFile("../../site/public/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tail, ok := strings.Cut(string(raw), `<pre id="sim-yaml">`)
+	if !ok {
+		t.Fatal("missing simulator export")
+	}
+	data, _, ok := strings.Cut(tail, "</pre>")
+	if !ok {
+		t.Fatal("malformed export")
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SHA", "7a89b98")
+	spec, err := verify.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Checks) != 1 || spec.Checks[0].HTTP == nil || spec.Checks[0].Service != "checkout-api" {
+		t.Fatal(spec)
+	}
+	a := spec.Checks[0].HTTP.JSON
+	if len(a) != 1 || a[0].Path != "sha" || a[0].Equals == nil || *a[0].Equals != "7a89b98" {
+		t.Fatal("release assertion missing")
+	}
+}
