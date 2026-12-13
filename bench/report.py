@@ -16,7 +16,10 @@ total = [0, 0]
 for e, (n, hit) in sorted(E.items(), key=lambda kv: -kv[1][0]):
     print(f"{n:5} | {hit:5} {round(100 * hit / n):3}% | {e}")
     total = [total[0] + n, total[1] + hit]
-print(f"{total[0]:5} | {total[1]:5} {round(100 * total[1] / total[0]):3}% | all")
+if total[0]:
+    print(f"{total[0]:5} | {total[1]:5} {round(100 * total[1] / total[0]):3}% | all")
+else:
+    print("No labelled risks in this sample. Detection rate unavailable.")
 B = collections.defaultdict(lambda: [0, 0])
 for r in ok:
     if r['benign'] and not r['ev']:
