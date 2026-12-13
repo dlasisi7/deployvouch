@@ -354,6 +354,9 @@ func checkJSON(raw []byte, asserts []Assert) error {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return fmt.Errorf("the output is not JSON: %v", err)
 	}
+	if err := uniqueKeys(raw, false); err != nil {
+		return err
+	}
 	var errs []string
 	for _, a := range asserts {
 		if err := a.check(doc); err != nil {

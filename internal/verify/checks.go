@@ -22,6 +22,7 @@ import (
 )
 
 type HTTPCheck struct {
+	MaxLatency   time.Duration     `yaml:"max_latency"`
 	URL          string            `yaml:"url"`
 	Method       string            `yaml:"method"`
 	Headers      map[string]string `yaml:"headers"`
@@ -47,18 +48,28 @@ func (h *HTTPCheck) check() (string, error) {
 	for k, v := range h.Headers {
 		req.Header.Set(k, v)
 	}
+	began := time.Now()
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > 1<<20 && (len(h.JSON) > 0 || h.BodyContains != "" || h.MaxLatency > 0) {
+		return "", errors.New("response exceeds 1 MiB verification limit")
+	}
 	want := h.Status
 	if want == 0 {
 		want = 200
 	}
 	if resp.StatusCode != want {
 		return "", fmt.Errorf("%s returned %d, expected %d", h.URL, resp.StatusCode, want)
+	}
+	if elapsed := time.Since(began); h.MaxLatency > 0 && elapsed > h.MaxLatency {
+		return "", fmt.Errorf("response took %s, latency budget %s", elapsed.Round(time.Millisecond), h.MaxLatency)
 	}
 	if h.BodyContains != "" && !strings.Contains(string(body), h.BodyContains) {
 		return "", fmt.Errorf("%s returned %d but the body does not contain %q", h.URL, resp.StatusCode, h.BodyContains)
@@ -73,10 +84,11 @@ func (h *HTTPCheck) check() (string, error) {
 }
 
 type FileCheck struct {
-	Path           string `yaml:"path"`
-	MinBytes       int64  `yaml:"min_bytes"`
-	NewerThanStart bool   `yaml:"newer_than_start"`
-	MustNotBeEmpty *bool  `yaml:"must_not_be_empty"`
+	JSON           []Assert `yaml:"json"`
+	Path           string   `yaml:"path"`
+	MinBytes       int64    `yaml:"min_bytes"`
+	NewerThanStart bool     `yaml:"newer_than_start"`
+	MustNotBeEmpty *bool    `yaml:"must_not_be_empty"`
 }
 
 func (f *FileCheck) check(started time.Time) (string, error) {
@@ -119,6 +131,18 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 	}
 	if f.NewerThanStart && newest.Before(started) {
 		return "", fmt.Errorf("%s was last written %s, before this job started, so the job did not produce it", f.Path, newest.UTC().Format(time.RFC3339))
+	}
+	if len(f.JSON) > 0 {
+		if !st.Mode().IsRegular() || size > 1<<20 {
+			return "", errors.New("JSON check requires a regular file up to 1 MiB")
+		}
+		raw, err := os.ReadFile(f.Path)
+		if err != nil {
+			return "", err
+		}
+		if err := checkJSON(raw, f.JSON); err != nil {
+			return "", fmt.Errorf("%s: %w", f.Path, err)
+		}
 	}
 	return fmt.Sprintf("%s %s %d bytes", f.Path, what, size), nil
 }
