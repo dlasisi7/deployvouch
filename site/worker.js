@@ -60,7 +60,7 @@ async function waitlist(request, env) {
   if (!sameOrigin(request)) return json({ error: 'bad origin' }, 403);
   const parsed = await request.json().catch(() => null);
   const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  const email = String(body.email || '').trim().toLowerCase();
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ error: 'Enter a valid email.' }, 400);
   if (body.website) return json({ ok: true }); // honeypot field, only bots fill it
   const ip = request.headers.get('cf-connecting-ip') || 'local';
@@ -68,7 +68,7 @@ async function waitlist(request, env) {
   if (await tooMany(env, `waitlist:${ip}`, 30, 3600000)) return json({ error: 'Too many sign-ups from here. Try again in an hour.' }, 429);
   const role = ROLES.includes(body.role) ? body.role : 'other';
   const agents = AGENTS.includes(body.uses_agents) ? body.uses_agents : '';
-  const story = String(body.story || '').slice(0, 2000);
+  const story = typeof body.story === 'string' ? body.story.slice(0, 2000) : '';
   // Without email confirmation anyone could resubmit someone else's address, so the first answers stay.
   await env.DB.prepare(
     'INSERT INTO waitlist (email, role, uses_agents, story, country, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING'

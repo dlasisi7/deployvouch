@@ -11,6 +11,9 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/deployvouch
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: node --test site/worker.test.mjs
   action:
     # Runs the action on a known plan, so every pull request shows the comment it posts.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
