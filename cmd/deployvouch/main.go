@@ -373,7 +373,7 @@ func cmdRun(args []string) int {
 		outcome, code = "silent_failure", exitSilentFailed
 		fmt.Fprintln(os.Stderr, "deployvouch: the command exited 0, but its expected outcomes did not happen")
 	}
-	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec)...); err != nil {
+	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
 		return fail(err)
 	}
 	return code
@@ -415,7 +415,7 @@ func cmdVerify(args []string) int {
 	if !rep.Passed {
 		outcome, code = "silent_failure", exitSilentFailed
 	}
-	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec)...); err != nil {
+	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
 		return fail(err)
 	}
 	return code
@@ -498,11 +498,18 @@ func cmdKeygen() int {
 }
 
 // subjects names what a run or verify receipt is about: the checks file and any plan it checked.
-func subjects(checks string, spec verify.Spec) []receipt.Subject {
-	var out []receipt.Subject
-	for _, f := range append([]string{checks}, verify.PlanFiles(spec)...) {
-		if s, err := receipt.FileSubject(f); err == nil {
-			out = append(out, s)
+func subjects(checks string, spec verify.Spec, rep verify.Report) []receipt.Subject {
+	// Bind the receipt to the bytes actually parsed, even if the job
+	// regenerated the checks file while it ran.
+	out := []receipt.Subject{{Name: filepath.ToSlash(checks), Digest: map[string]string{
+		"sha256": hex.EncodeToString(spec.SourceDigest[:]),
+	}}}
+	for i, result := range rep.Checks {
+		if result.PlanDigest != "" {
+			plan := spec.Checks[i].TerraformApplied.Plan
+			out = append(out, receipt.Subject{Name: filepath.ToSlash(plan), Digest: map[string]string{
+				"sha256": result.PlanDigest,
+			}})
 		}
 	}
 	return out

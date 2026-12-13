@@ -3,6 +3,7 @@ package verify
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -16,7 +17,8 @@ import (
 )
 
 type Spec struct {
-	Checks []Check `yaml:"checks"`
+	SourceDigest [sha256.Size]byte `yaml:"-" json:"-"`
+	Checks       []Check           `yaml:"checks"`
 	// Withhold names extra variables the job must not see, such as credentials the checks use.
 	Withhold []string `yaml:"withhold"`
 	Warnings []string `yaml:"-"`
@@ -101,11 +103,12 @@ type Retry struct {
 }
 
 type Outcome struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Passed   bool   `json:"passed"`
-	Detail   string `json:"detail"`
-	Attempts int    `json:"attempts"`
+	PlanDigest string `json:"-"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Passed     bool   `json:"passed"`
+	Detail     string `json:"detail"`
+	Attempts   int    `json:"attempts"`
 }
 
 type Report struct {
@@ -131,6 +134,10 @@ func Load(path string) (Spec, error) {
 	if err := dec.Decode(&s); err != nil && err != io.EOF {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := dec.Decode(new(yaml.Node)); err != io.EOF {
+		return s, fmt.Errorf("%s: expected a single checks document", path)
+	}
+	s.SourceDigest = sha256.Sum256(raw)
 	if len(s.Checks) == 0 {
 		return s, fmt.Errorf("%s: no checks defined", path)
 	}
@@ -308,17 +315,6 @@ func (c *Check) validate() error {
 	return nil
 }
 
-// PlanFiles lists the plans the spec checks against, for the receipt.
-func PlanFiles(s Spec) []string {
-	var out []string
-	for _, c := range s.Checks {
-		if c.TerraformApplied != nil {
-			out = append(out, c.TerraformApplied.Plan)
-		}
-	}
-	return out
-}
-
 // Run evaluates every check. started is when the job began; checks that look for
 // "new since the job started" use it, and fail when it is zero rather than guess.
 func Run(s Spec, started time.Time) Report {
@@ -351,9 +347,10 @@ func Run(s Spec, started time.Time) Report {
 
 func run(c Check, started time.Time) Outcome {
 	var (
-		kind string
-		err  error
-		msg  string
+		kind       string
+		planDigest string
+		err        error
+		msg        string
 	)
 	switch {
 	case c.HTTP != nil:
@@ -379,10 +376,13 @@ func run(c Check, started time.Time) Outcome {
 		msg, err = c.K8sResource.check()
 	case c.TerraformApplied != nil:
 		kind = "terraform_applied"
-		msg, err = c.TerraformApplied.check()
+		// Keep each attempt independent, including concurrent runs of the same spec.
+		check := *c.TerraformApplied
+		msg, err = check.check()
+		planDigest = check.checkedSHA
 	}
 	if err != nil {
-		return Outcome{Kind: kind, Passed: false, Detail: err.Error()}
+		return Outcome{PlanDigest: planDigest, Kind: kind, Passed: false, Detail: err.Error()}
 	}
-	return Outcome{Kind: kind, Passed: true, Detail: msg}
+	return Outcome{PlanDigest: planDigest, Kind: kind, Passed: true, Detail: msg}
 }

@@ -195,3 +195,43 @@ func TestOldSettingNamesAreCaught(t *testing.T) {
 		t.Errorf("a setting with the old prefix should be reported, got %v", got)
 	}
 }
+
+func TestRunReceiptKeepsLoadedChecksDigest(t *testing.T) {
+	dir := t.TempDir()
+	checks := filepath.Join(dir, "checks.yaml")
+	if err := os.WriteFile(checks, []byte("checks:\n  - file: {path: '"+checks+"'}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	original, err := receipt.FileSubject(checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := cmdRun([]string{"--checks", checks, "--receipts", dir, "--", "sh", "-c", `echo "# updated" >> "$1"`, "sh", checks}); code != exitOK {
+		t.Fatal(code)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "run-*.json"))
+	if len(files) != 1 {
+		t.Fatal(files)
+	}
+	env, err := receipt.Read(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement, err := env.Open(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statement.Subject[0].Digest["sha256"] != original.Digest["sha256"] {
+		t.Fatal("receipt used the rewritten checks")
+	}
+}
+
+func TestVerifyRejectsAdditionalDocuments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "checks.yaml")
+	if err := os.WriteFile(path, []byte("checks:\n  - file: {path: .}\n---\nchecks:\n  - file: {path: missing}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := cmdVerify([]string{"--checks", path, "--receipts", "-"}); code != exitError {
+		t.Fatalf("unexpected exit %d", code)
+	}
+}
