@@ -8,10 +8,10 @@ Start with the question you need to answer. Each guide works on its own. The exa
 
 | What I want to know | Where to start |
 | --- | --- |
-| Can I try this without a project or a cloud account? | [Catch two checkout bugs in the terminal](quickstart.md#1-try-the-checkout) or [use the browser](quickstart.md#try-it-in-a-browser) |
+| Can I try this without a project or a cloud account? | [Catch two checkout bugs in the terminal](quickstart.md#1-try-the-checkout) or [use the browser](browser.md) |
 | Did my endpoint break an existing client? | [Compare two JSON files or GET responses and pin important values](../examples/api/README.md) |
 | Can I turn today's working response into a regression check? | [Capture a baseline and check a change](quickstart.md#3-save-a-regression-check) |
-| Did my build write the right file? Did my migration do its job? | [Build, command and database recipes](workflows.md#check-a-build) |
+| Did my build write the right file? Did my seed job add the expected rows? | [Build, command and database recipes](workflows.md#check-a-build) |
 | Can I show this in code review? | [Create a pull request report](workflows.md#share-an-api-change) |
 | Can my coding agent run this? | [Give an agent a check and protect the baseline](workflows.md#work-with-a-coding-agent) |
 

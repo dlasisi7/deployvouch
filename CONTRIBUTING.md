@@ -27,7 +27,18 @@ When changing a command, update [the reference](docs/cli.md). Each `### dv COMMA
 
 Run `python3 scripts/check-docs.py ./deployvouch` after the build. It requires Python 3.9 or later and a POSIX shell environment. It checks local links, compares flags with the executable and exercises local workflows. `go test ./docs` loads the example checks with the production YAML parser.
 
-To try the gate on a plan:
+### Optional offline handbook
+
+The standalone reader is generated from the repository guides. It needs Node.js and an existing copy of Marked 14. The export was tested with Marked 14.1.4. Use `MARKED_MODULE` to point to its `lib/marked.esm.js` if it is outside the project. Only render a trusted checkout. Use a new destination path for every build.
+
+```sh
+node site/offline-handbook.mjs DeployVouch-Handbook.html
+node site/check-handbook.mjs DeployVouch-Handbook.html
+```
+
+The second command tests the offline reader with an existing Playwright installation and Chromium and WebKit. Set `PLAYWRIGHT_MODULE` to the absolute path to its `index.mjs` if needed. These tools are optional for the offline reader. Normal CLI and website builds do not require Marked.
+
+### Try the gate on a plan
 
 ```sh
 go run ./cmd/deployvouch gate --plan testdata/risky-plan.json --receipts -

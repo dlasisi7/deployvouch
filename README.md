@@ -8,7 +8,7 @@
 
 | I want to… | Start here |
 | --- | --- |
-| Test a change with no server or cloud account | [Run `dv demo api` or use the browser](docs/quickstart.md) |
+| Test a change with no server or cloud account | [Run `dv demo api`](docs/quickstart.md) or [try a browser example](docs/browser.md) |
 | Compare responses, pin a value or share a PR report | [Use `dv diff` and `dv capture`](examples/api/README.md) |
 | Check my build, database or coding agent's work | [Developer workflows](docs/workflows.md) |
 | Catch a stale release behind HTTP 200 | [Run `dv demo` and set up my project](docs/outcomes.md) |
