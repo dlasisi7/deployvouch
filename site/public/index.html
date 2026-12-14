@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeployVouch: checks that a deploy really happened</title>
+<title>DeployVouch · Check API changes and verify releases</title>
 <meta property="og:title" content="DeployVouch: your pipeline said it succeeded. Did it?">
-<meta property="og:description" content="An open source CLI that checks a deploy really happened, gates Terraform plans and Kubernetes YAML before you apply them, and signs a receipt of what it saw.">
+<meta property="og:description" content="Compare API responses before you merge, review infrastructure changes and verify what customers receive after a deployment.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://deployvouch.com/">
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/">
-<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep optionally signed receipts.">
+<meta name="description" content="Check JSON responses, review infrastructure changes and verify live releases. Try a local example without a cloud account.">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
@@ -155,8 +155,22 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh):not(.guide-link){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media (max-width:370px){nav a.gh{display:none}}
+#docs{border-top:1px solid var(--line)}
+#docs .sub{max-width:730px;margin-bottom:18px}
+.docs-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.docs-head label,#guide-body summary{font-weight:600}
+.docs-head select{border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;font-size:16px;max-width:100%;background:var(--panel);color:var(--ink)}
+#guide-body{color:var(--muted);overflow-wrap:anywhere}
+#guide-body p{max-width:840px}
+#guide-body summary{cursor:pointer;color:var(--blue);padding:7px 0}
+#guide-body dl{display:grid;grid-template-columns:minmax(110px,26%) 1fr;margin:8px 0}
+#guide-body dt,#guide-body dd{margin:0;border-top:1px solid var(--line);padding:11px 12px 11px 0}
+#guide-body dt{font:600 13px/1.6 ui-monospace,Menlo,monospace;color:var(--ink)}
+#docs .row{margin-top:14px;gap:20px}
+@media (max-width:600px){#guide-body dl{grid-template-columns:1fr}#guide-body dd{border:0;padding-top:0}.docs-head{gap:4px}.docs-head select{width:100%}}
 </style>
 <link rel="stylesheet" href="simulator.css">
 <link rel="stylesheet" href="api-check.css">
@@ -165,14 +179,14 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <div class="wrap">
   <header>
     <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
-    <nav><a href="#how">How it works</a><a href="#watch">Demo</a><a href="#simulate">Try it</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
+    <nav><a href="#how">How it works</a><a href="#api-check">API checker</a><a href="#simulate">Simulator</a><a class="guide-link" href="#docs">Docs</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
   </header>
 
   <div class="hero">
     <div>
-      <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
+      <span class="eyebrow"><i></i>Open source · for developers and release teams</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
-      <p class="lede">Know what actually shipped. DeployVouch compares your intended release with what customers receive. Keep the evidence and optionally sign it. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
+      <p class="lede">Catch a checkout bug even when both requests return 200. Check your API before you merge, then verify the release your customers actually get. Start with two examples right here in your browser.</p>
       <div class="cta"><a class="btn primary" href="#simulate">Try the simulator</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
@@ -236,7 +250,16 @@ dv verify --service checkout-api</pre></div>
   <section id="api-check" aria-labelledby="api-title">
     <div class="kicker">For developers · API compatibility</div>
     <h2 id="api-title">Will this change break your client?</h2>
-    <p class="sub">Compare two JSON responses before you merge. Catch missing fields and type changes even when both requests return 200.</p>
+    <p class="sub">Compare two JSON responses before you merge. Try the checkout example or bring your own files. No server needed.</p>
+    <details id="api-guide">
+      <summary>How to check your first API change</summary>
+      <ol>
+        <li><b>Start with the same request.</b> Use the working response for Before and the changed response for After. Leave out personal data and secrets.</li>
+        <li><b>Pin a value that must stay fixed.</b> Both checkouts return 200, but this order should cost 90. Pinning <code>/total</code> catches a lost discount. Leave changing IDs unpinned.</li>
+        <li><b>Check the fix.</b> Compare again with the same baseline. Copy the report into a PR or download the check to run on your own endpoint.</li>
+      </ol>
+      <p>In the development CLI, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
+    </details>
     <div class="api-toolbar">
       <div class="sim-options" role="group" aria-label="Response examples">
         <button type="button" class="btn" data-api-example="checkout" aria-pressed="true">Checkout</button>
@@ -273,7 +296,11 @@ dv verify --service checkout-api</pre></div>
         <ul id="api-changes"></ul>
         <p id="api-tip"></p>
       </div>
-      <button type="button" hidden class="btn" id="api-fix">Try the fixed response →</button>
+      <div class="api-actions">
+        <button type="button" hidden class="btn" id="api-fix">Try the fixed response →</button>
+        <button type="button" hidden class="btn" id="api-pin-demo">Compare without the pin</button>
+        <button type="button" hidden class="btn" id="api-own">Try my JSON →</button>
+      </div>
       <textarea id="api-pr-text" aria-label="Pull request summary" readonly hidden></textarea>
     </div>
     <details id="api-save" hidden>
@@ -346,6 +373,59 @@ dv verify --service checkout-api</pre></div>
       </div>
       <div class="result" id="result" aria-live="polite"><p class="empty">The AWS example has a database open to the internet and a full-admin policy. The GCP and Kubernetes one has a firewall open to the world, a project owner grant and a cluster-admin binding. See what the gate says.</p></div>
     </div>
+  </section>
+
+  <section id="docs" aria-labelledby="docs-title">
+    <div class="kicker">Documentation · CLI reference</div>
+    <h2 id="docs-title">What do you want to check?</h2>
+    <p class="sub">Choose a task for examples and flags from the command handbook. Run <code>dv help</code> in your terminal to see what your installed version supports.</p>
+    <div class="docs-head">
+      <label for="guide-task">Find a command</label>
+      <select id="guide-task">
+        <optgroup label="Getting started">
+          <option value="demo">Try it locally · dv demo</option>
+          <option value="version">Check my version · dv version</option>
+          <option value="help">Read offline instructions · dv help</option>
+        </optgroup>
+        <optgroup label="API changes">
+          <option value="diff">Compare two responses · dv diff</option>
+          <option value="capture">Save an API check · dv capture</option>
+        </optgroup>
+        <optgroup label="Builds and releases">
+          <option value="init">Create a release check · dv init</option>
+          <option value="doctor">Diagnose my setup · dv doctor</option>
+          <option value="run">Check a build or job · dv run</option>
+          <option value="verify">Verify an outcome · dv verify</option>
+        </optgroup>
+        <optgroup label="Infrastructure and agents">
+          <option value="gate">Review a plan or manifests · dv gate</option>
+          <option value="rules">List default rules · dv rules</option>
+          <option value="agent-check">Check an agent command · dv agent-check</option>
+          <option value="coverage">Inspect provider coverage · dv coverage</option>
+        </optgroup>
+        <optgroup label="Receipts and reporting">
+          <option value="keygen">Create signing keys · dv keygen</option>
+          <option value="receipt show">Read a receipt · dv receipt show</option>
+          <option value="receipt verify">Check a signature · dv receipt verify</option>
+          <option value="history">View past results · dv history</option>
+          <option value="compare">Compare releases · dv compare</option>
+          <option value="dashboard">Build a dashboard · dv dashboard</option>
+          <option value="export">Export results · dv export</option>
+          <option value="notify">Prepare a notification · dv notify</option>
+        </optgroup>
+        <optgroup label="Troubleshooting">
+          <option value="exits">Understand exit codes</option>
+          <option value="env">Set environment variables</option>
+        </optgroup>
+      </select>
+    </div>
+    <p class="note" id="guide-version">The API examples need a build with <code>dv diff</code> and <code>dv capture</code>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
+    <div class="code" id="guide-box">
+      <div class="bar"><span id="guide-label">dv help demo</span><button type="button" class="copy" title="Copy" aria-label="Copy command examples"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre class="softwrap" id="guide-code">dv demo</pre>
+    </div>
+    <div id="guide-body" aria-live="polite"></div>
+    <div class="row"><a href="https://github.com/dlasisi7/deployvouch#readme">Read the repository guide ↗</a><a href="#install">Install the CLI ↓</a></div>
   </section>
 
   <section id="install">
@@ -428,6 +508,7 @@ claude plugin install deployvouch@deployvouch</pre></div>
 <script src="app.js"></script>
 <script src="simulator.js"></script>
 <script src="api-check.js"></script>
+<script src="command-guide.js"></script>
 <script src="visit.js" defer></script>
 </body>
 </html>

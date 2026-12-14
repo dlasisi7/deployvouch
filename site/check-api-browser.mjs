@@ -53,11 +53,36 @@ async function check(browser, width, engine) {
   const widthOK = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   try {
     await page.goto('https://dv.test/');
-    await page.locator('a[href="#api-check"]').first().click();
+    await page.locator('nav a[href="#docs"]').click();
+    await page.locator('#guide-body p').first().waitFor();
+    assert.match(await page.locator('#guide-body').innerText(), /temporary local HTTP/);
+    const picker = page.locator('#guide-task');
+    const topics = await picker.locator('option').evaluateAll(options => options.map(o => o.value));
+    for (const value of topics) {
+      await picker.selectOption(value);
+      await page.waitForFunction(name => document.querySelector('#guide-label').textContent === 'dv help ' + name &&
+        !!document.querySelector('#guide-body').textContent.trim(), value);
+      assert.doesNotMatch(await page.locator('#guide-body').innerText(), /Could not load/);
+      const more = page.locator('#guide-body summary');
+      if (await more.count()) await more.click();
+      if (value === 'verify') assert.match(await page.locator('#guide-body').innerText(), /--replay/);
+      await widthOK();
+    }
+    await page.locator('.hero a[href="#api-check"]').click();
+    await api('guide').locator('summary').click();
+    assert.match(await api('guide').innerText(), /dv help api/);
+    await api('guide').locator('summary').click();
     await state('fail');
     assert.equal(await api('changes').locator('li').count(), 2);
     await widthOK();
     await page.locator('#theme').click();
+    await api('pin-demo').click();
+    await state('fail');
+    assert.equal(await api('changes').locator('li').count(), 1);
+    assert.match(await api('tip').innerText(), /90 to 100/);
+    await api('pin-demo').click();
+    await state('fail');
+    assert.equal(await api('changes').locator('li').count(), 2);
     await api('fix').click();
     await state('pass');
     await api('fix').click();
@@ -67,7 +92,8 @@ async function check(browser, width, engine) {
     assert.match(await api('changes').innerText(), /\/results\/1\/title/);
     await api('fix').click();
     await state('pass');
-    await page.locator('[data-api-example="custom"]').click();
+    await api('own').click();
+    assert.equal(await api('before').inputValue(), '');
     await api('before').fill(good);
     await api('after').fill(bad);
     await state('fail');
@@ -127,7 +153,7 @@ async function check(browser, width, engine) {
     assert.deepEqual(errors, []);
     assert.deepEqual(leaks, []);
     assert.ok(!await page.evaluate(() => [localStorage, sessionStorage].some(s => JSON.stringify(s).includes('private-browser-sample'))));
-    console.log('PASS', engine, width, 'examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
+    console.log('PASS', engine, width, topics.length, 'guide topics, examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
   } finally {
     await page.close();
   }

@@ -71,6 +71,8 @@
     el('tip').textContent = hint;
     el('changes').replaceChildren();
     el('fix').hidden = true;
+    el('pin-demo').hidden = true;
+    el('own').hidden = true;
   }
   function invalidate() {
     revision++;
@@ -122,6 +124,8 @@
     if (mode === 'checkout' && pins.size === 1 && pins.has('/total')) {
       hint = fixed ? 'The discount is back. The new order ID and extra discount field are safe for this check.' :
         'Both versions return HTTP 200. The price became text and the 10% discount disappeared. The order ID can change.';
+    } else if (mode === 'checkout' && !fixed && pins.size === 0) {
+      hint = 'The total changed from 90 to 100. Both are numbers, so a type check accepts both. Pin /total to catch the missing discount.';
     } else if (mode === 'search' && pins.size === 0) {
       hint = fixed ? 'Both results now have titles. The number of results can change.' :
         'The second result uses “name”. A client reading “title” would display a blank row.';
@@ -139,6 +143,11 @@
     if (sample) {
       el('fix').hidden = false;
       el('fix').textContent = fixed ? 'Replay the change' : 'Try the fixed response →';
+      if (mode === 'checkout' && !fixed && (!pins.size || (pins.size === 1 && pins.has('/total')))) {
+        el('pin-demo').hidden = false;
+        el('pin-demo').textContent = pins.has('/total') ? 'Compare without the pin' : 'Pin /total and compare';
+      }
+      el('own').hidden = !r.passed;
     }
   }
   async function compare(id, focus) {
@@ -193,6 +202,16 @@
     }
   };
   el('run').onclick = () => queue(0, true);
+  el('pin-demo').onclick = () => {
+    if (pins.has('/total')) pins.delete('/total');
+    else pins.add('/total');
+    renderPins();
+    queue(0, true);
+  };
+  el('own').onclick = () => {
+    choose('custom');
+    before.closest('.api-editors').scrollIntoView({block:'center'});
+  };
   el('copy-pr').onclick = async () => {
     const id = revision;
     const copied = await copyText(el('pr-text').value);

@@ -8,10 +8,18 @@ import (
 	"fmt"
 	"syscall/js"
 
+	"github.com/dlasisi7/deployvouch/docs"
 	"github.com/dlasisi7/deployvouch/internal/gate"
 )
 
 func main() {
+	js.Global().Set("deployvouchHelp", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) != 1 || args[0].Type() != js.TypeString {
+			return ""
+		}
+		topic, _ := docs.Topic(args[0].String())
+		return topic
+	}))
 	js.Global().Set("deployvouchAPI", js.FuncOf(compareAPI))
 	js.Global().Set("deployvouchGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
 		out := map[string]any{}
