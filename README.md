@@ -4,7 +4,21 @@
 
 [Try the local demo and project setup](docs/outcomes.md) · [Replay an 18-workload rollout](examples/rollout/README.md) · [Team pilot](docs/pilot.md)
 
-For the new commands, build this checkout with `go build -o ./bin/dv ./cmd/deployvouch` and run `./bin/dv demo`. These commands require v0.10.0 or later.
+## Check an API change before opening a pull request
+
+Two checkout requests return HTTP 200. The second silently drops the discount and changes the price from a number to text. Catch both locally, even without a running server.
+
+```sh
+go build -o ./bin/dv ./cmd/deployvouch
+./bin/dv demo api
+./bin/dv diff --pin /total examples/api/before.json examples/api/broken.json
+# The previous command exits 4. Now check the fix.
+./bin/dv diff --pin /total examples/api/before.json examples/api/fixed.json
+```
+
+[Save a reusable check, compare endpoints or copy a PR report](examples/api/README.md). The API commands in this checkout require a development build. The original deployment demo and project setup are available in v0.10.0.
+
+## Infrastructure and deployment checks
 
 AI agents, pipelines and scripts now make many infrastructure changes. They fail in two quiet ways:
 
@@ -23,6 +37,8 @@ That recording is [examples/demo-k8s](examples/demo-k8s), run against a throwawa
 
 | Command | When | What it does |
 |---|---|---|
+| `dv diff BEFORE AFTER` | Before merging | Compares JSON files or GET responses for missing fields, incompatible types and changes to pinned values. |
+| `dv capture SOURCE` | When the response is correct | Saves a check that `dv verify` or `dv run` can repeat. |
 | `deployvouch run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
 | `deployvouch verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
 | `deployvouch gate` | Before apply | Reads a Terraform or OpenTofu plan, or Kubernetes YAML, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
