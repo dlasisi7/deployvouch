@@ -3,6 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o site/public/deployvouch.wasm ./cmd/wasm
+go run ./cmd/walkthroughs > site/public/role-examples.json
 cp testdata/gcp-k8s-plan.json site/public/example-gcp-k8s-plan.json
 cp scripts/install.sh site/public/install.sh
 rm -f site/public/demo.gif site/public/demo.png
