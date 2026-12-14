@@ -159,6 +159,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 <link rel="stylesheet" href="simulator.css">
+<link rel="stylesheet" href="api-check.css">
 </head>
 <body>
 <div class="wrap">
@@ -172,7 +173,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
       <p class="lede">Know what actually shipped. DeployVouch compares your intended release with what customers receive. Keep the evidence and optionally sign it. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
-      <div class="cta"><a class="btn primary" href="#simulate">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
+      <div class="cta"><a class="btn primary" href="#simulate">Try a deployment</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
@@ -230,6 +231,59 @@ dv verify --service checkout-api</pre></div>
       <a class="btn" id="sim-download" download="deployvouch.checks.yaml" href="#">Download checks</a>
     </details>
     <p class="note">The simulated endpoint runs in this tab. Try the real CLI with <code>dv demo</code>, <a href="#try">scan a plan</a> or <a href="#waitlist">join the five-team pilot</a>.</p>
+  </section>
+
+  <section id="api-check" aria-labelledby="api-title">
+    <div class="kicker">For developers · API compatibility</div>
+    <h2 id="api-title">Will this change break your client?</h2>
+    <p class="sub">Compare two JSON responses before opening a pull request. Catch missing fields, changed types and values you choose to pin. New fields are allowed.</p>
+    <div class="api-toolbar">
+      <div class="sim-options" role="group" aria-label="Response examples">
+        <button type="button" class="btn" data-api-example="checkout" aria-pressed="true">Checkout</button>
+        <button type="button" class="btn" data-api-example="search" aria-pressed="false">Search results</button>
+        <button type="button" class="btn" data-api-example="custom" aria-pressed="false">Use my JSON</button>
+      </div>
+      <span class="api-local"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Responses stay in this tab</span>
+    </div>
+    <div class="play api-editors">
+      <div class="code">
+        <div class="bar"><label for="api-before"><i></i>Before · known good</label><button type="button" data-open-api="before">Open JSON</button></div>
+        <textarea id="api-before" placeholder="Paste a working response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      </div>
+      <div class="code">
+        <div class="bar"><label for="api-after"><i></i>After · your change</label><button type="button" data-open-api="after">Open JSON</button></div>
+        <textarea id="api-after" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <input type="file" hidden id="api-file" accept=".json,application/json">
+    <div class="api-controls">
+      <div class="api-pick">
+        <label for="api-select">Pin a value</label>
+        <select id="api-select" aria-describedby="api-hint"><option value="">Choose a field…</option></select>
+        <div id="api-pins"></div>
+      </div>
+      <button type="button" class="btn primary" id="api-run">Compare responses →</button>
+    </div>
+    <p id="api-hint" class="note">Pin values that must stay the same. Leave IDs and timestamps unpinned.</p>
+    <div class="code api-report" id="api-report" data-state="ready">
+      <div class="bar"><span>Compatibility report</span><span id="api-badge">Ready</span></div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <h3 id="api-verdict" tabindex="-1">Compare your responses</h3>
+        <ul id="api-changes"></ul>
+        <p id="api-tip"></p>
+      </div>
+      <button type="button" hidden class="btn" id="api-fix">Try the fixed response →</button>
+    </div>
+    <details id="api-save" hidden>
+      <summary>Keep this check in your project</summary>
+      <p>The check uses the <b>before</b> response. Review field names before sharing. Pins store hashes. Avoid secrets and personal data.</p>
+      <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy API checks" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre id="api-yaml"></pre></div>
+      <a class="btn" id="api-download" download="deployvouch.checks.yaml">Download checks</a>
+      <p>Save the file beside your code. With a build of DeployVouch that supports <code>dv capture</code>, set your own GET endpoint and run the check again.</p>
+      <div class="code"><div class="bar"><span>Terminal</span><button type="button" class="copy" aria-label="Copy API verification command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre>API_URL=http://localhost:3000/checkout dv verify</pre></div>
+    </details>
   </section>
 
   <section>
@@ -371,6 +425,7 @@ claude plugin install deployvouch@deployvouch</pre></div>
 <script src="wasm_exec.js"></script>
 <script src="app.js"></script>
 <script src="simulator.js"></script>
+<script src="api-check.js"></script>
 <script src="visit.js" defer></script>
 </body>
 </html>

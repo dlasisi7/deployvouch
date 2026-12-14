@@ -12,6 +12,7 @@ import (
 )
 
 func main() {
+	js.Global().Set("deployvouchAPI", js.FuncOf(compareAPI))
 	js.Global().Set("deployvouchGate", js.FuncOf(func(_ js.Value, args []js.Value) (ret any) {
 		out := map[string]any{}
 		// A panic would stop the Go runtime for the rest of the page, so turn it into an error.
