@@ -1,0 +1,25 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "publicly_accessible": false,
+          "allocated_storage": 100
+        },
+        "after": {
+          "publicly_accessible": false,
+          "allocated_storage": 120
+        }
+      }
+    }
+  ]
+}

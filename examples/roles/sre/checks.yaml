@@ -1,0 +1,12 @@
+project: practice
+environment: offline
+checks:
+  - name: Keep jobs search within the agreed latency budget
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "route", equals: /jobs }
+        - { path: "window", equals: 5m }
+        - { path: "requests", min: 1000 }
+        - { path: "p95_ms", min: 1, max: 500 }
+        - { path: "errors", min: 0, max: 2 }

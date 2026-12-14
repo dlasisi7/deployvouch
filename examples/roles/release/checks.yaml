@@ -1,0 +1,14 @@
+project: practice
+environment: offline
+checks:
+  - name: All services reached the release target
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "release", equals: shop-42 }
+        - { path: "services[name=web].revision", equals: r12 }
+        - { path: "services[name=web].healthy", equals: 2 }
+        - { path: "services[name=checkout].revision", equals: r38 }
+        - { path: "services[name=checkout].healthy", equals: 3 }
+        - { path: "services[*].pending", equals: 0 }
+        - { path: "services[*].draining", equals: 0 }

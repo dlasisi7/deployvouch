@@ -1,0 +1,12 @@
+project: practice
+environment: offline
+checks:
+  - name: Restore this backup into the isolated test database
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: backup, equals: nightly-42 }
+        - { path: checksum_ok, equals: true }
+        - { path: restore.completed, equals: true }
+        - { path: restore.tables, equals: 12 }
+        - { path: restore.rows, equals: 4800 }

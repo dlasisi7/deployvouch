@@ -39,6 +39,9 @@ const (
 const usage = `DeployVouch checks API changes, infrastructure plans and live releases.
 
 Start with a task
+  Find an example for your role      dv demo list
+  Review AWS, Azure and GCP changes  dv demo cloud
+  Try an incident without a server   dv demo sre
   Catch a broken checkout locally     dv demo api
   Check your own JSON or endpoint     dv help api
   Spot a stale release after HTTP 200 dv demo
@@ -49,7 +52,7 @@ Start with a task
   Understand settings and results     dv help env  /  dv help exits
 
 Usage:
-  deployvouch demo [api]
+  deployvouch demo [list | cloud | ROLE [--out NEW_DIR]]
   deployvouch diff [--pin /field] [--format json|markdown] BEFORE AFTER
   deployvouch capture [--pin /field] [--out FILE] URL_OR_JSON_FILE
     Compare JSON files or GET endpoints, or save a check to rerun with dv verify.
@@ -91,8 +94,11 @@ func main() {
 	// Handle help for commands without flag sets before they can run. In
 	// particular, requesting keygen help must never print a new secret.
 	if args := os.Args[1:]; len(args) >= 2 && (args[len(args)-1] == "--help" || args[len(args)-1] == "-h") {
+		if len(args) == 3 && args[0] == "demo" {
+			os.Exit(printHelp(args[:2]))
+		}
 		switch strings.Join(args[:len(args)-1], " ") {
-		case "help", "keygen", "demo", "demo api", "rules", "version", "receipt", "receipt show":
+		case "help", "keygen", "demo", "rules", "version", "receipt", "receipt show":
 			os.Exit(printHelp(args[:len(args)-1]))
 		}
 	}
@@ -151,6 +157,12 @@ func printHelp(args []string) int {
 	default:
 		guide, ok := docs.Topic(name)
 		if !ok {
+			if found, err := roleHelp(strings.TrimPrefix(name, "demo "), os.Stdout); found {
+				if err != nil {
+					return fail(err)
+				}
+				return exitOK
+			}
 			return fail(fmt.Errorf("unknown help topic %q. Run dv help to list commands", name))
 		}
 		fmt.Print(guide)

@@ -174,6 +174,7 @@ func (s *Statement) Seal(key ed25519.PrivateKey) (*Envelope, error) {
 }
 
 var ErrUnsigned = errors.New("receipt is not signed")
+var ErrSignature = errors.New("receipt signature does not match (wrong key, or the receipt was edited)")
 
 // Open decodes the statement. With a public key it also requires a valid signature by that key;
 // without one the contents are returned unverified.
@@ -195,7 +196,7 @@ func (e *Envelope) Open(pub ed25519.PublicKey) (*Statement, error) {
 			ok = ok || (err == nil && ed25519.Verify(pub, pae(e.PayloadType, payload), sig))
 		}
 		if !ok {
-			return nil, errors.New("receipt signature does not match (wrong key, or the receipt was edited)")
+			return nil, ErrSignature
 		}
 	}
 	var s Statement

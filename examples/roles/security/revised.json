@@ -1,0 +1,22 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "aws_iam_policy.catalog_reader",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "catalog_reader",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "catalog-reader",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::example-catalog/public/*\"}]}"
+        }
+      }
+    }
+  ]
+}

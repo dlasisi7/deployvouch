@@ -1,0 +1,10 @@
+project: practice
+environment: offline
+checks:
+  - name: Publish the intended checkout build
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "service", equals: checkout }
+        - { path: "build", equals: build-42 }
+        - { path: "sha", equals: "7a89b98" }

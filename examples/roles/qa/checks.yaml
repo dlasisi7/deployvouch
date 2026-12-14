@@ -1,0 +1,11 @@
+project: practice
+environment: offline
+checks:
+  - name: Keep the expected discount for the fixed basket
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "status", equals: 200 }
+        - { path: "coupon", equals: SAVE10 }
+        - { path: "subtotal_cents", equals: 10000 }
+        - { path: "total_cents", equals: 9000 }

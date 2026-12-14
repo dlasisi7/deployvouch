@@ -348,6 +348,20 @@ func show(v any) string {
 	return string(b)
 }
 
+// CheckSample applies the same JSON assertions to local practice data without
+// executing any file, command, HTTP or provider probes.
+func CheckSample(raw []byte, assertions []Assert) error {
+	if len(assertions) == 0 {
+		return errors.New("expected at least one JSON assertion")
+	}
+	for _, a := range assertions {
+		if err := a.validate(); err != nil {
+			return err
+		}
+	}
+	return checkJSON(raw, assertions)
+}
+
 // checkJSON decodes raw and runs every expectation, reporting all that fail.
 func checkJSON(raw []byte, asserts []Assert) error {
 	var doc any

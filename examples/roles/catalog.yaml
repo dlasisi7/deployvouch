@@ -1,0 +1,181 @@
+- id: devops
+  role: DevOps and CI/CD
+  kind: file
+  title: Did the build publish the right commit?
+  situation: The publish step exited 0. Build 42 should contain the checkout fix, but the packaged release file still names the previous commit.
+  evidence: "Build 42 · checkout\nExpected  7a89b98\nPackaged  4b17fd2"
+  fix: Publish the intended artifact
+  other: Rerun only the health check
+  why: A healthy process can serve an old build. Check the output that the publish step actually copied.
+  success: The revised artifact identifies checkout build 42 at 7a89b98. A separate check of the public URL is still needed.
+  next: Generate the artifact check with dv init --file dist/release.json. Set GIT_SHA from the trusted pipeline revision, then use dv verify after the build.
+  exit: 4
+
+- id: aws
+  role: Cloud engineering · AWS
+  kind: plan
+  title: Why would a storage resize expose a database?
+  situation: A Terraform change grows the orders database from 100 to 120 GiB. The proposed plan also changes who can reach its endpoint.
+  evidence: "aws_db_instance.orders\nallocated_storage    100 → 120\npublicly_accessible  false → true"
+  fix: Keep the endpoint private and resize
+  other: Approve the resize as planned
+  why: The request only covered capacity. The new public endpoint needs separate consideration and the default gate denies this change.
+  success: The revised plan keeps 120 GiB and preserves the private endpoint. The decision covers this plan only.
+  next: Review a saved plan with dv gate --plan plan.json. Check the configured AWS account, region and resource separately with a read-only identity.
+  exit: 2
+
+- id: azure
+  role: Cloud engineering · Azure
+  kind: plan
+  title: Are customer exports private?
+  situation: A new Azure Storage container is intended for an authenticated export service. The proposed access level allows anonymous blob reads where the account permits them.
+  evidence: "azurerm_storage_container.exports\nExpected  private\nProposed  blob"
+  fix: Make the container private
+  other: Rely on unguessable file names
+  why: A file name can leak through logs or shared links. Restrict access at the container instead.
+  success: The revised plan sets container_access_type to private. A separate check is needed to establish live access.
+  next: Run dv gate on Terraform or OpenTofu plan JSON. Verify the deployed application with an authorized HTTP check or a reviewed Azure CLI probe.
+  exit: 2
+
+- id: gcp
+  role: Cloud engineering · Google Cloud
+  kind: plan
+  title: Will automated backups survive a resize?
+  situation: The Cloud SQL resize also switches off automated backups. Decide what should happen before anyone approves the change.
+  evidence: "google_sql_database_instance.orders\nCPU tier  2 → 4\nAutomated backups  true → false"
+  fix: Preserve backups in the resized plan
+  other: Accept the bigger instance as recovery
+  why: Additional CPU capacity cannot recover lost data. Keep the requested resize and restore the backup setting.
+  success: The revised plan retains the larger tier and keeps automated backups enabled.
+  next: Use dv gate before apply. Afterward use gcp_resource with an explicit project to check the instance settings through gcloud.
+  exit: 3
+
+- id: kubernetes
+  role: Platform and Kubernetes
+  kind: manifests
+  title: Does a patch release need extra privileges?
+  situation: The catalog update changes the image tag and grants a container privileged access. Only an image upgrade was requested.
+  evidence: "shop / catalog\nImage       1.4.0 → 1.4.1\nPrivileged  false → true"
+  fix: Keep the image and drop the extra privilege
+  other: Check only the ready replica count
+  why: Ready replicas can still run with excessive permissions. Review the security context in the proposed manifests.
+  success: The revised manifest keeps version 1.4.1 with privileged set to false. The gate compared local YAML. No cluster was changed.
+  next: Compare rendered Helm or Kustomize output with a trusted current snapshot. Use k8s_resource with rolled_out and an expected image for the live check.
+  exit: 3
+
+- id: sre
+  role: Site reliability and on-call
+  kind: file
+  title: Can the incident close if the service returns 200?
+  situation: Jobs search is responding again. The incident requires the five-minute p95 to be at most 500 ms over at least 1,000 requests, with at most two errors.
+  evidence: "GET /jobs · 5 minutes\n1,200 requests · 1 error\np95  1,420 ms   budget  500 ms"
+  fix: Require a fresh window within budget
+  other: Close on one successful request
+  why: One fast response says little about the slowest requests. Check the same route, duration, volume and error budget after remediation.
+  success: The second sample reports p95 of 380 ms across 1,200 requests with one error. The five-minute sample meets the stated thresholds.
+  next: Have your metrics system calculate the percentile. Check its trusted, current export with file.json and use http.max_latency for a separate single-request budget.
+  exit: 4
+
+- id: security
+  role: Security and infrastructure review
+  kind: plan
+  title: What can this catalog reader actually do?
+  situation: A read-only service needs to fetch public catalog objects. The proposed IAM policy grants every action on every resource.
+  evidence: "aws_iam_policy.catalog_reader\nAction    *\nResource  *"
+  fix: Limit the action and object path
+  other: Rename the policy read-only
+  why: A policy name has no effect on the permissions in its statements. Review the grant itself.
+  success: The revised sample limits the grant to GetObject on the example catalog prefix. Other policies and live effective permissions remain outside this check.
+  next: Gate the exact plan and include any scanner reports with --sarif. Protect the policy ref and the approval digest in CI.
+  exit: 2
+
+- id: qa
+  role: QA and test engineering
+  kind: file
+  title: Did the coupon actually apply?
+  situation: Checkout returned 200 and echoed the SAVE10 coupon. The approved test basket costs 10,000 cents and should receive a 10% discount.
+  evidence: "SAVE10 · status 200\nExpected  9,000 cents\nActual   10,000 cents"
+  fix: Verify the discounted amount
+  other: Check that the coupon appears
+  why: An echoed coupon only proves that the response mentions the code. A regression can still charge the original price.
+  success: The corrected sample charges 9,000 cents for the same input. Other discounts and baskets need their own tests.
+  next: Save a representative response and pin a stable value with dv diff --pin /total_cents. For ranges, use a JSON assertion in a checks file.
+  exit: 4
+
+- id: data
+  role: Data engineering and analytics
+  kind: file
+  title: Did every order arrive?
+  situation: A job reported success for batch orders-42. The source contains 500 orders. The destination is missing three and the rejection queue is nonempty.
+  evidence: "Batch  orders-42\nSource  500   Loaded  497\nRejected  3   Duplicate keys  0"
+  fix: Reconcile the rejected rows and recheck
+  other: Lower the target to 497
+  why: Matching the threshold to the observed count hides missing records. Keep the source total and check for duplicates after recovery.
+  success: The sample now accounts for all 500 rows with zero rejects and zero duplicate keys. Counts alone cannot establish that every value is correct.
+  next: Collect counts from both sides using read-only queries. Bind both to the same batch ID and include a content fingerprint when equality matters.
+  exit: 4
+
+- id: backup
+  role: Systems administration and databases
+  kind: file
+  title: Can we restore last night’s backup?
+  situation: The archive checksum matches, but the isolated restore rehearsal stopped after eleven of twelve expected tables.
+  evidence: "Backup  nightly-42   Checksum  OK\nRestored tables  11 / 12\nRestored rows    4,600 / 4,800"
+  fix: Repeat the isolated restore and verify totals
+  other: Accept the checksum alone
+  why: Matching bytes can still contain an incomplete backup. Check the result of an isolated restore before marking it usable.
+  success: The new restore report shows completion, twelve tables and 4,800 rows. The demo checks a report and performs no database operation.
+  next: Have a separate restore rehearsal produce a report. Use newer_than_start on a new artifact and compare the backup identifier with the intended run.
+  exit: 4
+
+- id: agents
+  role: AI agents and automation
+  kind: file
+  title: Did the agent review the latest code?
+  situation: A review bot says it finished pull request 42. The saved review record points to a commit that was replaced after the bot started.
+  evidence: "PR 42 · review-bot\nLatest commit   7a89b98\nReviewed commit 4b17fd2"
+  fix: Require a review for this revision
+  other: Accept any comment from the bot
+  why: A real comment can still describe an old revision. Bind the review evidence to the current head commit.
+  success: The sample now includes a published review of 7a89b98. This checks the revision and author, not the quality of the review.
+  next: Get the latest review metadata from an independent reader. Use github_comment for author, text and time, or a trusted JSON export for the exact reviewed commit.
+  exit: 4
+
+- id: release
+  role: Release managers and team leads
+  kind: file
+  title: Are we ready to announce the release?
+  situation: All five expected replicas are healthy. The rollout checklist also requires zero old replicas draining and no pending tasks.
+  evidence: "Release  shop-42\nWeb       r12   2 healthy\nCheckout  r38   3 healthy · 1 draining"
+  fix: Wait for a snapshot with zero draining
+  other: Announce as soon as green checks appear
+  why: The readiness counts describe the new replicas. The rollout still has an old replica draining.
+  success: The updated sample shows the expected revisions, healthy counts and zero pending or draining replicas. Check the public endpoint before announcing.
+  next: Ask for a current service inventory and customer-facing result. For a full inventory with image digests, see the 18-service fleet replay in the handbook.
+  exit: 4
+
+- id: audit
+  role: Audit and evidence review
+  kind: receipt
+  title: Can you trust a screenshot of a passing job?
+  situation: Someone changed a sample receipt to say verified. The reviewer has the original signer’s public key. Inspect both the signature and the recorded outcome.
+  evidence: "Submitted claim  verified\nSigner key       provided separately\nOriginal record  available for comparison"
+  fix: Verify the original and read its outcome
+  other: Accept the edited success label
+  why: The modified statement no longer matches the signature. Recover the original receipt and check it using an independently trusted key.
+  success: The original signature is valid. Its recorded outcome is silent_failure. The release failed and must remain on hold.
+  next: Use dv receipt verify with the public key from your own trusted channel. Inspect the outcome with dv receipt show. The included public key is for practice only.
+  exit: 1
+
+- id: api
+  role: Application and API development
+  kind: contract
+  title: Will this API change break checkout?
+  situation: A client expects a numeric price and a discounted total of 90. The new response returns a price as text and loses the discount.
+  evidence: "HTTP 200 → HTTP 200\nprice  100 → \u0022100\u0022\ntotal   90 → 100"
+  fix: Restore the number and the discount
+  other: Accept any successful HTTP response
+  why: An HTTP status cannot tell a client whether it can calculate with the price or whether the total is correct.
+  success: The price is numeric again and the pinned total is 90. The order ID can still change.
+  next: Run dv help api for capture and comparison examples. Choose a representative baseline and pin only the values that must stay fixed for that input.
+  exit: 4

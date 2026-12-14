@@ -1,0 +1,11 @@
+project: practice
+environment: offline
+checks:
+  - name: The review refers to this revision
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "pull_request", equals: 42 }
+        - { path: "revision", equals: "7a89b98" }
+        - { path: "comments[author=review-bot].head", equals: "7a89b98" }
+        - { path: "comments[author=review-bot].published", equals: true }

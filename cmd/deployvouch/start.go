@@ -25,7 +25,7 @@ func demo(args []string) error {
 		return demoAPI(os.Stdout)
 	}
 	if len(args) > 0 {
-		return errors.New("usage: dv demo [api]")
+		return roleDemo(args, os.Stdout)
 	}
 	var corrected atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
