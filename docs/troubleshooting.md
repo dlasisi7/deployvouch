@@ -2,6 +2,17 @@
 
 [Handbook](README.md) · [Quickstart](quickstart.md) · [Command reference](cli.md) · [Checks YAML](checks.md)
 
+## I cannot run a role example
+
+| Symptom | What to do |
+| --- | --- |
+| `dv demo list` is unknown, or it runs the old deployment demo | Run `command -v dv`, `dv version` and `dv help`. [Build this checkout](quickstart.md#use-the-matching-cli) and try `./bin/dv demo list`. |
+| An export fails | Choose a single name such as `aws` and a new directory under an existing parent. Use `dv demo aws --out second-review`. Keep your first copy. |
+| My pasted block stops after the first test | The first input intentionally fails. Run the two checks separately. Use `dv demo ROLE` for a single command that expects both results. |
+| My saved gate example gets a different result | Confirm the current directory, sample files and policy. A local `deployvouch.yaml` can change a gate decision. Use a fresh export to compare with the default policy. |
+| `EVIDENCE_FILE` is missing | Set it for every invocation. Run from the exported directory. See [shell and PowerShell examples](roles.md#my-first-terminal-session). |
+| The signature passes but the release still failed | The receipt is authentic for the supplied key. [Read the recorded outcome](operations.md#audit) before proceeding. |
+
 ## Start with the exit code
 
 Run `echo "$?"` in a POSIX shell immediately after the failing command. In CI, read the step's exit code. Piping a command through a formatter can hide its status. For a simple report use redirection, such as `dv verify --format json > result.json`.

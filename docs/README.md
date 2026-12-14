@@ -4,6 +4,17 @@
 
 Start with the question you need to answer. Each guide works on its own. The examples use `dv`, the short name for `deployvouch`.
 
+## I want a walkthrough for my role
+
+[Pick one of 14 practice cases](roles.md) or run `dv demo list`. Each includes sample evidence, the first failure, a recovery and standalone commands. [Use your browser](browser.md#try-it-by-role) to make the decision without a terminal.
+
+| I work on | Read this first |
+| --- | --- |
+| DevOps and CI/CD | [Build identity and service verification](operations.md#devops) |
+| Cloud, platform and security | [AWS, Azure, Google Cloud, Kubernetes and access review](cloud.md) |
+| SRE, QA, analytics, automation and recovery | [Verification with a real report](operations.md#replay-a-job-locally) |
+| Support, release management and audit | [When to hold a release](operations.md#release-decisions) · [Reading signed results](operations.md#audit) |
+
 ## I write application code
 
 | What I want to know | Where to start |

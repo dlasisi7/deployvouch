@@ -2,7 +2,18 @@
 
 [Handbook](README.md) · [First CLI check](quickstart.md) · [Commands](cli.md)
 
-**No environment to test with?** The release simulator and example plans supply their own inputs. The API checker in this checkout also works with two saved responses. You can try all three without a cloud login.
+**No environment to test with?** Start with a role, then try the release simulator, API checker or infrastructure examples. All supply their own inputs.
+
+## Try it by role
+
+1. Open `DeployVouch-Practice.html` in a browser or choose **Try it by role** on the website built from this checkout. The standalone page works offline.
+2. Select **Cloud engineering · AWS**. The request is to resize a database. Look at `publicly_accessible` as well as the storage size.
+3. Run the example. The first plan is denied. Choose the response that keeps the database private. If you pick the other response, read why exposure remains and try again.
+4. Look for **Revised evidence**. The storage increase stays. Public access stays off. Use **Reset example** to show the original or **Next example** for another incident.
+5. Open **Run this example in your terminal** to copy the commands. **Download example ZIP** saves only the selected practice files and a README. Extract it before following the commands. On the website **Copy example link** shares this exercise, without your answers.
+6. Open **Use my own files** to see which evidence to collect, what to change and the command to run locally. The command runs on your machine only when you choose to execute it.
+
+The practice page displays results generated from synthetic files at build time. The browser never logs into an account or changes a resource. [Replay or change the files with the CLI](roles.md#my-first-terminal-session) to evaluate your edits. For custom inputs in the browser, use the API or plan checker below.
 
 ## Check an API change
 

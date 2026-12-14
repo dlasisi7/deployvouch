@@ -4,7 +4,7 @@
 
 [Basics](#basics) · [API responses](#api-responses) · [Configuration and jobs](#configuration-and-jobs) · [Infrastructure](#infrastructure) · [Signing](#signing) · [Reports](#reports) · [Environment variables](#environment-variables) · [Exit codes](#exit-codes)
 
-`dv` and `deployvouch` refer to the same program. Put flags **before** positional arguments. In syntax lines, square brackets mean optional, uppercase words stand for your inputs, and `...` means repeatable. Commands below assume a trusted build from [this checkout](quickstart.md#use-the-matching-cli). File paths are relative to the directory where you start the CLI. Shell redirection with `>` replaces an existing file.
+`dv` and `deployvouch` refer to the same program. Put flags **before** positional arguments. For a demo export, the role comes first, as in `dv demo aws --out aws-example`. In syntax lines, square brackets mean optional, uppercase words stand for your inputs, and `...` means repeatable. Commands below assume a trusted build from [this checkout](quickstart.md#use-the-matching-cli). File paths are relative to the directory where you start the CLI. Shell redirection with `>` replaces an existing file.
 
 ## Basics
 
@@ -13,6 +13,8 @@
 ```sh
 dv help
 dv help api
+dv help roles
+dv help devops
 dv help verify
 dv help receipt verify
 dv help env
@@ -38,6 +40,21 @@ dv demo api
 ```
 
 Both use a temporary local HTTP server. `dv demo` catches a stale release, checks the corrected SHA and verifies two receipts with a temporary key. `dv demo api` detects a changed field type and a lost discount. A successful demo includes a deliberate failure and exits 0. No credentials required.
+
+**Practice by role**
+
+`dv demo list` and `dv help roles` list the [role examples](roles.md). `dv demo cloud` runs the AWS, Azure and Google Cloud plan checks together. Use `dv help cloud` to list them. `dv help ROLE` or `dv demo ROLE --help` shows the specific commands for one role.
+
+```sh
+dv demo list
+dv demo cloud
+dv demo devops
+dv demo kubernetes --out catalog-review
+```
+
+Use `dv demo ROLE [--out NEW_DIR]` with `devops`, `aws`, `azure`, `gcp`, `kubernetes`, `sre`, `security`, `qa`, `data`, `backup`, `agents`, `release`, `audit` or `api`. The directory must be new. The parent must exist. Export one example at a time. Each includes a README, two commands and all inputs. The API export uses saved responses. With no export, `dv demo api` uses the local server described above.
+
+An example succeeds when the checks reproduce the expected problem and the follow-up result. The first check can report 1 (signature mismatch), 2 (denied), 3 (needs review) or 4 (failed assertion). The demo returns 0 after both expected results. A passing exercise provides no information about your own environment.
 
 ## API responses
 

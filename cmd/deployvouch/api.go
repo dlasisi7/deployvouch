@@ -23,6 +23,8 @@ const apiGuide = `Check an API before opening a pull request
    dv demo api
    Both versions return 200. Spot a price that became text and a lost discount.
    You need no server or cloud account.
+   Export a copy of the samples and commands in a fresh folder with
+   dv demo api --out api-example
 
 2. Compare your own JSON files
    dv diff before.json after.json

@@ -24,7 +24,7 @@ for (const engine of [chromium, webkit]) {
         value: { writeText: text => { window.clip = text; } }
       }));
       const ids = await page.locator('article').evaluateAll(els => els.map(el => el.id));
-      assert.equal(ids.length, 19);
+      assert.equal(ids.length, 22);
       for (const id of ids) {
         if (width === 390) await page.locator('#menu').click();
         await page.locator('nav a[href="#' + id + '"]').click();
@@ -33,6 +33,13 @@ for (const engine of [chromium, webkit]) {
         assert.equal(w, width, 'overflow on ' + id);
       }
       const query = page.locator('#query');
+      await query.fill('dv demo sre');
+      await page.locator('#results a[href="#operations--reliability"]').click();
+      await page.locator('#operations').waitFor();
+      await page.locator('#operations a[href="#cloud"]').first().click();
+      await page.locator('#cloud').waitFor();
+      await page.locator('#cloud a[href="#roles"]').first().click();
+      await page.locator('#roles').waitFor();
       await query.fill('dv diff');
       await query.press('Enter');
       await page.locator('#cli--dv-diff').waitFor();

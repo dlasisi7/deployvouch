@@ -27,6 +27,20 @@ When changing a command, update [the reference](docs/cli.md). Each `### dv COMMA
 
 Run `python3 scripts/check-docs.py ./deployvouch` after the build. It requires Python 3.9 or later and a POSIX shell environment. It checks local links, compares flags with the executable and exercises local workflows. `go test ./docs` loads the example checks with the production YAML parser.
 
+### Check the role examples
+
+Keep the sample inputs under `examples/roles`, the labels and decisions in `examples/roles/catalog.yaml` and the [role index](docs/roles.md) in sync. Use synthetic data. Generate the local website asset from the checked-in inputs. The generated JSON and standalone HTML are build products.
+
+```sh
+go build -o ./bin/dv ./cmd/deployvouch
+go run ./cmd/walkthroughs > site/public/role-examples.json
+python3 scripts/check-examples.py ./bin/dv site/public/role-examples.json
+node site/offline-practice.mjs DeployVouch-Practice.html
+node site/check-practice.mjs DeployVouch-Practice.html
+```
+
+The Python check compares each ZIP with the CLI export and runs the reviewed commands against both inputs. The final command needs the existing browsers described below. Verify the wording and the on-screen evidence against the actual files when changing a case. Keep private keys out of signed fixtures.
+
 ### Optional offline handbook
 
 The standalone reader is generated from the repository guides. It needs Node.js and an existing copy of Marked 14. The export was tested with Marked 14.1.4. Use `MARKED_MODULE` to point to its `lib/marked.esm.js` if it is outside the project. Only render a trusted checkout. Use a new destination path for every build.

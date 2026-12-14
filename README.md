@@ -4,6 +4,22 @@
 
 **[Documentation](docs/README.md) · [Five-minute quickstart](docs/quickstart.md) · [Every command and flag](docs/cli.md) · [Checks YAML](docs/checks.md) · [Troubleshooting](docs/troubleshooting.md)**
 
+## Choose your role
+
+Open the [role guide](docs/roles.md) for all 14 examples. Each includes a problem, a decision, a fix and the command to check your own work. You can also [try the exercises in a browser](docs/browser.md#try-it-by-role) with no terminal, environment or cloud account.
+
+| If you work on… | Start with | Then try |
+| --- | --- | --- |
+| CI/CD and DevOps | `dv demo devops` | [Check a build and the live service](docs/operations.md#devops) |
+| AWS, Azure or Google Cloud | `dv demo cloud` | [Inspect a plan and verify a resource](docs/cloud.md) |
+| Platform or security | `dv demo kubernetes` · `dv demo security` | [Check privilege and access changes](docs/cloud.md#kubernetes) |
+| Incidents, QA or support | `dv demo sre` · `dv demo qa` | [Find slow requests or a lost discount](docs/operations.md#reliability) |
+| Data and recovery | `dv demo data` · `dv demo backup` | [Reconcile a batch or check a restore](docs/operations.md#data) |
+| Engineering and automation | `dv demo api` · `dv demo agents` | [Check an API or an agent review](docs/roles.md) |
+| Release decisions and audit | `dv demo release` · `dv demo audit` | [Interpret rollout and signature evidence](docs/operations.md#release-decisions) |
+
+[Build this checkout](docs/quickstart.md#use-the-matching-cli) for these commands. Run `dv demo list`, `dv help aws` or `dv demo aws --out aws-example`. The last one writes the inputs and a README to a new directory. The sample checks never change your infrastructure.
+
 ## Start with your task
 
 | I want to… | Start here |

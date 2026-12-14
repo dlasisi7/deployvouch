@@ -2,11 +2,13 @@
 
 [Handbook](README.md) · [All commands](cli.md) · [Troubleshooting](troubleshooting.md)
 
+For DevOps, cloud, operations, QA or release review, [choose a role](roles.md) or try `dv demo list` in the development CLI. This walkthrough covers an API.
+
 The checkout says HTTP 200. The new code sends a price as text and charges 100 for an order that should cost 90. Catch both mistakes, confirm the fix and save a check you can run again. No cloud account, deployment, signing key or application server required.
 
 ## Use the matching CLI
 
-Use a terminal in the root of this repository. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. If you see `diff` and `capture`, skip the build. Otherwise, use Go 1.22 or later with this checkout. The first build may download Go modules.
+Use a terminal in the root of this repository. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. Look for `diff` and `capture` for the API guide, or `dv demo list` for the role guides. If the commands you need appear, skip the build. Otherwise, use Go 1.22 or later with this checkout. The first build may download Go modules.
 
 ```sh
 go build -o ./bin/dv ./cmd/deployvouch

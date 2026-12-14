@@ -12,8 +12,11 @@ const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 const sections = [
   ['Get started', [
     ['home', 'Handbook', 'docs/README.md'],
+    ['roles', 'Find your role', 'docs/roles.md'],
     ['browser', 'Browser walkthrough', 'docs/browser.md'],
-    ['quickstart', 'First check', 'docs/quickstart.md'],
+    ['cloud', 'Cloud and Kubernetes', 'docs/cloud.md'],
+    ['operations', 'Operations and releases', 'docs/operations.md'],
+    ['quickstart', 'First API check', 'docs/quickstart.md'],
     ['workflows', 'Developer workflows', 'docs/workflows.md'],
     ['api', 'API compatibility', 'examples/api/README.md'],
   ]],
