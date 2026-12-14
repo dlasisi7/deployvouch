@@ -219,6 +219,10 @@ func doctor(args []string) error {
 	if len(issues) > 0 {
 		return errors.Join(issues...)
 	}
-	fmt.Printf("%d checks configured. No probes executed.\n", len(spec.Checks))
+	unit := "checks"
+	if len(spec.Checks) == 1 {
+		unit = "check"
+	}
+	fmt.Printf("%d %s configured. No probes executed.\n", len(spec.Checks), unit)
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dlasisi7/deployvouch/docs"
 	"github.com/dlasisi7/deployvouch/internal/gate"
 	"github.com/dlasisi7/deployvouch/internal/receipt"
 	"github.com/dlasisi7/deployvouch/internal/verify"
@@ -35,7 +36,17 @@ const (
 	exitJobFailed    = 5
 )
 
-const usage = `deployvouch: a gate before infrastructure changes, and proof after.
+const usage = `DeployVouch checks API changes, infrastructure plans and live releases.
+
+Start with a task
+  Catch a broken checkout locally     dv demo api
+  Check your own JSON or endpoint     dv help api
+  Spot a stale release after HTTP 200 dv demo
+  Review infrastructure changes       dv help gate
+  Check a job or an agent's output    dv help run
+  Review past checks                  dv history
+  Look up examples and flags          dv help COMMAND
+  Understand settings and results     dv help env  /  dv help exits
 
 Usage:
   deployvouch demo [api]
@@ -57,11 +68,12 @@ Usage:
   deployvouch receipt show <receipt.json>
   deployvouch keygen
   deployvouch rules
+  deployvouch coverage --schema FILE [--versions TEXT]
   deployvouch version
 
 Homebrew and the release archives also install this program as dv.
 
-Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
+Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 mismatch or failed check, 5 the wrapped job failed.
 Receipts go to .deployvouch/receipts (change with --receipts, "-" to skip).
 Receipts are in-toto statements in DSSE envelopes. Set DEPLOYVOUCH_SIGNING_KEY (from keygen) to sign them,
 DEPLOYVOUCH_PUBLIC_KEY to verify them, and DEPLOYVOUCH_ACTOR (e.g. agent:deploy-bot) to say who made the change.
@@ -76,6 +88,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "deployvouch: %s is set, but settings now start with DEPLOYVOUCH_. Rename it, or it would be ignored.\n", strings.Join(old, ", "))
 		os.Exit(exitError)
 	}
+	// Handle help for commands without flag sets before they can run. In
+	// particular, requesting keygen help must never print a new secret.
+	if args := os.Args[1:]; len(args) >= 2 && (args[len(args)-1] == "--help" || args[len(args)-1] == "-h") {
+		switch strings.Join(args[:len(args)-1], " ") {
+		case "help", "keygen", "demo", "demo api", "rules", "version", "receipt", "receipt show":
+			os.Exit(printHelp(args[:len(args)-1]))
+		}
+	}
 	var code int
 	switch os.Args[1] {
 	case "diff", "capture":
@@ -85,7 +105,7 @@ func main() {
 		if handler == nil {
 			handler = func(args []string) error { return history(os.Args[1], args) }
 		}
-		if err := handler(os.Args[2:]); err != nil {
+		if err := handler(os.Args[2:]); err != nil && !errors.Is(err, flag.ErrHelp) {
 			code = fail(err)
 		}
 	case "gate":
@@ -99,7 +119,11 @@ func main() {
 	case "agent-check":
 		code = cmdAgentCheck(os.Args[2:], os.Stdin, os.Stdout)
 	case "keygen":
-		code = cmdKeygen()
+		if len(os.Args) != 2 {
+			code = fail(errors.New("usage: dv keygen (use dv help keygen to learn about key storage)"))
+		} else {
+			code = cmdKeygen()
+		}
 	case "rules":
 		for _, r := range gate.Rules() {
 			fmt.Printf("%s  %-7s %s\n", r.ID, r.Default, r.Title)
@@ -109,7 +133,7 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Println("deployvouch", version)
 	case "help", "--help", "-h":
-		fmt.Print(usage)
+		code = printHelp(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
 		code = exitError
@@ -117,18 +141,42 @@ func main() {
 	os.Exit(code)
 }
 
+func printHelp(args []string) int {
+	name := strings.Join(args, " ")
+	switch name {
+	case "":
+		fmt.Print(usage)
+	case "api", "demo api":
+		fmt.Print(apiGuide)
+	default:
+		guide, ok := docs.Topic(name)
+		if !ok {
+			return fail(fmt.Errorf("unknown help topic %q. Run dv help to list commands", name))
+		}
+		fmt.Print(guide)
+	}
+	return exitOK
+}
+
+func flagExit(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return exitOK
+	}
+	return exitError
+}
+
 type multi []string
 
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
-// cmdCoverage prints docs/coverage.md. It is a maintainer tool, so it is not in the usage text.
+// cmdCoverage prints the provider coverage report for maintainers.
 func cmdCoverage(args []string) int {
 	fs := flag.NewFlagSet("coverage", flag.ContinueOnError)
 	schema := fs.String("schema", "", "output of `terraform providers schema -json`")
 	versions := fs.String("versions", "", "provider versions the schema came from")
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	raw, err := os.ReadFile(*schema)
 	if err != nil {
@@ -172,7 +220,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 	fs.BoolVar(&k8s.serverSide, "server-side", false, "with --manifests, the deploy uses server-side apply (kubectl apply --server-side, Argo CD with ServerSideApply)")
 	fs.StringVar(&k8s.fieldManager, "field-manager", "", "with --server-side, the field manager the deploy applies as")
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if *plan != "" && len(k8s.manifests) > 0 {
 		return fail(errors.New("use --plan or --manifests, not both"))
@@ -341,7 +389,7 @@ func cmdRun(args []string) int {
 	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
 	opts := bindOutput(fs)
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	command := fs.Args()
 	if len(command) == 0 {
@@ -413,7 +461,7 @@ func cmdVerify(args []string) int {
 	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
 	opts := bindOutput(fs)
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if fs.NArg() != 0 {
 		return fail(errors.New("unexpected verify arguments"))
@@ -488,7 +536,7 @@ func cmdReceipt(args []string) int {
 	fs := flag.NewFlagSet("receipt verify", flag.ContinueOnError)
 	pubFlag := fs.String("public-key", os.Getenv("DEPLOYVOUCH_PUBLIC_KEY"), "public key from `deployvouch keygen`")
 	if err := fs.Parse(args[1:]); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if fs.NArg() == 0 {
 		return fail(errors.New("receipt verify needs at least one receipt"))

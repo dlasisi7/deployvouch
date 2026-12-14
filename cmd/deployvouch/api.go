@@ -17,6 +17,35 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
+const apiGuide = `Check an API before opening a pull request
+
+1. Try the built-in checkout example
+   dv demo api
+   Both versions return 200. Spot a price that became text and a lost discount.
+   You need no server or cloud account.
+
+2. Compare your own JSON files
+   dv diff before.json after.json
+   dv diff --pin /total before.json after.json
+   Put a known-good response first. New fields and changing values are allowed.
+   Pin /total to require the same amount. Use /order/total for a nested field.
+
+3. Save a check for your project
+   dv capture --out api.yaml http://localhost:3000/checkout
+   dv doctor --checks api.yaml
+   dv verify --checks api.yaml
+   Substitute your GET endpoint. Capture it once when it works, then run verify
+   again after editing your code. Capture also accepts a JSON file path.
+
+4. Share the result
+   dv diff --format markdown --pin /total before.json after.json
+   Copy the summary into a pull request. Review field names before sharing.
+   Use --format json for a script or a coding agent.
+
+For dv diff, 0 means the sample matched, 4 means a mismatch, and 1 means
+the inputs could not be checked. A match covers only the rules you tested.
+`
+
 func response(source string) ([]byte, int, error) {
 	if source == "-" {
 		b, err := contract.Read(os.Stdin)
@@ -77,6 +106,13 @@ func cmdAPI(name string, args []string, stdout io.Writer) int {
 		fmt.Fprintln(f.Output(), usageText)
 		fmt.Fprintln(f.Output(), "Supply JSON files or HTTP(S) GET endpoints. diff also reads one input from stdin with -.")
 		f.PrintDefaults()
+		if capture {
+			fmt.Fprintln(f.Output(), "Example: dv capture --out api.yaml http://localhost:3000/checkout")
+			fmt.Fprintln(f.Output(), "After editing your code, run dv verify --checks api.yaml")
+		} else {
+			fmt.Fprintln(f.Output(), "Example: dv diff --pin /total before.json after.json")
+		}
+		fmt.Fprintln(f.Output(), "For a walkthrough, run dv help api")
 	}
 	f.Var(&pins, "pin", "also check a scalar value by JSON Pointer, e.g. /order/total (repeatable)")
 	if err := f.Parse(args); err != nil {
@@ -210,6 +246,7 @@ func demoAPI(out io.Writer) error {
 			fmt.Fprintln(out, "Fixed the price type and discount ·", detail)
 		}
 	}
-	fmt.Fprintln(out, "Try your own: dv diff before.json after.json")
+	fmt.Fprintln(out, "Try your own files with dv diff --pin /total before.json after.json")
+	fmt.Fprintln(out, "Run dv help api to check a local endpoint or share a PR summary.")
 	return nil
 }
