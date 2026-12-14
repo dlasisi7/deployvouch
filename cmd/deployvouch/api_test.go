@@ -99,6 +99,10 @@ func TestAPIDiffAndReusableFile(t *testing.T) {
 	if cmdAPI("diff", []string{"--pin", "/totla", a, b}, io.Discard) != 1 {
 		t.Fatal("unknown pin accepted")
 	}
+	buf.Reset()
+	if cmdAPI("diff", []string{"--pin", "/total", "--format", "markdown", a, b}, &buf) != 4 || !strings.Contains(buf.String(), "    /total changed") || strings.Contains(buf.String(), "example.org") || strings.Contains(buf.String(), "100") || strings.Contains(buf.String(), dir) {
+		t.Fatal("unexpected PR report", buf.String())
+	}
 	if cmdAPI("capture", []string{"--out", cfg, "--pin", "/total", a}, io.Discard) != 0 {
 		t.Fatal("capture file")
 	}
@@ -165,6 +169,19 @@ func TestAPIRejectRedirectsAndFailedResponses(t *testing.T) {
 	for _, url := range []string{s.URL + "?token=private", s.URL + "#fragment", "https://user@example.test/", "-"} {
 		if cmdAPI("capture", []string{"--out", "-", url}, io.Discard) != 1 {
 			t.Fatal("unsafe capture")
+		}
+	}
+}
+
+func TestIncompleteContractsNeverDegradeToStatusOnly(t *testing.T) {
+	for _, rule := range []string{"", "null", "{}", "{type: typo}", "{type: number, pin_sha256: ''}", "{type: array, items: null}", "{type: object, fields: {total: {type: number, pin_sha256: null}}}", "{type: object, fieldz: {}}", "{type: number, pin_sha256: " + strings.Repeat("a", 64) + ", nullable: true}"} {
+		path := filepath.Join(t.TempDir(), "checks.yaml")
+		raw := "checks:\n  - http:\n      url: http://localhost/sample\n      contract: " + rule + "\n"
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := verify.Load(path); err == nil {
+			t.Fatal("incomplete contract accepted", rule)
 		}
 	}
 }

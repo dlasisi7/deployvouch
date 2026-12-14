@@ -268,6 +268,9 @@ func (r *Rule) Validate() error {
 			return errors.New("fields require an object")
 		}
 		if f.Pin != "" {
+			if f.Optional || f.Nullable {
+				return errors.New("pinned fields must be required and non-null")
+			}
 			p, err := hex.DecodeString(f.Pin)
 			if err != nil || len(p) != sha256.Size || f.Pin != strings.ToLower(f.Pin) || (f.Type != "string" && f.Type != "boolean" && f.Type != "number") {
 				return errors.New("invalid pin_sha256 for scalar field")

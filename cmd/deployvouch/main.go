@@ -23,7 +23,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.10.0"
+var version = "0.10.0+api.dev"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -39,7 +39,7 @@ const usage = `deployvouch: a gate before infrastructure changes, and proof afte
 
 Usage:
   deployvouch demo [api]
-  deployvouch diff [--pin /field] [--format json] BEFORE AFTER
+  deployvouch diff [--pin /field] [--format json|markdown] BEFORE AFTER
   deployvouch capture [--pin /field] [--out FILE] URL_OR_JSON_FILE
     Compare JSON files or GET endpoints, or save a check to rerun with dv verify.
   deployvouch init [--url URL | --file FILE] [--service NAME] [--write]

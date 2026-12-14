@@ -65,13 +65,13 @@ func cmdAPI(name string, args []string, stdout io.Writer) int {
 	var pins multi
 	var path, format string
 	want := 2
-	usageText := "dv diff [--pin /field] [--format text|json] BEFORE AFTER"
+	usageText := "dv diff [--pin /field] [--format text|json|markdown] BEFORE AFTER"
 	if capture {
 		want = 1
 		usageText = "dv capture [--pin /field] [--out checks.yaml] SOURCE"
 		f.StringVar(&path, "out", "deployvouch.checks.yaml", "create a checks file without overwriting (- for stdout)")
 	} else {
-		f.StringVar(&format, "format", "text", "text or json")
+		f.StringVar(&format, "format", "text", "text, json or markdown")
 	}
 	f.Usage = func() {
 		fmt.Fprintln(f.Output(), usageText)
@@ -85,7 +85,7 @@ func cmdAPI(name string, args []string, stdout io.Writer) int {
 		}
 		return exitError
 	}
-	if f.NArg() != want || (!capture && format != "json" && format != "text") {
+	if f.NArg() != want || (!capture && format != "json" && format != "text" && format != "markdown") {
 		return fail(errors.New(usageText))
 	}
 	source := f.Arg(0)
@@ -155,6 +155,8 @@ func cmdAPI(name string, args []string, stdout io.Writer) int {
 	}
 	if format == "json" {
 		err = json.NewEncoder(stdout).Encode(out)
+	} else if format == "markdown" {
+		_, err = io.WriteString(stdout, out.Markdown())
 	} else if out.Passed {
 		_, err = fmt.Fprintln(stdout, "PASS", out.String())
 	} else {

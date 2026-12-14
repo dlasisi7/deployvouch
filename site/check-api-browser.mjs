@@ -75,6 +75,14 @@ async function check(browser, width, engine) {
     await api('select').selectOption('/total');
     await state('fail');
     assert.equal(await api('changes').locator('li').count(), 2);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.prSummary = text; } }
+    }));
+    await api('copy-pr').click();
+    await page.waitForFunction(() => window.prSummary);
+    const markdown = await page.evaluate(() => window.prSummary);
+    assert.match(markdown, /\/cart\/0\/price/);
+    assert.doesNotMatch(markdown, /private-browser-sample|rotated|100|90/);
     await api('save').locator('summary').click();
     await widthOK();
     const next = page.waitForEvent('download');
@@ -89,6 +97,7 @@ async function check(browser, width, engine) {
     await api('after').fill('{"total":1,"total":2}');
     await state('warning');
     assert.equal(await api('save').isVisible(), false);
+    assert.equal(await api('copy-pr').isVisible(), false);
     assert.match(await api('verdict').innerText(), /duplicate/);
     await api('after').fill('{"total":');
     await state('warning');

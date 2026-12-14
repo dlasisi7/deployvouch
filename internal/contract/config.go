@@ -56,6 +56,7 @@ func Config(r *Rule, source string, httpStatus int) ([]byte, error) {
 		if source == "" {
 			return nil, errors.New("missing path to response file")
 		}
+		check["name"] = "File matches the JSON contract"
 		check["file"] = map[string]any{"path": literal, "contract": r}
 	} else {
 		if httpStatus < 200 || httpStatus >= 300 {

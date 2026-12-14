@@ -151,6 +151,9 @@ func Load(path string) (Spec, error) {
 	if err := dec.Decode(new(yaml.Node)); err != io.EOF {
 		return s, fmt.Errorf("%s: expected a single checks document", path)
 	}
+	if err := checkContractValues(raw); err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
 	s.SourceDigest = sha256.Sum256(raw)
 	if len(s.Checks) == 0 {
 		return s, fmt.Errorf("%s: no checks defined", path)
@@ -190,6 +193,39 @@ func Load(path string) (Spec, error) {
 		}
 	}
 	return s, nil
+}
+
+// A YAML null bypasses UnmarshalYAML and leaves a nil pointer. In particular,
+// "contract:" on a line by itself must never turn into a status-only check.
+func checkContractValues(raw []byte) error {
+	var doc struct {
+		Checks []struct{ HTTP, File map[string]any }
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	var complete func(any) bool
+	complete = func(value any) bool {
+		if value == nil || value == "" {
+			return false
+		}
+		if obj, ok := value.(map[string]any); ok {
+			for _, v := range obj {
+				if !complete(v) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for i, c := range doc.Checks {
+		for _, source := range []map[string]any{c.HTTP, c.File} {
+			if rule, present := source["contract"]; present && !complete(rule) {
+				return fmt.Errorf("check %d has an empty contract setting. Supply a value or omit the setting", i+1)
+			}
+		}
+	}
+	return nil
 }
 
 var braced = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)

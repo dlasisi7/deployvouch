@@ -45,5 +45,6 @@ func compareAPI(_ js.Value, args []js.Value) (ret any) {
 		return marshal(out)
 	}
 	out["report"] = report
+	out["markdown"] = report.Markdown()
 	return marshal(out)
 }

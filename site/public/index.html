@@ -173,7 +173,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
       <p class="lede">Know what actually shipped. DeployVouch compares your intended release with what customers receive. Keep the evidence and optionally sign it. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
-      <div class="cta"><a class="btn primary" href="#simulate">Try a deployment</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
+      <div class="cta"><a class="btn primary" href="#simulate">Try the simulator</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
@@ -236,7 +236,7 @@ dv verify --service checkout-api</pre></div>
   <section id="api-check" aria-labelledby="api-title">
     <div class="kicker">For developers · API compatibility</div>
     <h2 id="api-title">Will this change break your client?</h2>
-    <p class="sub">Compare two JSON responses before opening a pull request. Catch missing fields, changed types and values you choose to pin. New fields are allowed.</p>
+    <p class="sub">Compare two JSON responses before you merge. Catch missing fields and type changes even when both requests return 200.</p>
     <div class="api-toolbar">
       <div class="sim-options" role="group" aria-label="Response examples">
         <button type="button" class="btn" data-api-example="checkout" aria-pressed="true">Checkout</button>
@@ -244,6 +244,7 @@ dv verify --service checkout-api</pre></div>
         <button type="button" class="btn" data-api-example="custom" aria-pressed="false">Use my JSON</button>
       </div>
       <span class="api-local"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Responses stay in this tab</span>
+      <a id="api-jump" href="#api-verdict" hidden>View report ↓</a>
     </div>
     <div class="play api-editors">
       <div class="code">
@@ -266,13 +267,14 @@ dv verify --service checkout-api</pre></div>
     </div>
     <p id="api-hint" class="note">Pin values that must stay the same. Leave IDs and timestamps unpinned.</p>
     <div class="code api-report" id="api-report" data-state="ready">
-      <div class="bar"><span>Compatibility report</span><span id="api-badge">Ready</span></div>
+      <div class="bar"><span>API report</span><button id="api-copy-pr" type="button" title="Copy a Markdown summary with field paths and types" hidden>Copy for PR</button><span id="api-badge">Ready</span></div>
       <div role="status" aria-live="polite" aria-atomic="true">
         <h3 id="api-verdict" tabindex="-1">Compare your responses</h3>
         <ul id="api-changes"></ul>
         <p id="api-tip"></p>
       </div>
       <button type="button" hidden class="btn" id="api-fix">Try the fixed response →</button>
+      <textarea id="api-pr-text" aria-label="Pull request summary" readonly hidden></textarea>
     </div>
     <details id="api-save" hidden>
       <summary>Keep this check in your project</summary>

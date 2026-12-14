@@ -54,6 +54,26 @@ func (r Report) String() string {
 	return "JSON contract mismatch — " + strings.Join(lines, " · ")
 }
 
+// Markdown uses indented code for data-derived paths. Do not add URLs or
+// sample values to this report. Review field names before sharing.
+func (r Report) Markdown() string {
+	var b strings.Builder
+	b.WriteString("### DeployVouch · API compatibility\n\n")
+	if r.Passed {
+		b.WriteString("**Passed.** The candidate matched the sampled response contract.\n")
+	} else {
+		b.WriteString("**Failed.** Review the following changes before merging.\n\n")
+		for _, c := range r.Changes {
+			fmt.Fprintf(&b, "    %s\n", c.String())
+		}
+		if r.Truncated {
+			b.WriteString("    More differences omitted.\n")
+		}
+	}
+	b.WriteString("\nCompared required fields, JSON types and any pinned values. Additional fields are allowed.\n")
+	return b.String()
+}
+
 func (r *Rule) Compare(raw []byte) (Report, error) {
 	var out Report
 	if err := r.Validate(); err != nil {

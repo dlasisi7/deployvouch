@@ -74,6 +74,11 @@
   }
   function invalidate() {
     revision++;
+    el('jump').hidden = true;
+    el('copy-pr').hidden = true;
+    el('copy-pr').textContent = 'Copy for PR';
+    el('pr-text').value = '';
+    el('pr-text').hidden = true;
     clearTimeout(pending);
     el('yaml').textContent = '';
     el('save').hidden = true;
@@ -108,6 +113,10 @@
       return;
     }
     const n = r.changes.length, sample = examples[mode];
+    el('jump').textContent = r.passed ? 'See pass ↓' : n + (r.truncated ? '+' : '') + (n === 1 ? ' issue ↓' : ' issues ↓');
+    el('jump').hidden = false;
+    el('copy-pr').hidden = false;
+    el('pr-text').value = result.markdown;
     let hint = r.passed ? 'The required fields, types and pins match. Unpinned values may differ.' :
       'Review these fields with the client that reads them before merging.';
     if (mode === 'checkout' && pins.size === 1 && pins.has('/total')) {
@@ -150,7 +159,10 @@
       if (id !== revision) return;
       status('warning', 'Unavailable', 'Could not load the local checker.', 'Retry with Compare responses. Your input is still here.');
     }
-    if (focus) el('verdict').focus();
+    if (focus) {
+      el('verdict').focus({preventScroll:true});
+      el('report').scrollIntoView({block:'nearest'});
+    }
   }
   function queue(delay = 0, focus = false) {
     invalidate();
@@ -181,6 +193,17 @@
     }
   };
   el('run').onclick = () => queue(0, true);
+  el('copy-pr').onclick = async () => {
+    const id = revision;
+    const copied = await copyText(el('pr-text').value);
+    if (id !== revision) return;
+    el('copy-pr').textContent = copied ? 'Copied ✓' : 'Select text';
+    if (!copied) {
+      el('pr-text').hidden = false;
+      el('pr-text').select();
+    }
+    setTimeout(() => { if (id === revision) el('copy-pr').textContent = 'Copy for PR'; }, 1800);
+  };
   el('fix').onclick = () => {
     fixed = !fixed;
     after.value = fixed ? examples[mode].fixed : examples[mode].after;

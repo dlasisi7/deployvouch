@@ -7,6 +7,7 @@
 .api-toolbar{margin-bottom:14px}
 .api-toolbar .sim-options{margin:0}
 .api-local{font-size:13px;color:var(--muted);gap:6px}
+#api-jump{display:none;font-size:13px;font-weight:650;text-underline-offset:3px}
 .api-editors .bar{min-height:47px}
 .api-editors .bar label{display:flex;align-items:center;gap:8px;color:#c8d4ee;margin:0;font:inherit}
 .api-editors .bar i{width:7px;height:7px;border-radius:50%;background:#5eead4}
@@ -29,6 +30,9 @@
 .api-report[data-state=pass]{--signal:#5eead4;--tint:#0e2b30}
 .api-report[data-state=warning]{--signal:#ffd182;--tint:#362814}
 .api-report .bar{min-height:47px;color:#acbcdb}
+#api-copy-pr{margin-left:auto;color:#d8e5ff;border:1px solid #354563;background:#172238;cursor:pointer;padding:7px 10px;border-radius:7px;font:inherit}
+#api-copy-pr:hover{border-color:#83a8f2}
+#api-pr-text{min-height:135px;width:calc(100% - 32px);margin:0 16px 16px}
 #api-badge{color:var(--signal);border:1px solid color-mix(in srgb,var(--signal) 35%,transparent);background:var(--tint);padding:4px 9px;margin-right:7px;border-radius:7px;font-weight:600}
 .api-report [role=status]{padding:17px 21px;background:radial-gradient(ellipse at 100% 0,var(--tint),transparent 72%)}
 #api-verdict{font-size:19px;color:#f4f7ff;letter-spacing:-.3px;line-height:1.35;margin:0;scroll-margin-top:135px;overflow-wrap:anywhere}
@@ -43,9 +47,12 @@
 #api-save summary{font-weight:600;padding:7px 0;cursor:pointer;color:var(--blue)}
 #api-yaml{max-height:300px;overflow:auto}
 @media (max-width:860px){
+  #api-jump{display:inline-block}
+  .api-toolbar .sim-options{width:100%}
+  .api-toolbar{gap:8px}
   #api-check{padding:30px 0}
   .api-editors{gap:2px}
-  .api-editors textarea{height:164px;font-size:16px;line-height:1.4;padding:12px}
+  .api-editors textarea{height:145px;font-size:16px;line-height:1.4;padding:12px}
   .api-toolbar .btn{font-size:12px;padding:9px 8px}
   .api-controls{display:grid;grid-template-columns:1fr}
   .api-pick select{flex:1;max-width:100%;font-size:16px}
@@ -54,3 +61,4 @@
   #api-changes li{grid-template-columns:1fr;gap:2px}
   #api-fix{margin:0 15px 15px}
 }
+@media(max-width:355px){.api-report .bar{gap:4px;padding-left:8px}#api-copy-pr{padding:7px 5px}#api-badge{margin:0}}
