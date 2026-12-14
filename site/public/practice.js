@@ -143,6 +143,7 @@
       if (embedded) {
         rows = JSON.parse(embedded.textContent);
         el('permalink').hidden = true;
+        el('guides').hidden = true;
       } else {
         const response = await fetch('role-examples.json');
         if (!response.ok) throw Error('Could not fetch practice data');

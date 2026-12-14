@@ -2,13 +2,13 @@
 
 [Handbook](README.md) · [All commands](cli.md) · [Troubleshooting](troubleshooting.md)
 
-For DevOps, cloud, operations, QA or release review, [choose a role](roles.md) or try `dv demo list` in the development CLI. This walkthrough covers an API.
+For DevOps, cloud, operations, QA or release review, [choose a role](roles.md) or try `dv demo list` in v0.11.0 or later. This walkthrough covers an API.
 
 The checkout says HTTP 200. The new code sends a price as text and charges 100 for an order that should cost 90. Catch both mistakes, confirm the fix and save a check you can run again. No cloud account, deployment, signing key or application server required.
 
 ## Use the matching CLI
 
-Use a terminal in the root of this repository. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. Look for `diff` and `capture` for the API guide, or `dv demo list` for the role guides. If the commands you need appear, skip the build. Otherwise, use Go 1.22 or later with this checkout. The first build may download Go modules.
+[Install DeployVouch v0.11.0 or later](../README.md#install). The demo needs only the CLI. For the file examples below, use a terminal in the root of this repository or follow the export instructions in the next section. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. Look for `diff` and `capture` for the API guide, or `dv demo list` for the role guides. If the commands you need appear, skip the build. Otherwise, use Go 1.22 or later with this checkout. The first build may download Go modules.
 
 ```sh
 go build -o ./bin/dv ./cmd/deployvouch
@@ -17,7 +17,7 @@ dv version
 dv help api
 ```
 
-The PATH change lasts for this shell. `./bin/dv` always runs this build. For the [released CLI](../README.md#install), `dv demo` is available from v0.10.0. Some packaged versions predate the API commands.
+The PATH change lasts for this shell. `./bin/dv` always runs this build. For the [released CLI](../README.md#install), `dv demo` is available from v0.10.0. API commands and role examples require v0.11.0 or later.
 
 ## 1. Try the checkout
 
@@ -29,7 +29,7 @@ The demo starts a temporary server on your own machine. It makes real GET reques
 
 ## 2. See why a pin matters
 
-These files are included in [examples/api](../examples/api/README.md). Run each block separately. The first two comparisons intentionally exit 4.
+These files are included in [examples/api](../examples/api/README.md). If you installed the CLI without the repository, start in a new directory, run `mkdir examples` and then `dv demo api --out examples/api`. Stay in that directory for the rest of this guide. Run each block separately. The first two comparisons intentionally exit 4.
 
 ```sh
 dv diff examples/api/before.json examples/api/broken.json

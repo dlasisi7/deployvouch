@@ -4,7 +4,7 @@
 
 The checkout page expects a numeric price and a total of 90 after a discount. A backend change starts sending the price as text and the total as 100. Both requests still return HTTP 200.
 
-Use the developer build of DeployVouch. From the repository root, run `go build -o ./bin/dv ./cmd/deployvouch` and `export PATH="$PWD/bin:$PATH"`. The packaged example also works with the standalone binary. Check for `diff` and `capture` in `dv help` if you have an older installation.
+[Install DeployVouch v0.11.0 or later](../../README.md#install). To build from the repository root, run `go build -o ./bin/dv ./cmd/deployvouch` and `export PATH="$PWD/bin:$PATH"`. The packaged example also works with the standalone binary. Check for `diff` and `capture` in `dv help` if you have an older installation.
 
 ## Try it with no server
 

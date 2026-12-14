@@ -57,4 +57,4 @@ Start with the question you need to answer. Each guide works on its own. The exa
 - [Reports](cli.md#reports) — `history`, `compare`, `dashboard`, `export`, `notify`
 - [Environment variables](cli.md#environment-variables) · [Exit codes](cli.md#exit-codes) · [Installation choices](../README.md#install)
 
-**Version matters.** This handbook follows the source in this checkout. The API commands require a build that lists `diff` and `capture` in `dv help`. [Build from this checkout](quickstart.md#use-the-matching-cli) if the installed release lacks them. For a released build, read the docs at the matching Git tag.
+**Version matters.** This handbook follows the source in this checkout. API commands and role examples require v0.11.0 or later. [Install the CLI](../README.md#install) or [try a browser example](https://deployvouch.com/#practice). [Build from this checkout](quickstart.md#use-the-matching-cli) if the installed release lacks them. For a released build, read the docs at the matching Git tag.

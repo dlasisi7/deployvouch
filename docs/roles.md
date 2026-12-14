@@ -2,9 +2,9 @@
 
 [Handbook](README.md) · [Browser guide](browser.md) · [Command reference](cli.md) · [Troubleshooting](troubleshooting.md)
 
-**Have a minute and no test environment?** Open `DeployVouch-Practice.html` or choose **Try it by role** on a site built from this checkout. Pick a question, inspect the sample and decide what to do when the first check fails. You can finish the exercise without a terminal. Each ZIP includes the same inputs and a written walkthrough.
+**Have a minute and no test environment?** [Try it by role](https://deployvouch.com/#practice) or open `DeployVouch-Practice.html` offline. Pick a question, inspect the sample and decide what to do when the first check fails. You can finish the exercise without a terminal. Each ZIP includes the same inputs and a written walkthrough.
 
-**Using the CLI?** [Build this checkout](quickstart.md#use-the-matching-cli) if your version lacks `dv demo list`. Try a command in the middle column. No cloud login, cluster, project or deployment is needed.
+**Using the CLI?** [Install v0.11.0 or later](../README.md#install) if your version lacks `dv demo list`. Try a command in the middle column. No cloud login, cluster, project or deployment is needed.
 
 | What do you need to know? | Try it | Use your own evidence |
 | --- | --- | --- |

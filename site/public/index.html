@@ -208,7 +208,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <button class="btn" id="practice-next" type="button" disabled>Next example →</button>
     </div>
     <p id="practice-problem" role="alert" hidden>Examples could not load. <button class="btn" id="practice-retry" type="button">Try again</button></p>
-    <noscript>Use the command <code>dv demo list</code> in the development CLI to find the examples.</noscript>
+    <noscript>Use the command <code>dv demo list</code> with DeployVouch v0.11.0 or later to find the examples.</noscript>
     <div id="practice-case" hidden>
       <h3 id="practice-question"></h3>
       <p id="practice-story"></p>
@@ -233,7 +233,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <p id="practice-lesson" hidden></p>
       <details id="practice-how">
         <summary>Run this example in your terminal</summary>
-        <p>Use the development CLI that lists <code>dv demo list</code> in its help. The demo checks both samples. The first failure is intentional.</p>
+        <p>Use DeployVouch v0.11.0 or later. Run <code>dv demo list</code> to find every example. The demo checks both samples. The first failure is intentional.</p>
         <div class="code"><div class="bar"><span>Terminal</span><button type="button" class="copy" aria-label="Copy demo command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
           <pre class="softwrap" id="practice-cli"></pre>
         </div>
@@ -256,6 +256,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="practice-links">
         <a class="btn" id="practice-download" download>Download example ZIP ↓</a>
         <a id="practice-permalink">Link to this example</a>
+        <a id="practice-guides" href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/roles.md">All role guides ↗</a>
       </div>
       <p class="note">These results come from running DeployVouch on sample files. The walkthrough never contacts your infrastructure.</p>
     </div>
@@ -323,7 +324,7 @@ dv verify --service checkout-api</pre></div>
         <li><b>Pin a value that must stay fixed.</b> Both checkouts return 200, but this order should cost 90. Pinning <code>/total</code> catches a lost discount. Leave changing IDs unpinned.</li>
         <li><b>Check the fix.</b> Compare again with the same baseline. Copy the report into a PR or download the check to run on your own endpoint.</li>
       </ol>
-      <p>In the development CLI, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
+      <p>With DeployVouch v0.11.0 or later, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
     </details>
     <div class="api-toolbar">
       <div class="sim-options" role="group" aria-label="Response examples">
@@ -406,7 +407,7 @@ dv verify --service checkout-api</pre></div>
     <div class="where">
       <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
       <a href="#agents"><b>As a Claude Code plugin</b><span>Claude can't apply a plan nobody checked.</span></a>
-      <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
+      <a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
     </div>
   </section>
 
@@ -420,14 +421,14 @@ dv verify --service checkout-api</pre></div>
       <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="walkreplay" type="button">↻ replay</button></div>
       <pre id="walk"></pre>
     </div>
-    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
+    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
   </section>
 
   <section id="try">
     <div class="kicker">Try it</div>
     <h2>Run the gate on your own change, right here</h2>
     <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>) or your Kubernetes YAML, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
-    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
+    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
@@ -484,13 +485,13 @@ dv verify --service checkout-api</pre></div>
         </optgroup>
       </select>
     </div>
-    <p class="note" id="guide-version">The API examples need a build with <code>dv diff</code> and <code>dv capture</code>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
+    <p class="note" id="guide-version">DeployVouch v0.11.0 includes <code>dv diff</code>, <code>dv capture</code> and <code>dv demo list</code>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
     <div class="code" id="guide-box">
       <div class="bar"><span id="guide-label">dv help demo</span><button type="button" class="copy" title="Copy" aria-label="Copy command examples"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
       <pre class="softwrap" id="guide-code">dv demo</pre>
     </div>
     <div id="guide-body" aria-live="polite"></div>
-    <div class="row"><a href="https://github.com/dlasisi7/deployvouch#readme">Read the repository guide ↗</a><a href="#install">Install the CLI ↓</a></div>
+    <div class="row"><a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/README.md">Read the handbook ↗</a><a href="https://github.com/dlasisi7/deployvouch/releases/download/v0.11.0/DeployVouch-Handbook.html">Download searchable handbook ↓</a><a href="#install">Install the CLI ↓</a></div>
   </section>
 
   <section id="install">
@@ -501,8 +502,8 @@ dv verify --service checkout-api</pre></div>
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. Homebrew and release archives include the <code>dv</code> alias. With Go, use <code>deployvouch</code>.</p>
-<p class="exits">The new commands and service labels require v0.10.0 or later. For a local walkthrough run <code>dv demo</code>. To start your own HTTP check in a new project, run <code>dv init --url https://your-service.example/release.json --write</code> with your actual URL. Export <code>GIT_SHA</code> from your build and run <code>dv doctor</code> before verifying. The combined example below also needs an applied JSON plan and its Terraform directory.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#install">All install options</a>. Homebrew and release archives include the <code>dv</code> alias. With Go, use <code>deployvouch</code>.</p>
+<p class="exits">For role examples and API checks, use v0.11.0 or later. Check <code>dv version</code>, then run <code>dv demo list</code> to choose a walkthrough. To start your own HTTP check in a new project, run <code>dv init --url https://your-service.example/release.json --write</code> with your actual URL. Export <code>GIT_SHA</code> from your build and run <code>dv doctor</code> before verifying. The combined example below also needs an applied JSON plan and its Terraform directory.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -544,8 +545,8 @@ dv verify --service checkout-api</pre></div>
 <div class="code"><div class="bar"><span>install the Claude Code plugin</span><button type="button" class="copy" aria-label="Copy install the Claude Code plugin" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">claude plugin marketplace add dlasisi7/deployvouch
 claude plugin install deployvouch@deployvouch</pre></div>
-<p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">add the hook to your settings yourself</a>.</p>
-<p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
+<p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#ai-coding-agents">add the hook to your settings yourself</a>.</p>
+<p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#ai-coding-agents">What it checks and its limits</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>

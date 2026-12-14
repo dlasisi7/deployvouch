@@ -6,7 +6,7 @@
 
 ## Try it by role
 
-1. Open `DeployVouch-Practice.html` in a browser or choose **Try it by role** on the website built from this checkout. The standalone page works offline.
+1. Open `DeployVouch-Practice.html` in a browser or choose [Try it by role](https://deployvouch.com/#practice). The standalone page works offline.
 2. Select **Cloud engineering · AWS**. The request is to resize a database. Look at `publicly_accessible` as well as the storage size.
 3. Run the example. The first plan is denied. Choose the response that keeps the database private. If you pick the other response, read why exposure remains and try again.
 4. Look for **Revised evidence**. The storage increase stays. Public access stays off. Use **Reset example** to show the original or **Next example** for another incident.
@@ -17,7 +17,7 @@ The practice page displays results generated from synthetic files at build time.
 
 ## Check an API change
 
-Choose **Check an API change** in a site build that includes it, or open a shared `DeployVouch-API-Check.html`. If your version of the site lacks this section, [use the CLI from this checkout](quickstart.md#use-the-matching-cli).
+Choose [Check an API change](https://deployvouch.com/#api-check), or open a shared `DeployVouch-API-Check.html`. If your version of the site lacks this section, [use the CLI from this checkout](quickstart.md#use-the-matching-cli).
 
 | Example | What breaks | What to try |
 | --- | --- | --- |
@@ -63,6 +63,6 @@ Plans and responses are processed in the browser. The website can still request 
 
 ## Use the command guide
 
-Choose **Docs** in the site build from this checkout. Pick a task such as **Compare two responses** or **Verify an outcome**. Review the example and expand **Options and usage notes** when available. Copying text does not run any command. Substitute your own paths and URLs. The same reference is available in a terminal with `dv help diff` or `dv help verify`.
+Choose [Docs](https://deployvouch.com/#docs) on the website. Pick a task such as **Compare two responses** or **Verify an outcome**. Review the example and expand **Options and usage notes** when available. Copying text does not run any command. Substitute your own paths and URLs. The same reference is available in a terminal with `dv help diff` or `dv help verify`.
 
 If someone shared `DeployVouch-Handbook.html`, open it directly in your browser. Use the search box or press `/` to find a flag, error or command. On a phone, **Guides** opens the chapter list. Links marked ↗ need internet access. [Troubleshooting](troubleshooting.md) covers browsers that block scripts or clipboard access.

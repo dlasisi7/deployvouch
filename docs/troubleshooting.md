@@ -6,7 +6,7 @@
 
 | Symptom | What to do |
 | --- | --- |
-| `dv demo list` is unknown, or it runs the old deployment demo | Run `command -v dv`, `dv version` and `dv help`. [Build this checkout](quickstart.md#use-the-matching-cli) and try `./bin/dv demo list`. |
+| `dv demo list` is unknown, or it runs the old deployment demo | Run `command -v dv`, `dv version` and `dv help`. [Upgrade to v0.11.0 or later](../README.md#install) or [build this checkout](quickstart.md#use-the-matching-cli) and try `./bin/dv demo list`. |
 | An export fails | Choose a single name such as `aws` and a new directory under an existing parent. Use `dv demo aws --out second-review`. Keep your first copy. |
 | My pasted block stops after the first test | The first input intentionally fails. Run the two checks separately. Use `dv demo ROLE` for a single command that expects both results. |
 | My saved gate example gets a different result | Confirm the current directory, sample files and policy. A local `deployvouch.yaml` can change a gate decision. Use a fresh export to compare with the default policy. |
