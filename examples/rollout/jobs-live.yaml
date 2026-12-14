@@ -1,0 +1,13 @@
+project: cloudrecall
+environment: production
+owner: platform
+checks:
+  - name: First page of international jobs
+    service: jobs
+    http:
+      url: "${JOBS_ENDPOINT}"
+      timeout: 25s
+      max_latency: 2s
+      json:
+        - {path: where, equals: intl}
+        - {path: "jobs[0]", exists: true}

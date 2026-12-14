@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeployVouch: checks that a deploy really happened</title>
+<title>DeployVouch · Check API changes and verify releases</title>
 <meta property="og:title" content="DeployVouch: your pipeline said it succeeded. Did it?">
-<meta property="og:description" content="An open source CLI that checks a deploy really happened, gates Terraform plans and Kubernetes YAML before you apply them, and signs a receipt of what it saw.">
+<meta property="og:description" content="Compare API responses before you merge, review infrastructure changes and verify what customers receive after a deployment.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://deployvouch.com/">
 <meta property="og:image" content="https://deployvouch.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://deployvouch.com/">
-<meta name="description" content="Stop dangerous infrastructure changes before they apply, prove your jobs actually did their work, and keep a signed receipt of every decision.">
+<meta name="description" content="Check JSON responses, review infrastructure changes and verify live releases. Try a local example without a cloud account.">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6df6'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/theme.js"></script>
@@ -155,23 +155,40 @@ form.wl textarea{min-height:96px;font-family:inherit;font-size:14.5px;background
 .ok{background:var(--allow-bg);color:var(--allow);border-radius:10px;padding:13px;font-weight:600;max-width:720px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hero>*,.play>*,.two>*,.story>*,.flow>*{min-width:0}
-@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
+@media (max-width:860px){.eyebrow{border-radius:12px}.hero,.story,.flow,.where,.play,.two,form.wl{grid-template-columns:1fr}.hero{padding-top:28px;gap:26px}nav a:not(.gh):not(.guide-link){display:none}textarea{min-height:220px;font-size:16px}#plan{min-height:400px}details.live textarea{min-height:280px}form.wl textarea{font-size:16px}.result{min-height:0;margin-top:0}.term pre{min-height:250px}:root{--code-size:12px}.code pre{padding:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media (max-width:370px){nav a.gh{display:none}}
+#docs{border-top:1px solid var(--line)}
+#docs .sub{max-width:730px;margin-bottom:18px}
+.docs-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.docs-head label,#guide-body summary{font-weight:600}
+.docs-head select{border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;font-size:16px;max-width:100%;background-color:var(--panel);color:var(--ink)}
+#guide-body{color:var(--muted);overflow-wrap:anywhere}
+#guide-body p{max-width:840px}
+#guide-body summary{cursor:pointer;color:var(--blue);padding:7px 0}
+#guide-body dl{display:grid;grid-template-columns:minmax(110px,26%) 1fr;margin:8px 0}
+#guide-body dt,#guide-body dd{margin:0;border-top:1px solid var(--line);padding:11px 12px 11px 0}
+#guide-body dt{font:600 13px/1.6 ui-monospace,Menlo,monospace;color:var(--ink)}
+#docs .row{margin-top:14px;gap:20px}
+@media (max-width:600px){#guide-body dl{grid-template-columns:1fr}#guide-body dd{border:0;padding-top:0}.docs-head{gap:4px}.docs-head select{width:100%}}
 </style>
+<link rel="stylesheet" href="simulator.css">
+<link rel="stylesheet" href="api-check.css">
+<link rel="stylesheet" href="practice.css">
 </head>
 <body>
 <div class="wrap">
   <header>
     <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DeployVouch</a>
-    <nav><a href="#how">How it works</a><a href="#watch">Demo</a><a href="#try">Try it</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
+    <nav><a href="#how">How it works</a><a href="#api-check">API checker</a><a href="#simulate">Simulator</a><a class="guide-link" href="#docs">Docs</a><a href="#install">Install</a><button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><a class="gh" href="https://github.com/dlasisi7/deployvouch">GitHub</a></nav>
   </header>
 
   <div class="hero">
     <div>
-      <span class="eyebrow"><i></i>Open source · for pipelines and AI agents that change production</span>
+      <span class="eyebrow"><i></i>Open source · from code review to production</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
-      <p class="lede">Exit code 0 only means the script ended. DeployVouch checks that the approved change is really live, and signs a record of what it saw. Add it to your <a href="https://github.com/dlasisi7/deployvouch#github-actions">GitHub Actions</a> or <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md">GitLab CI</a> pipeline with one step, or install it as a <a href="#agents">Claude Code plugin</a>.</p>
-      <div class="cta"><a class="btn primary" href="#try">Try it in your browser</a><a class="btn" href="#install">Install the CLI</a></div>
+      <p class="lede">Check an API change, review a cloud plan or prove which release customers got. Try a real-world decision right here with sample data. No account or setup needed.</p>
+      <div class="cta"><a class="btn primary" href="#practice">Try it by role →</a><a class="btn" href="#simulate">Try the simulator</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
@@ -179,6 +196,190 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <pre id="demo"></pre>
     </div>
   </div>
+
+  <section id="practice" aria-labelledby="practice-title">
+    <div class="kicker">Hands-on guides · offline examples</div>
+    <h2 id="practice-title">What do you work on?</h2>
+    <p class="sub">Choose your role, investigate a problem and decide what to change. Each example includes the files and commands to run it yourself.</p>
+    <div class="practice-picker">
+      <label for="practice-role">Choose a role</label>
+      <select id="practice-role" disabled><option>Loading examples…</option></select>
+      <span id="practice-count"></span>
+      <button class="btn" id="practice-next" type="button" disabled>Next example →</button>
+    </div>
+    <p id="practice-problem" role="alert" hidden>Examples could not load. <button class="btn" id="practice-retry" type="button">Try again</button></p>
+    <noscript>Use the command <code>dv demo list</code> with DeployVouch v0.11.0 or later to find the examples.</noscript>
+    <div id="practice-case" hidden>
+      <h3 id="practice-question"></h3>
+      <p id="practice-story"></p>
+      <div class="play practice-panels">
+        <div class="code practice-input">
+          <div class="bar"><span id="practice-source">Sample evidence</span><span id="practice-type"></span></div>
+          <pre id="practice-evidence" class="softwrap"></pre>
+          <div class="practice-input-actions"><button class="btn primary" id="practice-run" type="button">Check the evidence →</button></div>
+        </div>
+        <div id="practice-report" class="code" data-state="ready">
+          <div class="bar"><span>Example result</span><span id="practice-badge"></span></div>
+          <div class="practice-body" role="status" aria-live="polite" aria-atomic="true">
+            <h4 id="practice-verdict" tabindex="-1"></h4>
+            <p id="practice-detail"></p>
+          </div>
+        </div>
+      </div>
+      <div id="practice-choices" role="group" aria-label="Choose what to change" hidden>
+        <b>What would you do next?</b>
+        <div id="practice-buttons"></div>
+      </div>
+      <p id="practice-lesson" hidden></p>
+      <details id="practice-how">
+        <summary>Run this example in your terminal</summary>
+        <p>Use DeployVouch v0.11.0 or later. Run <code>dv demo list</code> to find every example. The demo checks both samples. The first failure is intentional.</p>
+        <div class="code"><div class="bar"><span>Terminal</span><button type="button" class="copy" aria-label="Copy demo command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-cli"></pre>
+        </div>
+        <p>For the individual checks, unzip the example and open a terminal inside its folder. Run each command separately in a POSIX shell.</p>
+        <div class="code"><div class="bar"><span id="practice-first-label">First check</span><button type="button" class="copy" aria-label="Copy first check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-first"></pre>
+        </div>
+        <div class="code"><div class="bar"><span>Second check · exit 0</span><button type="button" class="copy" aria-label="Copy second check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-second"></pre>
+        </div>
+      </details>
+      <details id="practice-own">
+        <summary>Use my own files</summary>
+        <p id="practice-next-step"></p>
+        <div class="code"><div class="bar"><span>Project command</span><button type="button" class="copy" aria-label="Copy project command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-project"></pre>
+        </div>
+        <p>Review the inputs first. Run this in a POSIX terminal from the folder containing your files. Keep private reports and plans out of shared examples.</p>
+      </details>
+      <div class="practice-links">
+        <a class="btn" id="practice-download" download>Download example ZIP ↓</a>
+        <a id="practice-permalink">Link to this example</a>
+        <a id="practice-guides" href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/roles.md">All role guides ↗</a>
+      </div>
+      <p class="note">These results come from running DeployVouch on sample files. The walkthrough never contacts your infrastructure.</p>
+    </div>
+  </section>
+
+  <section id="simulate" aria-labelledby="sim-title">
+    <div class="kicker">Interactive demo · checkout-api / production</div>
+    <h2 id="sim-title">Which release did customers get?</h2>
+    <p class="sub">The pipeline exited 0. Investigate three simulated incidents and decide what to change before checking again.</p>
+    <div class="sim-options" role="group" aria-label="Simulated endpoint response">
+      <button class="btn" data-case="stale" aria-pressed="true">Old release</button>
+      <button class="btn" data-case="missing" aria-pressed="false">Missing SHA</button>
+      <button class="btn" data-case="timeout" aria-pressed="false">Timeout</button>
+    </div>
+    <div class="play">
+      <div>
+        <div class="code"><div class="bar"><span>checkout-api · production</span><button type="button" class="copy" aria-label="Copy checkout-api · production" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+        <pre id="sim-trace" tabindex="0"></pre></div>
+        <button class="btn primary" type="button" id="sim-run">Verify release →</button>
+      </div>
+      <div class="code sim-out" data-state="ready" role="status" aria-live="polite" aria-atomic="true">
+        <div class="bar"><span>Verification report</span><span id="sim-exit">Ready</span></div>
+        <div class="sim-body">
+          <div id="sim-status" tabindex="-1"></div>
+          <h3 id="sim-result"></h3>
+          <p id="sim-tip"></p>
+          <ol id="sim-path" aria-label="Verification stages">
+            <li>Pipeline</li><li>Response</li><li>Build ID</li><li>Match</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+    <div id="sim-actions" role="group" aria-label="Choose a response"></div>
+    <details id="sim-config">
+      <summary>Use this check in your project</summary>
+      <p>Replace the example URL with your service’s release endpoint. Set <code>GIT_SHA</code> from the trusted build. Your endpoint must return the same commit format in its <code>sha</code> field.</p>
+      <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button id="sim-copy" type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre id="sim-yaml">project: shop
+environment: production
+checks:
+  - name: Intended checkout release is live
+    service: checkout-api
+    http:
+      url: https://checkout.example/release.json
+      timeout: 5s
+      json:
+        - path: sha
+          equals: "${GIT_SHA}"</pre></div>
+      <div class="code"><div class="bar"><span>verify checkout-api</span><button type="button" class="copy" aria-label="Copy verify checkout-api" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre>dv doctor
+dv verify --service checkout-api</pre></div>
+      <a class="btn" id="sim-download" download="deployvouch.checks.yaml" href="#">Download checks</a>
+    </details>
+    <p class="note">The simulated endpoint runs in this tab. Try the real CLI with <code>dv demo</code>, <a href="#try">scan a plan</a> or <a href="#waitlist">join the five-team pilot</a>.</p>
+  </section>
+
+  <section id="api-check" aria-labelledby="api-title">
+    <div class="kicker">For developers · API compatibility</div>
+    <h2 id="api-title">Will this change break your client?</h2>
+    <p class="sub">Compare two JSON responses before you merge. Try the checkout example or bring your own files. No server needed.</p>
+    <details id="api-guide">
+      <summary>How to check your first API change</summary>
+      <ol>
+        <li><b>Start with the same request.</b> Use the working response for Before and the changed response for After. Leave out personal data and secrets.</li>
+        <li><b>Pin a value that must stay fixed.</b> Both checkouts return 200, but this order should cost 90. Pinning <code>/total</code> catches a lost discount. Leave changing IDs unpinned.</li>
+        <li><b>Check the fix.</b> Compare again with the same baseline. Copy the report into a PR or download the check to run on your own endpoint.</li>
+      </ol>
+      <p>With DeployVouch v0.11.0 or later, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
+    </details>
+    <div class="api-toolbar">
+      <div class="sim-options" role="group" aria-label="Response examples">
+        <button type="button" class="btn" data-api-example="checkout" aria-pressed="true">Checkout</button>
+        <button type="button" class="btn" data-api-example="search" aria-pressed="false">Search results</button>
+        <button type="button" class="btn" data-api-example="custom" aria-pressed="false">Use my JSON</button>
+      </div>
+      <span class="api-local"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Responses stay in this tab</span>
+      <a id="api-jump" href="#api-verdict" hidden>View report ↓</a>
+    </div>
+    <div class="play api-editors">
+      <div class="code">
+        <div class="bar"><label for="api-before"><i></i>Before · known good</label><button type="button" data-open-api="before">Open JSON</button></div>
+        <textarea id="api-before" placeholder="Paste a working response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      </div>
+      <div class="code">
+        <div class="bar"><label for="api-after"><i></i>After · your change</label><button type="button" data-open-api="after">Open JSON</button></div>
+        <textarea id="api-after" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <input type="file" hidden id="api-file" accept=".json,application/json">
+    <div class="api-controls">
+      <div class="api-pick">
+        <label for="api-select">Pin a value</label>
+        <select id="api-select" aria-describedby="api-hint"><option value="">Choose a field…</option></select>
+        <div id="api-pins"></div>
+      </div>
+      <button type="button" class="btn primary" id="api-run">Compare responses →</button>
+    </div>
+    <p id="api-hint" class="note">Pin values that must stay the same. Leave IDs and timestamps unpinned.</p>
+    <div class="code api-report" id="api-report" data-state="ready">
+      <div class="bar"><span>API report</span><button id="api-copy-pr" type="button" title="Copy a Markdown summary with field paths and types" hidden>Copy for PR</button><span id="api-badge">Ready</span></div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <h3 id="api-verdict" tabindex="-1">Compare your responses</h3>
+        <ul id="api-changes"></ul>
+        <p id="api-tip"></p>
+      </div>
+      <div class="api-actions">
+        <button type="button" hidden class="btn" id="api-fix">Try the fixed response →</button>
+        <button type="button" hidden class="btn" id="api-pin-demo">Compare without the pin</button>
+        <button type="button" hidden class="btn" id="api-own">Try my JSON →</button>
+      </div>
+      <textarea id="api-pr-text" aria-label="Pull request summary" readonly hidden></textarea>
+    </div>
+    <details id="api-save" hidden>
+      <summary>Keep this check in your project</summary>
+      <p>The check uses the <b>before</b> response. Review field names before sharing. Pins store hashes. Avoid secrets and personal data.</p>
+      <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy API checks" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre id="api-yaml"></pre></div>
+      <a class="btn" id="api-download" download="deployvouch.checks.yaml">Download checks</a>
+      <p>Save the file beside your code. With a build of DeployVouch that supports <code>dv capture</code>, set your own GET endpoint and run the check again.</p>
+      <div class="code"><div class="bar"><span>Terminal</span><button type="button" class="copy" aria-label="Copy API verification command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre>API_URL=http://localhost:3000/checkout dv verify</pre></div>
+    </details>
+  </section>
 
   <section>
     <div class="kicker">Three green jobs</div>
@@ -200,13 +401,13 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
         <ul><li>Databases, buckets or clusters destroyed</li><li>Backups, logging or deletion protection turned off</li><li>Ports open to the whole internet</li><li>Admin access handed out</li><li>Findings from Checkov, Trivy or KICS</li><li>Types it has no rule for are named, not passed quietly</li><li>Coding agents stopped from applying a plan nobody checked</li></ul></div>
       <div class="card"><div class="n">After</div><h3>Prove the change</h3><p>Wraps the job and checks what it was meant to produce. Exit 0 with nothing done is a failure.</p>
         <ul><li>The approved plan is what the state now holds</li><li>The live AWS, GCP or Kubernetes resource is what you expect</li><li>The Kubernetes rollout really finished</li><li>The new version is the one being served</li><li>A check that can't see fails, it never passes</li></ul></div>
-      <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Every decision becomes a signed record someone else can check.</p>
-        <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, Ed25519 signed</li></ul></div>
+      <div class="card"><div class="n">Always</div><h3>Keep the receipt</h3><p>Save each decision as a receipt. Sign it so someone else can check its origin.</p>
+        <ul><li>Who or which agent made the change</li><li>The exact plan, by hash</li><li>Every finding, waiver and approver</li><li>in-toto format, optional Ed25519 signatures</li></ul></div>
     </div>
     <div class="where">
       <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
       <a href="#agents"><b>As a Claude Code plugin</b><span>Claude can't apply a plan nobody checked.</span></a>
-      <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
+      <a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
     </div>
   </section>
 
@@ -220,14 +421,14 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="walkreplay" type="button">↻ replay</button></div>
       <pre id="walk"></pre>
     </div>
-    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
+    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
   </section>
 
   <section id="try">
     <div class="kicker">Try it</div>
     <h2>Run the gate on your own change, right here</h2>
     <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>) or your Kubernetes YAML, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
-    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/main/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
+    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
@@ -240,15 +441,69 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
     </div>
   </section>
 
+  <section id="docs" aria-labelledby="docs-title">
+    <div class="kicker">Documentation · CLI reference</div>
+    <h2 id="docs-title">What do you want to check?</h2>
+    <p class="sub">Choose a command or <a href="#practice">start with your role</a>. Run <code>dv help</code> in your terminal to see what your installed version supports.</p>
+    <div class="docs-head">
+      <label for="guide-task">Find a command</label>
+      <select id="guide-task">
+        <optgroup label="Getting started">
+          <option value="demo">Try it locally · dv demo</option>
+          <option value="version">Check my version · dv version</option>
+          <option value="help">Read offline instructions · dv help</option>
+        </optgroup>
+        <optgroup label="API changes">
+          <option value="diff">Compare two responses · dv diff</option>
+          <option value="capture">Save an API check · dv capture</option>
+        </optgroup>
+        <optgroup label="Builds and releases">
+          <option value="init">Create a release check · dv init</option>
+          <option value="doctor">Diagnose my setup · dv doctor</option>
+          <option value="run">Check a build or job · dv run</option>
+          <option value="verify">Verify an outcome · dv verify</option>
+        </optgroup>
+        <optgroup label="Infrastructure and agents">
+          <option value="gate">Review a plan or manifests · dv gate</option>
+          <option value="rules">List default rules · dv rules</option>
+          <option value="agent-check">Check an agent command · dv agent-check</option>
+          <option value="coverage">Inspect provider coverage · dv coverage</option>
+        </optgroup>
+        <optgroup label="Receipts and reporting">
+          <option value="keygen">Create signing keys · dv keygen</option>
+          <option value="receipt show">Read a receipt · dv receipt show</option>
+          <option value="receipt verify">Check a signature · dv receipt verify</option>
+          <option value="history">View past results · dv history</option>
+          <option value="compare">Compare releases · dv compare</option>
+          <option value="dashboard">Build a dashboard · dv dashboard</option>
+          <option value="export">Export results · dv export</option>
+          <option value="notify">Prepare a notification · dv notify</option>
+        </optgroup>
+        <optgroup label="Troubleshooting">
+          <option value="exits">Understand exit codes</option>
+          <option value="env">Set environment variables</option>
+        </optgroup>
+      </select>
+    </div>
+    <p class="note" id="guide-version">DeployVouch v0.11.0 includes <code>dv diff</code>, <code>dv capture</code> and <code>dv demo list</code>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
+    <div class="code" id="guide-box">
+      <div class="bar"><span id="guide-label">dv help demo</span><button type="button" class="copy" title="Copy" aria-label="Copy command examples"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+      <pre class="softwrap" id="guide-code">dv demo</pre>
+    </div>
+    <div id="guide-body" aria-live="polite"></div>
+    <div class="row"><a href="https://github.com/dlasisi7/deployvouch/blob/v0.11.0/docs/README.md">Read the handbook ↗</a><a href="https://github.com/dlasisi7/deployvouch/releases/download/v0.11.0/DeployVouch-Handbook.html">Download searchable handbook ↓</a><a href="#install">Install the CLI ↓</a></div>
+  </section>
+
   <section id="install">
     <div class="kicker">Install</div>
     <h2>Check your own deploy in five minutes</h2>
-    <p class="sub">The outcome checks need your cloud credentials, so they run on your machine or in your pipeline, not here. Start with the read-only commands. Nothing touches your infrastructure until step 3.</p>
+    <p class="sub">Start locally with the demo. HTTP and file checks work without cloud credentials. Run cloud checks from your own trusted environment with read access.</p>
     <div class="two">
       <div><h3>1. Install and say what "done" means</h3>
 <div class="code"><div class="bar"><span>Homebrew, macOS or Linux</span><button type="button" class="copy" aria-label="Copy the Homebrew command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">brew install dlasisi7/tap/deployvouch</pre></div>
-<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch#install">All install options</a>. It also installs as <code>dv</code>, the same command with less typing.</p>
+<p class="exits">No Homebrew? Run <code>curl -fsSL https://deployvouch.com/install.sh | sh</code>, <a href="https://github.com/dlasisi7/deployvouch/releases/latest">download a binary</a> for Linux, macOS or Windows, or use <code>go install</code>. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#install">All install options</a>. Homebrew and release archives include the <code>dv</code> alias. With Go, use <code>deployvouch</code>.</p>
+<p class="exits">For role examples and API checks, use v0.11.0 or later. Check <code>dv version</code>, then run <code>dv demo list</code> to choose a walkthrough. To start your own HTTP check in a new project, run <code>dv init --url https://your-service.example/release.json --write</code> with your actual URL. Export <code>GIT_SHA</code> from your build and run <code>dv doctor</code> before verifying. The combined example below also needs an applied JSON plan and its Terraform directory.</p>
 <div class="code"><div class="bar"><span>deployvouch.checks.yaml</span><button type="button" class="copy" aria-label="Copy deployvouch.checks.yaml" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>checks:
   - name: the state matches the plan
@@ -276,10 +531,11 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <pre>deployvouch run \
   --checks deployvouch.checks.yaml \
   -- terraform -chdir=infra apply tfplan</pre></div>
-<p class="exits"><b>This step applies your change.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. Exit 0 means the change is live. Exit 4 means the job said success but the checks disagree.</p>
+<p class="exits"><b>This step applies your change.</b> It runs the command after <code>--</code>, your own apply, exactly as you would, then runs the same checks. Exit 0 means the configured checks passed. Exit 4 means the job said success but the checks disagree.</p>
+<p class="exits">Signing is optional. Before verification, run <code>dv keygen</code> in a private terminal. Store <code>DEPLOYVOUCH_SIGNING_KEY</code> in the trusted verifier’s secret store. Give reviewers the matching <code>DEPLOYVOUCH_PUBLIC_KEY</code> through a trusted channel. Only signed receipts can pass this check.</p>
 <div class="code"><div class="bar"><span>check a receipt</span><button type="button" class="copy" aria-label="Copy check a receipt" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre>deployvouch receipt verify \
-  --public-key "$KEY" \
+  --public-key "${DEPLOYVOUCH_PUBLIC_KEY:?Set a trusted public key}" \
   .deployvouch/receipts/*.json</pre></div>
 </div>
     </div>
@@ -289,8 +545,8 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 <div class="code"><div class="bar"><span>install the Claude Code plugin</span><button type="button" class="copy" aria-label="Copy install the Claude Code plugin" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
 <pre class="softwrap">claude plugin marketplace add dlasisi7/deployvouch
 claude plugin install deployvouch@deployvouch</pre></div>
-<p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">add the hook to your settings yourself</a>.</p>
-<p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch#ai-coding-agents">What it checks and its limits</a>.</p>
+<p class="exits">It needs the <code>deployvouch</code> program from step 1. You can also <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#ai-coding-agents">add the hook to your settings yourself</a>.</p>
+<p class="exits">It stops careless changes, not an agent working to get around it. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#ai-coding-agents">What it checks and its limits</a>.</p>
     </div>
     <div class="row"><a class="btn" href="https://github.com/dlasisi7/deployvouch#readme">Read the docs on GitHub</a></div>
   </section>
@@ -299,12 +555,13 @@ claude plugin install deployvouch@deployvouch</pre></div>
     <div class="ask">
       <div class="kicker">Talk to me</div>
       <h2>Had a job say "success" when it wasn't?</h2>
-      <p class="sub">I'm collecting real cases to decide what DeployVouch checks next. Tell me yours and I'll reply.</p>
+      <p class="sub">Share your story or join a five-team pilot. Try one service over three deployments and tell us where the checks helped. Please leave out credentials and customer data.</p>
       <form class="wl" id="wl">
         <label>Email<input type="email" name="email" required autocomplete="email"></label>
         <label>Your role<select name="role"><option value="platform">Platform engineering</option><option value="devops">DevOps</option><option value="sre">SRE</option><option value="security">Security</option><option value="eng-lead">Engineering lead</option><option value="developer">Developer</option><option value="other">Other</option></select></label>
         <label class="full">Do AI agents or automation change your infrastructure today?<select name="uses_agents"><option value="yes">Yes</option><option value="planning">Not yet, but we're planning to</option><option value="no">No</option></select></label>
         <label class="full">What happened, and how did you find out? (optional)<textarea name="story" maxlength="2000"></textarea></label>
+        <label class="full"><input type="checkbox" name="pilot" value="yes">Contact me about the three-deployment pilot.</label>
         <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="full row"><button class="btn primary" type="submit">Send</button><span class="note" id="wlstatus"></span></div>
       </form>
@@ -315,6 +572,10 @@ claude plugin install deployvouch@deployvouch</pre></div>
 </div>
 <script src="wasm_exec.js"></script>
 <script src="app.js"></script>
+<script src="simulator.js"></script>
+<script src="api-check.js"></script>
+<script src="command-guide.js"></script>
+<script src="practice.js"></script>
 <script src="visit.js" defer></script>
 </body>
 </html>

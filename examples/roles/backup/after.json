@@ -1,0 +1,5 @@
+{
+  "backup": "nightly-42",
+  "checksum_ok": true,
+  "restore": { "completed": true, "tables": 12, "rows": 4800 }
+}

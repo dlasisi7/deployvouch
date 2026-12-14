@@ -1,0 +1,12 @@
+project: practice
+environment: offline
+checks:
+  - name: Reconcile the complete orders batch
+    file:
+      path: ${EVIDENCE_FILE}
+      json:
+        - { path: "batch", equals: orders-42 }
+        - { path: "source_rows", equals: 500 }
+        - { path: "loaded_rows", equals: 500 }
+        - { path: "rejected_rows", equals: 0 }
+        - { path: "duplicate_keys", equals: 0 }

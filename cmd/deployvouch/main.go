@@ -18,12 +18,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dlasisi7/deployvouch/docs"
 	"github.com/dlasisi7/deployvouch/internal/gate"
 	"github.com/dlasisi7/deployvouch/internal/receipt"
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.9.1"
+var version = "0.11.0"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -35,24 +36,47 @@ const (
 	exitJobFailed    = 5
 )
 
-const usage = `deployvouch: a gate before infrastructure changes, and proof after.
+const usage = `DeployVouch checks API changes, infrastructure plans and live releases.
+
+Start with a task
+  Find an example for your role      dv demo list
+  Review AWS, Azure and GCP changes  dv demo cloud
+  Try an incident without a server   dv demo sre
+  Catch a broken checkout locally     dv demo api
+  Check your own JSON or endpoint     dv help api
+  Spot a stale release after HTTP 200 dv demo
+  Review infrastructure changes       dv help gate
+  Check a job or an agent's output    dv help run
+  Review past checks                  dv history
+  Look up examples and flags          dv help COMMAND
+  Understand settings and results     dv help env  /  dv help exits
 
 Usage:
+  deployvouch demo [list | cloud | ROLE [--out NEW_DIR]]
+  deployvouch diff [--pin /field] [--format json|markdown] BEFORE AFTER
+  deployvouch capture [--pin /field] [--out FILE] URL_OR_JSON_FILE
+    Compare JSON files or GET endpoints, or save a check to rerun with dv verify.
+  deployvouch init [--url URL | --file FILE] [--service NAME] [--write]
+  deployvouch doctor [--checks FILE]
+  deployvouch history|export|dashboard [--public-key KEY] [--project NAME] [--service NAME] [files or directories...]
+  deployvouch compare BEFORE AFTER
+  deployvouch notify --format slack|teams [BEFORE] AFTER
   deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   deployvouch gate    --manifests app.yaml [--previous last.yaml] [--live live.json] [--context CTX] [--namespace NS]   (Kubernetes YAML)
   deployvouch run     --checks checks.yaml -- <command> [args...]
-  deployvouch verify  --checks checks.yaml (--since 30m | --started-at 2026-01-02T15:04:05Z)
+  deployvouch verify  --checks checks.yaml [--format json] [--summary FILE] [--service NAME] [--since 30m | --started-at 2026-01-02T15:04:05Z] [--replay]
   deployvouch agent-check [--command "terraform apply tfplan" --dir .]   (by default reads a Claude Code hook event on stdin)
   deployvouch receipt verify [--public-key KEY] <receipt.json>...
   deployvouch receipt show <receipt.json>
   deployvouch keygen
   deployvouch rules
+  deployvouch coverage --schema FILE [--versions TEXT]
   deployvouch version
 
 Homebrew and the release archives also install this program as dv.
 
-Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 job exited 0 but its checks failed, 5 the wrapped job failed.
+Exit codes: 0 ok, 1 error, 2 denied, 3 needs approval, 4 mismatch or failed check, 5 the wrapped job failed.
 Receipts go to .deployvouch/receipts (change with --receipts, "-" to skip).
 Receipts are in-toto statements in DSSE envelopes. Set DEPLOYVOUCH_SIGNING_KEY (from keygen) to sign them,
 DEPLOYVOUCH_PUBLIC_KEY to verify them, and DEPLOYVOUCH_ACTOR (e.g. agent:deploy-bot) to say who made the change.
@@ -67,8 +91,29 @@ func main() {
 		fmt.Fprintf(os.Stderr, "deployvouch: %s is set, but settings now start with DEPLOYVOUCH_. Rename it, or it would be ignored.\n", strings.Join(old, ", "))
 		os.Exit(exitError)
 	}
+	// Handle help for commands without flag sets before they can run. In
+	// particular, requesting keygen help must never print a new secret.
+	if args := os.Args[1:]; len(args) >= 2 && (args[len(args)-1] == "--help" || args[len(args)-1] == "-h") {
+		if len(args) == 3 && args[0] == "demo" {
+			os.Exit(printHelp(args[:2]))
+		}
+		switch strings.Join(args[:len(args)-1], " ") {
+		case "help", "keygen", "demo", "rules", "version", "receipt", "receipt show":
+			os.Exit(printHelp(args[:len(args)-1]))
+		}
+	}
 	var code int
 	switch os.Args[1] {
+	case "diff", "capture":
+		code = cmdAPI(os.Args[1], os.Args[2:], os.Stdout)
+	case "demo", "doctor", "init", "history", "export", "dashboard", "compare", "notify":
+		handler := map[string]func([]string) error{"demo": demo, "doctor": doctor, "init": initChecks}[os.Args[1]]
+		if handler == nil {
+			handler = func(args []string) error { return history(os.Args[1], args) }
+		}
+		if err := handler(os.Args[2:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+			code = fail(err)
+		}
 	case "gate":
 		code = cmdGate(os.Args[2:], os.Stdout)
 	case "run":
@@ -80,7 +125,11 @@ func main() {
 	case "agent-check":
 		code = cmdAgentCheck(os.Args[2:], os.Stdin, os.Stdout)
 	case "keygen":
-		code = cmdKeygen()
+		if len(os.Args) != 2 {
+			code = fail(errors.New("usage: dv keygen (use dv help keygen to learn about key storage)"))
+		} else {
+			code = cmdKeygen()
+		}
 	case "rules":
 		for _, r := range gate.Rules() {
 			fmt.Printf("%s  %-7s %s\n", r.ID, r.Default, r.Title)
@@ -90,7 +139,7 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Println("deployvouch", version)
 	case "help", "--help", "-h":
-		fmt.Print(usage)
+		code = printHelp(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
 		code = exitError
@@ -98,18 +147,48 @@ func main() {
 	os.Exit(code)
 }
 
+func printHelp(args []string) int {
+	name := strings.Join(args, " ")
+	switch name {
+	case "":
+		fmt.Print(usage)
+	case "api", "demo api":
+		fmt.Print(apiGuide)
+	default:
+		guide, ok := docs.Topic(name)
+		if !ok {
+			if found, err := roleHelp(strings.TrimPrefix(name, "demo "), os.Stdout); found {
+				if err != nil {
+					return fail(err)
+				}
+				return exitOK
+			}
+			return fail(fmt.Errorf("unknown help topic %q. Run dv help to list commands", name))
+		}
+		fmt.Print(guide)
+	}
+	return exitOK
+}
+
+func flagExit(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return exitOK
+	}
+	return exitError
+}
+
 type multi []string
 
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
-// cmdCoverage prints docs/coverage.md. It is a maintainer tool, so it is not in the usage text.
+// cmdCoverage prints the provider coverage report for maintainers.
 func cmdCoverage(args []string) int {
 	fs := flag.NewFlagSet("coverage", flag.ContinueOnError)
 	schema := fs.String("schema", "", "output of `terraform providers schema -json`")
 	versions := fs.String("versions", "", "provider versions the schema came from")
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	raw, err := os.ReadFile(*schema)
 	if err != nil {
@@ -153,7 +232,7 @@ func cmdGate(args []string, stdout io.Writer) int {
 	fs.BoolVar(&k8s.serverSide, "server-side", false, "with --manifests, the deploy uses server-side apply (kubectl apply --server-side, Argo CD with ServerSideApply)")
 	fs.StringVar(&k8s.fieldManager, "field-manager", "", "with --server-side, the field manager the deploy applies as")
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if *plan != "" && len(k8s.manifests) > 0 {
 		return fail(errors.New("use --plan or --manifests, not both"))
@@ -320,8 +399,9 @@ func cmdRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	checks := fs.String("checks", "deployvouch.checks.yaml", "expected outcomes")
 	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
+	opts := bindOutput(fs)
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	command := fs.Args()
 	if len(command) == 0 {
@@ -333,6 +413,9 @@ func cmdRun(args []string) int {
 	}
 	spec, err := verify.Load(*checks)
 	if err != nil {
+		return fail(err)
+	}
+	if err := opts.selectChecks(&spec, true); err != nil {
 		return fail(err)
 	}
 	for _, w := range spec.Warnings {
@@ -360,7 +443,7 @@ func cmdRun(args []string) int {
 		rep = verify.Run(spec, started)
 		printChecks(rep)
 	} else {
-		rep = verify.Report{Started: started.UTC()}
+		rep = verify.Report{Started: started.UTC(), Finished: time.Now().UTC(), Project: spec.Project, Environment: spec.Environment, Owner: spec.Owner}
 	}
 	rep.ExitCode, rep.Command = &exit, command
 
@@ -373,7 +456,10 @@ func cmdRun(args []string) int {
 		outcome, code = "silent_failure", exitSilentFailed
 		fmt.Fprintln(os.Stderr, "deployvouch: the command exited 0, but its expected outcomes did not happen")
 	}
-	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec)...); err != nil {
+	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
+		return fail(err)
+	}
+	if err := opts.output(*checks, rep, "run", outcome, key != nil, *receipts != "-"); err != nil {
 		return fail(err)
 	}
 	return code
@@ -385,8 +471,12 @@ func cmdVerify(args []string) int {
 	since := fs.Duration("since", 0, "the job being checked started this long ago")
 	startedAt := fs.String("started-at", os.Getenv("DEPLOYVOUCH_STARTED_AT"), "when the job being checked started (RFC 3339)")
 	receipts := fs.String("receipts", ".deployvouch/receipts", `receipt directory, "-" to skip`)
+	opts := bindOutput(fs)
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
+	}
+	if fs.NArg() != 0 {
+		return fail(errors.New("unexpected verify arguments"))
 	}
 	key, err := signingKey()
 	if err != nil {
@@ -394,6 +484,9 @@ func cmdVerify(args []string) int {
 	}
 	spec, err := verify.Load(*checks)
 	if err != nil {
+		return fail(err)
+	}
+	if err := opts.selectChecks(&spec, false); err != nil {
 		return fail(err)
 	}
 	// verify runs after the job it checks, so its own start time is too late. With no start
@@ -410,12 +503,24 @@ func cmdVerify(args []string) int {
 		started = t
 	}
 	rep := verify.Run(spec, started)
-	printChecks(rep)
+	if opts.format != "json" {
+		printChecks(rep)
+	}
 	outcome, code := "verified", exitOK
 	if !rep.Passed {
 		outcome, code = "silent_failure", exitSilentFailed
 	}
-	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec)...); err != nil {
+	if rep.Replay {
+		outcome = "replay_failed"
+		if rep.Passed {
+			outcome = "replay_passed"
+		}
+		fmt.Fprintln(os.Stderr, "Historical replay only. No live deployment verified.")
+	}
+	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
+		return fail(err)
+	}
+	if err := opts.output(*checks, rep, "verify", outcome, key != nil, *receipts != "-"); err != nil {
 		return fail(err)
 	}
 	return code
@@ -443,7 +548,7 @@ func cmdReceipt(args []string) int {
 	fs := flag.NewFlagSet("receipt verify", flag.ContinueOnError)
 	pubFlag := fs.String("public-key", os.Getenv("DEPLOYVOUCH_PUBLIC_KEY"), "public key from `deployvouch keygen`")
 	if err := fs.Parse(args[1:]); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if fs.NArg() == 0 {
 		return fail(errors.New("receipt verify needs at least one receipt"))
@@ -498,11 +603,18 @@ func cmdKeygen() int {
 }
 
 // subjects names what a run or verify receipt is about: the checks file and any plan it checked.
-func subjects(checks string, spec verify.Spec) []receipt.Subject {
-	var out []receipt.Subject
-	for _, f := range append([]string{checks}, verify.PlanFiles(spec)...) {
-		if s, err := receipt.FileSubject(f); err == nil {
-			out = append(out, s)
+func subjects(checks string, spec verify.Spec, rep verify.Report) []receipt.Subject {
+	// Bind the receipt to the bytes actually parsed, even if the job
+	// regenerated the checks file while it ran.
+	out := []receipt.Subject{{Name: filepath.ToSlash(checks), Digest: map[string]string{
+		"sha256": hex.EncodeToString(spec.SourceDigest[:]),
+	}}}
+	for i, result := range rep.Checks {
+		if result.PlanDigest != "" {
+			plan := spec.Checks[i].TerraformApplied.Plan
+			out = append(out, receipt.Subject{Name: filepath.ToSlash(plan), Digest: map[string]string{
+				"sha256": result.PlanDigest,
+			}})
 		}
 	}
 	return out
@@ -514,7 +626,14 @@ func printChecks(rep verify.Report) {
 		if !c.Passed {
 			mark = "FAIL"
 		}
-		fmt.Fprintf(os.Stderr, "  [%s] %s: %s\n", mark, c.Name, c.Detail)
+		name := c.Name
+		if c.Service != "" {
+			name = c.Service + " / " + name
+		}
+		fmt.Fprintf(os.Stderr, "  [%s] %s: %s (%d ms, attempts %d)\n", mark, name, c.Detail, c.DurationMS, c.Attempts)
+		if c.Advice != "" {
+			fmt.Fprintln(os.Stderr, "    Next:", c.Advice)
+		}
 	}
 }
 
@@ -549,7 +668,11 @@ func writeReceipt(dir string, key ed25519.PrivateKey, kind, outcome string, deta
 	}
 	path, err := receipt.Write(dir, st, env)
 	if err == nil {
-		fmt.Fprintln(os.Stderr, "deployvouch: receipt", path)
+		state := "unsigned"
+		if key != nil {
+			state = "signed"
+		}
+		fmt.Fprintln(os.Stderr, "deployvouch: receipt", path, state)
 	}
 	return err
 }

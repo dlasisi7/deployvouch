@@ -81,7 +81,11 @@ func New(kind, version, outcome string, detail interface{}, subjects []Subject) 
 	ci := DetectCI()
 	if ci.Commit != "" {
 		name := "git"
-		if server := strings.TrimSuffix(os.Getenv("GITHUB_SERVER_URL"), "/"); ci.Project != "" && server != "" {
+		server := strings.TrimSuffix(os.Getenv("GITHUB_SERVER_URL"), "/")
+		if ci.Provider == "gitlab" {
+			server = strings.TrimSuffix(os.Getenv("CI_SERVER_URL"), "/")
+		}
+		if ci.Project != "" && server != "" {
 			name = "git+" + server + "/" + ci.Project
 		}
 		subjects = append(subjects, Subject{Name: name, Digest: map[string]string{"gitCommit": ci.Commit}})
@@ -170,6 +174,7 @@ func (s *Statement) Seal(key ed25519.PrivateKey) (*Envelope, error) {
 }
 
 var ErrUnsigned = errors.New("receipt is not signed")
+var ErrSignature = errors.New("receipt signature does not match (wrong key, or the receipt was edited)")
 
 // Open decodes the statement. With a public key it also requires a valid signature by that key;
 // without one the contents are returned unverified.
@@ -191,7 +196,7 @@ func (e *Envelope) Open(pub ed25519.PublicKey) (*Statement, error) {
 			ok = ok || (err == nil && ed25519.Verify(pub, pae(e.PayloadType, payload), sig))
 		}
 		if !ok {
-			return nil, errors.New("receipt signature does not match (wrong key, or the receipt was edited)")
+			return nil, ErrSignature
 		}
 	}
 	var s Statement

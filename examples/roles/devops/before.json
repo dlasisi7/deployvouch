@@ -1,0 +1,5 @@
+{
+  "service": "checkout",
+  "build": "build-42",
+  "sha": "4b17fd2"
+}

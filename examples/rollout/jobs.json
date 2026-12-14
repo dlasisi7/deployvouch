@@ -1,0 +1,13 @@
+{
+  "matching_queries": 4,
+  "median_ms": 864,
+  "query_after_ms": 336,
+  "query_before_ms": 6872,
+  "rows": 20,
+  "samples_ms": [
+    864,
+    312,
+    870
+  ],
+  "total": 56
+}

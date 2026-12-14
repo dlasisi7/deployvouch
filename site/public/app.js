@@ -16,7 +16,7 @@ function loadGate() {
         ? await WebAssembly.instantiateStreaming(res, go.importObject)
         : await WebAssembly.instantiate(await res.arrayBuffer(), go.importObject);
       go.run(instance);
-    })();
+    })().catch(error => { ready = null; throw error; });
   }
   return ready;
 }
@@ -84,7 +84,15 @@ function setPlan(text) {
   $('plan').scrollTop = 0;
 }
 const planText = () => (held ? held.text : $('plan').value).trim();
-$('live').addEventListener('input', () => { exampleLive = false; });
+function invalidateResult() {
+  turn++;
+  touched = true;
+  exampleLive = false;
+  $('result').replaceChildren();
+  mark($('run'));
+  $('status').textContent = 'The input changed. Run the check to see a new result.';
+}
+$('live').addEventListener('input', invalidateResult);
 // Text that replaces the whole box is new YAML, so running state pasted for the old one no longer fits.
 $('plan').addEventListener('paste', () => {
   const box = $('plan');
@@ -94,15 +102,14 @@ $('plan').addEventListener('paste', () => {
   }
 });
 $('plan').addEventListener('input', () => {
-  touched = true;
-  exampleLive = false;
+  invalidateResult();
   if (held) setPlan($('plan').value);
-  mark($('run'));
-  $('status').textContent = 'Press Run the check when you are ready.';
 });
 
 async function runGate(done) {
+  const mine = ++turn;
   const text = planText();
+  $('result').replaceChildren();
   if (!text) {
     $('status').textContent = 'The box above is empty. Paste your plan or YAML into it, or press an example button.';
     $('result').innerHTML = EMPTY;
@@ -126,11 +133,12 @@ async function runGate(done) {
   try {
     await loadGate();
   } catch (e) {
-    $('status').textContent = 'Could not load the gate. Refresh and try again.';
+    if (mine === turn) $('status').textContent = 'Could not load the gate. Press Run the check to retry.';
     busy(false);
     return;
   }
   try {
+    if (mine !== turn) return;
     const out = JSON.parse(k8s ? globalThis.deployvouchK8sGate(text, live) : globalThis.deployvouchGate(text, ''));
     render(out);
     const fresh = !k8s ? '' : !live ? ' Nothing was added for what is running now, so every object was judged as new.'
@@ -220,12 +228,13 @@ async function openFile(file) {
   const mine = ++turn;
   touched = true;
   busy(true);
+  $('result').replaceChildren();
   $('status').textContent = `Reading ${file.name}…`;
   let text;
   try {
     text = await file.text();
   } catch {
-    $('status').textContent = `Could not read ${file.name}.`;
+    if (mine === turn) $('status').textContent = `Could not read ${file.name}.`;
     busy(false);
     return;
   }
@@ -292,7 +301,7 @@ $('wl').addEventListener('submit', async e => {
   try {
     const res = await fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
     const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw Error(out.error || 'Something went wrong.');
+    if (!res.ok || out.ok !== true) throw Error(out.error || 'Could not confirm your signup. Please try again.');
     e.target.outerHTML = '<p class="ok">Thanks. You\'re on the list, and I\'ll be in touch.</p>';
   } catch (err) {
     $('wlstatus').textContent = err.message;
@@ -485,7 +494,10 @@ for (const btn of document.querySelectorAll('.code .copy')) {
   btn.addEventListener('click', async () => {
     const ok = await copyText(btn.closest('.code').querySelector('pre').textContent);
     const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-    if (ok) btn.innerHTML = icon(DONE_ICON);
+    if (ok) {
+      btn.innerHTML = icon(DONE_ICON);
+      btn.dispatchEvent(new Event('copied'));
+    }
     else btn.textContent = 'Select and copy';
     btn.title = ok ? 'Copied' : 'Could not copy';
     btn.classList.toggle('done', ok);

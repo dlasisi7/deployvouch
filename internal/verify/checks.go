@@ -18,10 +18,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dlasisi7/deployvouch/internal/contract"
 	"github.com/dlasisi7/deployvouch/internal/receipt"
 )
 
 type HTTPCheck struct {
+	Contract     *contract.Rule    `yaml:"contract,omitempty"`
+	MaxLatency   time.Duration     `yaml:"max_latency"`
 	URL          string            `yaml:"url"`
 	Method       string            `yaml:"method"`
 	Headers      map[string]string `yaml:"headers"`
@@ -40,28 +43,73 @@ func (h *HTTPCheck) check() (string, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
+	client := &http.Client{Timeout: timeout}
+	if h.Contract != nil {
+		if !contract.ValidURL(h.URL) {
+			return "", errors.New("invalid contract URL")
+		}
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	req, err := http.NewRequest(method, h.URL, nil)
 	if err != nil {
+		if h.Contract != nil {
+			return "", errors.New("invalid contract request")
+		}
 		return "", err
+	}
+	if h.Contract != nil {
+		req.Header.Set("Accept", "application/json")
 	}
 	for k, v := range h.Headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	began := time.Now()
+	resp, err := client.Do(req)
 	if err != nil {
+		if h.Contract != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return "", errors.New("contract request timed out")
+			}
+			return "", errors.New("contract request failed. Check the endpoint and network")
+		}
 		return "", err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > 1<<20 && (h.Contract != nil || len(h.JSON) > 0 || h.BodyContains != "" || h.MaxLatency > 0) {
+		return "", errors.New("response exceeds 1 MiB verification limit")
+	}
 	want := h.Status
 	if want == 0 {
 		want = 200
 	}
 	if resp.StatusCode != want {
+		if h.Contract != nil {
+			return "", fmt.Errorf("contract endpoint returned %d, expected %d", resp.StatusCode, want)
+		}
 		return "", fmt.Errorf("%s returned %d, expected %d", h.URL, resp.StatusCode, want)
 	}
+	if elapsed := time.Since(began); h.MaxLatency > 0 && elapsed > h.MaxLatency {
+		return "", fmt.Errorf("response took %s, latency budget %s", elapsed.Round(time.Millisecond), h.MaxLatency)
+	}
 	if h.BodyContains != "" && !strings.Contains(string(body), h.BodyContains) {
+		if h.Contract != nil {
+			return "", errors.New("contract response is missing expected text")
+		}
 		return "", fmt.Errorf("%s returned %d but the body does not contain %q", h.URL, resp.StatusCode, h.BodyContains)
+	}
+	if h.Contract != nil {
+		detail, err := h.Contract.Check(body)
+		if err != nil {
+			return "", err
+		}
+		if len(h.JSON) > 0 && checkJSON(body, h.JSON) != nil {
+			return "", errors.New("additional JSON assertion failed")
+		}
+		return fmt.Sprintf("HTTP %d · %s", resp.StatusCode, detail), nil
 	}
 	if len(h.JSON) > 0 {
 		if err := checkJSON(body, h.JSON); err != nil {
@@ -73,10 +121,12 @@ func (h *HTTPCheck) check() (string, error) {
 }
 
 type FileCheck struct {
-	Path           string `yaml:"path"`
-	MinBytes       int64  `yaml:"min_bytes"`
-	NewerThanStart bool   `yaml:"newer_than_start"`
-	MustNotBeEmpty *bool  `yaml:"must_not_be_empty"`
+	Contract       *contract.Rule `yaml:"contract,omitempty"`
+	JSON           []Assert       `yaml:"json"`
+	Path           string         `yaml:"path"`
+	MinBytes       int64          `yaml:"min_bytes"`
+	NewerThanStart bool           `yaml:"newer_than_start"`
+	MustNotBeEmpty *bool          `yaml:"must_not_be_empty"`
 }
 
 func (f *FileCheck) check(started time.Time) (string, error) {
@@ -86,6 +136,9 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		return "", fmt.Errorf("%s does not exist", f.Path)
+	}
+	if f.Contract != nil && !st.Mode().IsRegular() {
+		return "", errors.New("JSON contract requires a regular file")
 	}
 	size, newest, what := st.Size(), st.ModTime(), "is"
 	if st.IsDir() {
@@ -119,6 +172,37 @@ func (f *FileCheck) check(started time.Time) (string, error) {
 	}
 	if f.NewerThanStart && newest.Before(started) {
 		return "", fmt.Errorf("%s was last written %s, before this job started, so the job did not produce it", f.Path, newest.UTC().Format(time.RFC3339))
+	}
+	if f.Contract != nil {
+		fd, err := os.Open(f.Path)
+		if err != nil {
+			return "", err
+		}
+		defer fd.Close()
+		raw, err := contract.Read(fd)
+		if err != nil {
+			return "", err
+		}
+		detail, err := f.Contract.Check(raw)
+		if err != nil {
+			return "", err
+		}
+		if len(f.JSON) > 0 && checkJSON(raw, f.JSON) != nil {
+			return "", errors.New("additional JSON assertion failed")
+		}
+		return detail, nil
+	}
+	if len(f.JSON) > 0 {
+		if !st.Mode().IsRegular() || size > 1<<20 {
+			return "", errors.New("JSON check requires a regular file up to 1 MiB")
+		}
+		raw, err := os.ReadFile(f.Path)
+		if err != nil {
+			return "", err
+		}
+		if err := checkJSON(raw, f.JSON); err != nil {
+			return "", fmt.Errorf("%s: %w", f.Path, err)
+		}
 	}
 	return fmt.Sprintf("%s %s %d bytes", f.Path, what, size), nil
 }

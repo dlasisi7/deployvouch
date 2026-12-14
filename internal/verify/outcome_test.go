@@ -373,3 +373,25 @@ func TestNullPathVariablesAndAbsence(t *testing.T) {
 		}
 	}
 }
+
+func TestOutcomeBindsExactPlanRead(t *testing.T) {
+	plan := "../../testdata/risky-plan.json"
+	digest, err := PlanSHA256(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := &TerraformAppliedCheck{Plan: plan, State: stateFromPlan(t, plan, nil)}
+	spec := Spec{Checks: []Check{{TerraformApplied: check}}}
+	result := Run(spec, time.Now())
+	if !result.Passed || result.Checks[0].PlanDigest != digest {
+		t.Fatal(result)
+	}
+	if check.checkedSHA != "" {
+		t.Fatal("running checks mutated the shared specification")
+	}
+	check.Plan = filepath.Join(t.TempDir(), "absent.json")
+	result = Run(spec, time.Now())
+	if result.Passed || result.Checks[0].PlanDigest != "" {
+		t.Fatal("reused a stale digest")
+	}
+}

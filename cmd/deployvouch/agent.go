@@ -478,7 +478,7 @@ func cmdAgentCheck(args []string, stdin io.Reader, stdout io.Writer) int {
 	fs.StringVar(&agentPolicy, "policy", "", "policy file, outside anything the agent can edit (default: deployvouch.yaml where Terraform runs)")
 	fs.StringVar(&agentPolicyRef, "policy-ref", "", "read deployvouch.yaml from this git ref, such as origin/main, so an edit in the working tree does not count")
 	if err := fs.Parse(args); err != nil {
-		return exitError
+		return flagExit(err)
 	}
 	if agentPolicy != "" {
 		// The gate runs in the Terraform directory, so a relative path is fixed here first.

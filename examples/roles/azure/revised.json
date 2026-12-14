@@ -1,0 +1,22 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "azurerm_storage_container.exports",
+      "mode": "managed",
+      "type": "azurerm_storage_container",
+      "name": "exports",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "exports",
+          "container_access_type": "private"
+        }
+      }
+    }
+  ]
+}

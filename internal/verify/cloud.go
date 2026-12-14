@@ -100,6 +100,7 @@ type TerraformAppliedCheck struct {
 	PresenceOnly bool          `yaml:"presence_only"`
 	Timeout      time.Duration `yaml:"timeout"`
 	pinned       bool
+	checkedSHA   string
 }
 
 var terraformCLI = "terraform"
@@ -115,12 +116,14 @@ func PlanSHA256(path string) (string, error) {
 }
 
 func (t *TerraformAppliedCheck) check() (string, error) {
+	t.checkedSHA = ""
 	raw, err := os.ReadFile(t.Plan)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(raw)
 	sha := hex.EncodeToString(sum[:])
+	t.checkedSHA = sha
 	want := strings.TrimPrefix(strings.TrimSpace(t.SHA256), "sha256:")
 	if t.pinned && want == "" {
 		return "", errors.New("sha256 is set in the checks file but is empty, so the plan can't be matched to the approved one")

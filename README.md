@@ -1,15 +1,63 @@
 # DeployVouch
 
-Stop your AI agent from applying a Terraform plan or Kubernetes change nobody checked, and prove the change really landed.
+**Know what actually shipped.** Catch breaking API changes before you merge, review infrastructure plans and verify the release customers receive.
+
+**[Documentation](docs/README.md) · [Five-minute quickstart](docs/quickstart.md) · [Every command and flag](docs/cli.md) · [Checks YAML](docs/checks.md) · [Troubleshooting](docs/troubleshooting.md)**
+
+## Choose your role
+
+Open the [role guide](docs/roles.md) for all 14 examples. Each includes a problem, a decision, a fix and the command to check your own work. You can also [try the exercises in a browser](docs/browser.md#try-it-by-role) with no terminal, environment or cloud account.
+
+| If you work on… | Start with | Then try |
+| --- | --- | --- |
+| CI/CD and DevOps | `dv demo devops` | [Check a build and the live service](docs/operations.md#devops) |
+| AWS, Azure or Google Cloud | `dv demo cloud` | [Inspect a plan and verify a resource](docs/cloud.md) |
+| Platform or security | `dv demo kubernetes` · `dv demo security` | [Check privilege and access changes](docs/cloud.md#kubernetes) |
+| Incidents, QA or support | `dv demo sre` · `dv demo qa` | [Find slow requests or a lost discount](docs/operations.md#reliability) |
+| Data and recovery | `dv demo data` · `dv demo backup` | [Reconcile a batch or check a restore](docs/operations.md#data) |
+| Engineering and automation | `dv demo api` · `dv demo agents` | [Check an API or an agent review](docs/roles.md) |
+| Release decisions and audit | `dv demo release` · `dv demo audit` | [Interpret rollout and signature evidence](docs/operations.md#release-decisions) |
+
+[Install v0.11.0 or later](#install) for these commands. Run `dv demo list`, `dv help aws` or `dv demo aws --out aws-example`. The last one writes the inputs and a README to a new directory. The sample checks never change your infrastructure.
+
+## Start with your task
+
+| I want to… | Start here |
+| --- | --- |
+| Test a change with no server or cloud account | [Run `dv demo api`](docs/quickstart.md) or [try a browser example](docs/browser.md) |
+| Compare responses, pin a value or share a PR report | [Use `dv diff` and `dv capture`](examples/api/README.md) |
+| Check my build, database or coding agent's work | [Developer workflows](docs/workflows.md) |
+| Catch a stale release behind HTTP 200 | [Run `dv demo` and set up my project](docs/outcomes.md) |
+| Review Terraform, OpenTofu or Kubernetes changes | [Run an offline gate](docs/workflows.md#review-infrastructure-offline) |
+| Add checks to a pipeline | [CI guide](docs/pipelines.md) · [GitHub Actions](#github-actions) · [GitLab](docs/gitlab.md) |
+| Verify a multi-service release or share proof | [Replay 18 workloads](examples/rollout/README.md) · [Sign receipts](docs/workflows.md#sign-and-check-a-receipt) · [Team pilot](docs/pilot.md) |
+
+In a terminal, `dv help` lists commands. This checkout includes offline examples with `dv help api`, `dv help verify`, `dv help gate` and `dv help exits`. [Get the matching CLI](docs/quickstart.md#use-the-matching-cli) if your installed CLI predates these topics.
+
+## Check an API change before opening a pull request
+
+Two checkout requests return HTTP 200. The second silently drops the discount and changes the price from a number to text. Catch both locally, even without a running server.
+
+```sh
+go build -o ./bin/dv ./cmd/deployvouch
+./bin/dv demo api
+./bin/dv diff --pin /total examples/api/before.json examples/api/broken.json
+# The previous command exits 4. Now check the fix.
+./bin/dv diff --pin /total examples/api/before.json examples/api/fixed.json
+```
+
+[Save a reusable check, compare endpoints or copy a PR report](examples/api/README.md). The API commands and role examples are available from v0.11.0. The original deployment demo and project setup are available from v0.10.0.
+
+## Infrastructure and deployment checks
 
 AI agents, pipelines and scripts now make many infrastructure changes. They fail in two quiet ways:
 
 1. **They apply something dangerous.** An agent runs `terraform apply` or `destroy` on a plan that drops a database or opens a port to the internet, and nobody read the plan.
 2. **They say "success" when nothing happened.** The job exits 0, the pipeline is green, and the apply was skipped, the new version never went live, the backup was never written. Agents add their own version of this: a final message that says the work is done when it isn't.
 
-DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes a signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
+DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes an optionally signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Status: v0.9. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Version 0.11.0. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
@@ -19,6 +67,8 @@ That recording is [examples/demo-k8s](examples/demo-k8s), run against a throwawa
 
 | Command | When | What it does |
 |---|---|---|
+| `dv diff BEFORE AFTER` | Before merging | Compares JSON files or GET responses for missing fields, incompatible types and changes to pinned values. |
+| `dv capture SOURCE` | When the response is correct | Saves a check that `dv verify` or `dv run` can repeat. |
 | `deployvouch run -- <job>` | Around any job | Runs the job, then checks independently that it did what it was supposed to. Exit 0 with nothing done is a failure. |
 | `deployvouch verify` | After a job | The same checks from a separate step or runner, so the job can't influence them. |
 | `deployvouch gate` | Before apply | Reads a Terraform or OpenTofu plan, or Kubernetes YAML, plus findings from scanners you already run, and returns **allow**, **review** (needs a human) or **deny**. |
@@ -60,6 +110,12 @@ go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 Homebrew and the release archives also install `dv`, the same program under a shorter name: `dv verify --checks checks.yaml`. With `go install`, add `alias dv=deployvouch` to your shell if you want it.
 
 ## Quick start
+
+For a local example with no deployment, [start with the checkout demo](docs/quickstart.md).
+
+### Verify an applied plan and release together
+
+This example needs the applied plan JSON, a trusted `PLAN_SHA256` digest, the intended `GITHUB_SHA` and a real release URL. For a single HTTP check, start with [dv init](docs/outcomes.md).
 
 ```yaml
 # deployvouch.checks.yaml
@@ -199,18 +255,18 @@ That isn't a sandbox. Anything running as the same user on the same machine can 
 
 ## Receipts
 
-Every gate and run writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, signed with Ed25519, so supply-chain tooling that reads attestations can read these.
+By default, each gate, run and verification writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, optionally signed with Ed25519, so supply-chain tooling that reads attestations can read these.
 
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
 - **Predicate**: who made the change, the CI run and pull request, every finding and waiver, every check result, the approver, and the outcome.
 
+Follow the [signing workflow](docs/workflows.md#sign-and-check-a-receipt) before running `dv keygen`. This command prints the private key. Keep it in a secret store accessible only to the trusted verifier. Give reviewers the public key through a trusted channel.
+
 ```sh
-deployvouch keygen                      # prints DEPLOYVOUCH_SIGNING_KEY and DEPLOYVOUCH_PUBLIC_KEY
-deployvouch receipt verify --public-key "$DEPLOYVOUCH_PUBLIC_KEY" .deployvouch/receipts/*.json
-deployvouch receipt show <receipt.json> # the statement, readable
+dv receipt verify --public-key "${DEPLOYVOUCH_PUBLIC_KEY:?Set the trusted public key}" .deployvouch/receipts/*.json
 ```
 
-Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit; anyone with it can verify a receipt and nobody can forge one. `receipt verify` without a key reports `UNVERIFIED` and exits 1, because nothing was proven.
+Use `dv receipt show FILE` to inspect one statement. `receipt verify` without any key reports `UNVERIFIED` and exits 1. A valid signature authenticates the record, including a record of a failed check.
 
 Set `DEPLOYVOUCH_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
 
@@ -407,7 +463,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.9.1
+      - uses: dlasisi7/deployvouch@v0.11.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -420,7 +476,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 For Kubernetes YAML, set `manifests` instead of `plan`, after a step that gives the job kubectl access to the cluster:
 
 ```yaml
-      - uses: dlasisi7/deployvouch@v0.9.1
+      - uses: dlasisi7/deployvouch@v0.11.0
         with:
           command: gate
           manifests: k8s/
@@ -440,11 +496,11 @@ These tools already plan on every pull request. [docs/integrations.md](docs/inte
 
 | Code | Meaning |
 |---|---|
-| 0 | Allowed, or the job did its work |
+| 0 | The requested operation succeeded. For reports and signatures, also read the recorded outcome. |
 | 1 | Error (bad input, missing file) |
 | 2 | Denied |
 | 3 | Needs a human approval |
-| 4 | The job exited 0, but its expected outcomes did not happen |
+| 4 | API mismatch, failed verification or failed replay. For `run` the job itself exited 0. |
 | 5 | The job wrapped by `run` failed (its own exit code is in the receipt) |
 
 ## Roadmap

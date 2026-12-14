@@ -1,0 +1,19 @@
+{
+  "release": "shop-42",
+  "services": [
+    {
+      "name": "web",
+      "revision": "r12",
+      "healthy": 2,
+      "pending": 0,
+      "draining": 0
+    },
+    {
+      "name": "checkout",
+      "revision": "r38",
+      "healthy": 3,
+      "pending": 0,
+      "draining": 0
+    }
+  ]
+}

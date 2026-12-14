@@ -1,0 +1,7 @@
+{
+  "route": "/jobs",
+  "window": "5m",
+  "requests": 1200,
+  "p95_ms": 1420,
+  "errors": 1
+}

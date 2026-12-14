@@ -1,0 +1,95 @@
+{
+  "environment": "production",
+  "services": {
+    "api-gateway": {
+      "image": "sha256:b9c7a2a0a326c2c41e8f8cbb0d936d2a81c86b3c5906446c3913d619ee1904d6",
+      "previous": "sha256:b9c7a2a0a326c2c41e8f8cbb0d936d2a81c86b3c5906446c3913d619ee1904d6",
+      "replicas": 1
+    },
+    "jobs-worker": {
+      "image": "sha256:8f8e0d3cc9cdd74637baaba4ccdcea640e9a3c3309a8fa9d36aea288e93a45e8",
+      "previous": "sha256:8f8e0d3cc9cdd74637baaba4ccdcea640e9a3c3309a8fa9d36aea288e93a45e8",
+      "replicas": 1
+    },
+    "mesh-ai-circle": {
+      "image": "sha256:faa9daf586388f9fcea0460a66d7bdb44a117195c3dbae0fe6c574a66b500b14",
+      "previous": "sha256:faa9daf586388f9fcea0460a66d7bdb44a117195c3dbae0fe6c574a66b500b14",
+      "replicas": 1
+    },
+    "mesh-ai-public": {
+      "image": "sha256:1d7639221856095632e6a5ad10095955ee541514dc2041907e737b89f981a52f",
+      "previous": "sha256:1d7639221856095632e6a5ad10095955ee541514dc2041907e737b89f981a52f",
+      "replicas": 1
+    },
+    "mesh-auth-circle": {
+      "image": "sha256:ff692d25a15b73be4e9e1c6f5e95cf5c78d11c0470e913c1d753f99b5a7cd496",
+      "previous": "sha256:ff692d25a15b73be4e9e1c6f5e95cf5c78d11c0470e913c1d753f99b5a7cd496",
+      "replicas": 1
+    },
+    "mesh-auth-public": {
+      "image": "sha256:cda1767e491d73def5c2f78137bce13b9037539daf51f56440572183ef82dbe6",
+      "previous": "sha256:cda1767e491d73def5c2f78137bce13b9037539daf51f56440572183ef82dbe6",
+      "replicas": 1
+    },
+    "mesh-frontend-circle": {
+      "image": "sha256:64781dc81229bd6f239441be4eb82f37d662a67b0fe15cd1285325057b03e615",
+      "previous": "sha256:64781dc81229bd6f239441be4eb82f37d662a67b0fe15cd1285325057b03e615",
+      "replicas": 1
+    },
+    "mesh-frontend-public": {
+      "image": "sha256:34a49a9689ac16957827e6a006ff03ba3eaab917702ffc257c5a0111bc494591",
+      "previous": "sha256:34a49a9689ac16957827e6a006ff03ba3eaab917702ffc257c5a0111bc494591",
+      "replicas": 1
+    },
+    "mesh-jobs-circle": {
+      "image": "sha256:a692f74d2d08b96d1460dd36b9430a6173f64450f4c1413e58934b441a40ea09",
+      "previous": "sha256:7eca2d6b1eae20f61e6b44536e94afa007cfbd9569f857dd5308abb6246ba591",
+      "replicas": 1
+    },
+    "mesh-jobs-circle-schedule": {
+      "image": "sha256:a692f74d2d08b96d1460dd36b9430a6173f64450f4c1413e58934b441a40ea09",
+      "previous": "sha256:7eca2d6b1eae20f61e6b44536e94afa007cfbd9569f857dd5308abb6246ba591",
+      "replicas": 1
+    },
+    "mesh-jobs-public": {
+      "image": "sha256:a51ce4706673779ae4e15aa216051974eb441b1d96622c4ddd34a161ecfa0243",
+      "previous": "sha256:08cddc472323a6d41af649a691357bf4e5f6b1e5be5a7785d1192f90a656229b",
+      "replicas": 1
+    },
+    "mesh-jobs-public-schedule": {
+      "image": "sha256:a51ce4706673779ae4e15aa216051974eb441b1d96622c4ddd34a161ecfa0243",
+      "previous": "sha256:08cddc472323a6d41af649a691357bf4e5f6b1e5be5a7785d1192f90a656229b",
+      "replicas": 1
+    },
+    "mesh-learning-circle": {
+      "image": "sha256:1c7f37a241d68156edf61f27e9f21e9eb54d8594367a56b99feb6a9aab095aa6",
+      "previous": "sha256:1c7f37a241d68156edf61f27e9f21e9eb54d8594367a56b99feb6a9aab095aa6",
+      "replicas": 1
+    },
+    "mesh-learning-circle-schedule": {
+      "image": "sha256:1c7f37a241d68156edf61f27e9f21e9eb54d8594367a56b99feb6a9aab095aa6",
+      "previous": "sha256:1c7f37a241d68156edf61f27e9f21e9eb54d8594367a56b99feb6a9aab095aa6",
+      "replicas": 1
+    },
+    "mesh-learning-public": {
+      "image": "sha256:c9af065aedaff593ca06236a151d5944e0202ea36eac81ec93fe891408eb424d",
+      "previous": "sha256:c9af065aedaff593ca06236a151d5944e0202ea36eac81ec93fe891408eb424d",
+      "replicas": 1
+    },
+    "mesh-learning-public-schedule": {
+      "image": "sha256:c9af065aedaff593ca06236a151d5944e0202ea36eac81ec93fe891408eb424d",
+      "previous": "sha256:c9af065aedaff593ca06236a151d5944e0202ea36eac81ec93fe891408eb424d",
+      "replicas": 1
+    },
+    "mesh-notifications-circle": {
+      "image": "sha256:fb6eba17bb5840e048d334338dde6afc77a6b0f03e0784bacad9906a54ab30e8",
+      "previous": "sha256:fb6eba17bb5840e048d334338dde6afc77a6b0f03e0784bacad9906a54ab30e8",
+      "replicas": 1
+    },
+    "mesh-notifications-public": {
+      "image": "sha256:3c4f5d28a6e09ab26280f4f8099783baea84502b3f46a01fe9a2fa7c9470eaba",
+      "previous": "sha256:3c4f5d28a6e09ab26280f4f8099783baea84502b3f46a01fe9a2fa7c9470eaba",
+      "replicas": 1
+    }
+  }
+}

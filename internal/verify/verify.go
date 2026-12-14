@@ -3,6 +3,7 @@ package verify
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -16,7 +17,11 @@ import (
 )
 
 type Spec struct {
-	Checks []Check `yaml:"checks"`
+	Project      string            `yaml:"project"`
+	Environment  string            `yaml:"environment"`
+	Owner        string            `yaml:"owner"`
+	SourceDigest [sha256.Size]byte `yaml:"-" json:"-"`
+	Checks       []Check           `yaml:"checks"`
 	// Withhold names extra variables the job must not see, such as credentials the checks use.
 	Withhold []string `yaml:"withhold"`
 	Warnings []string `yaml:"-"`
@@ -82,6 +87,8 @@ func unwithheld(s Spec) []string {
 
 // Check is one expected outcome. Exactly one of the kinds is set.
 type Check struct {
+	Service          string                 `yaml:"service"`
+	Fleet            *Fleet                 `yaml:"fleet"`
 	Name             string                 `yaml:"name"`
 	HTTP             *HTTPCheck             `yaml:"http"`
 	File             *FileCheck             `yaml:"file"`
@@ -101,19 +108,29 @@ type Retry struct {
 }
 
 type Outcome struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Passed   bool   `json:"passed"`
-	Detail   string `json:"detail"`
-	Attempts int    `json:"attempts"`
+	Service    string     `json:"service,omitempty"`
+	DurationMS int64      `json:"duration_ms"`
+	Inventory  *Inventory `json:"inventory,omitempty"`
+	Advice     string     `json:"advice,omitempty"`
+	PlanDigest string     `json:"-"`
+	Name       string     `json:"name"`
+	Kind       string     `json:"kind"`
+	Passed     bool       `json:"passed"`
+	Detail     string     `json:"detail"`
+	Attempts   int        `json:"attempts"`
 }
 
 type Report struct {
-	Started  time.Time `json:"started"`
-	Checks   []Outcome `json:"checks"`
-	Passed   bool      `json:"passed"`
-	ExitCode *int      `json:"command_exit_code,omitempty"`
-	Command  []string  `json:"command,omitempty"`
+	Project     string    `json:"project,omitempty"`
+	Environment string    `json:"environment,omitempty"`
+	Owner       string    `json:"owner,omitempty"`
+	Replay      bool      `json:"replay,omitempty"`
+	Finished    time.Time `json:"finished"`
+	Started     time.Time `json:"started"`
+	Checks      []Outcome `json:"checks"`
+	Passed      bool      `json:"passed"`
+	ExitCode    *int      `json:"command_exit_code,omitempty"`
+	Command     []string  `json:"command,omitempty"`
 }
 
 // Load reads a checks file. ${VAR} in URLs, paths, headers and match strings is filled in from
@@ -131,18 +148,36 @@ func Load(path string) (Spec, error) {
 	if err := dec.Decode(&s); err != nil && err != io.EOF {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := dec.Decode(new(yaml.Node)); err != io.EOF {
+		return s, fmt.Errorf("%s: expected a single checks document", path)
+	}
+	if err := checkContractValues(raw); err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	s.SourceDigest = sha256.Sum256(raw)
 	if len(s.Checks) == 0 {
 		return s, fmt.Errorf("%s: no checks defined", path)
 	}
+	for _, label := range []string{s.Project, s.Environment, s.Owner} {
+		if label != "" && !Label.MatchString(label) {
+			return s, errors.New("invalid project, environment or owner label")
+		}
+	}
 	for i, c := range s.Checks {
+		if c.Service != "" && !Label.MatchString(c.Service) {
+			return s, fmt.Errorf("invalid service at check %d", i+1)
+		}
+		if c.Fleet != nil && s.Environment == "" {
+			return s, errors.New("fleet needs a top-level environment")
+		}
 		n := 0
-		for _, set := range []bool{c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil, c.AWSResource != nil, c.GCPResource != nil, c.K8sResource != nil, c.TerraformApplied != nil} {
+		for _, set := range []bool{c.Fleet != nil, c.HTTP != nil, c.File != nil, c.Command != nil, c.GitHubComment != nil, c.AWSResource != nil, c.GCPResource != nil, c.K8sResource != nil, c.TerraformApplied != nil} {
 			if set {
 				n++
 			}
 		}
 		if n != 1 {
-			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of http, file, command, github_comment, aws_resource, gcp_resource, k8s_resource, terraform_applied", path, i+1, c.Name)
+			return s, fmt.Errorf("%s: check %d (%q) must set exactly one of fleet, http, file, command, github_comment, aws_resource, gcp_resource, k8s_resource, terraform_applied", path, i+1, c.Name)
 		}
 		if err := c.validate(); err != nil {
 			return s, fmt.Errorf("%s: check %d (%q): %w", path, i+1, c.Name, err)
@@ -158,6 +193,39 @@ func Load(path string) (Spec, error) {
 		}
 	}
 	return s, nil
+}
+
+// A YAML null bypasses UnmarshalYAML and leaves a nil pointer. In particular,
+// "contract:" on a line by itself must never turn into a status-only check.
+func checkContractValues(raw []byte) error {
+	var doc struct {
+		Checks []struct{ HTTP, File map[string]any }
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	var complete func(any) bool
+	complete = func(value any) bool {
+		if value == nil || value == "" {
+			return false
+		}
+		if obj, ok := value.(map[string]any); ok {
+			for _, v := range obj {
+				if !complete(v) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for i, c := range doc.Checks {
+		for _, source := range []map[string]any{c.HTTP, c.File} {
+			if rule, present := source["contract"]; present && !complete(rule) {
+				return fmt.Errorf("check %d has an empty contract setting. Supply a value or omit the setting", i+1)
+			}
+		}
+	}
+	return nil
 }
 
 var braced = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
@@ -195,6 +263,10 @@ func expandCheck(c *Check) error {
 	}
 	quoted := func(v string) string { return expandWith(v, regexp.QuoteMeta) }
 	c.Name = expand(c.Name)
+	if f := c.Fleet; f != nil {
+		f.Expected = need("expected", f.Expected, expand)
+		f.Observed = need("observed", f.Observed, expand)
+	}
 	if h := c.HTTP; h != nil {
 		h.URL, h.BodyContains = need("url", h.URL, expand), need("body_contains", h.BodyContains, expand)
 		for k, v := range h.Headers {
@@ -247,6 +319,9 @@ func expandCheck(c *Check) error {
 
 func (c *Check) asserts() []*[]Assert {
 	var out []*[]Assert
+	if c.File != nil {
+		out = append(out, &c.File.JSON)
+	}
 	if c.HTTP != nil {
 		out = append(out, &c.HTTP.JSON)
 	}
@@ -266,6 +341,31 @@ func (c *Check) asserts() []*[]Assert {
 }
 
 func (c *Check) validate() error {
+	if h := c.HTTP; h != nil && h.Contract != nil {
+		if err := h.Contract.Validate(); err != nil {
+			return err
+		}
+		if h.URL == "" || (h.Method != "" && h.Method != "GET") || (h.Status != 0 && (h.Status < 200 || h.Status >= 300)) {
+			return errors.New("HTTP contracts require a URL, GET and a success status")
+		}
+	}
+	if f := c.File; f != nil && f.Contract != nil {
+		if f.Path == "" {
+			return errors.New("file contracts need a path")
+		}
+		if err := f.Contract.Validate(); err != nil {
+			return err
+		}
+	}
+	if f := c.Fleet; f != nil && (f.Expected == "" || f.Observed == "" || f.Expected == f.Observed || (!f.Replay && f.MaxAge <= 0)) {
+		return errors.New("fleet needs separate expected and observed files and a positive max_age for live checks")
+	}
+	if c.Fleet != nil && c.Service != "" {
+		return errors.New("fleet checks must be global")
+	}
+	if c.HTTP != nil && c.HTTP.MaxLatency < 0 {
+		return errors.New("max_latency cannot be negative")
+	}
 	for _, list := range c.asserts() {
 		for _, a := range *list {
 			if err := a.validate(); err != nil {
@@ -308,21 +408,10 @@ func (c *Check) validate() error {
 	return nil
 }
 
-// PlanFiles lists the plans the spec checks against, for the receipt.
-func PlanFiles(s Spec) []string {
-	var out []string
-	for _, c := range s.Checks {
-		if c.TerraformApplied != nil {
-			out = append(out, c.TerraformApplied.Plan)
-		}
-	}
-	return out
-}
-
 // Run evaluates every check. started is when the job began; checks that look for
 // "new since the job started" use it, and fail when it is zero rather than guess.
 func Run(s Spec, started time.Time) Report {
-	rep := Report{Started: started.UTC(), Passed: true}
+	rep := Report{Started: started.UTC(), Passed: len(s.Checks) > 0, Project: s.Project, Environment: s.Environment, Owner: s.Owner}
 	for _, c := range s.Checks {
 		attempts, interval := c.Retry.Attempts, c.Retry.Interval
 		if attempts < 1 {
@@ -333,7 +422,18 @@ func Run(s Spec, started time.Time) Report {
 		}
 		var o Outcome
 		for i := 1; i <= attempts; i++ {
-			o = run(c, started)
+			attemptStart := time.Now()
+			if c.Fleet != nil {
+				inv, msg, err := c.Fleet.check(s.Environment, attemptStart)
+				o = Outcome{Inventory: inv, Kind: "fleet", Passed: err == nil, Detail: msg}
+				if err != nil {
+					o.Detail = err.Error()
+				}
+				rep.Replay = rep.Replay || c.Fleet.Replay
+			} else {
+				o = run(c, started)
+			}
+			o.DurationMS = time.Since(attemptStart).Milliseconds()
 			o.Attempts = i
 			if o.Passed {
 				break
@@ -343,17 +443,23 @@ func Run(s Spec, started time.Time) Report {
 			}
 		}
 		o.Name = c.Name
+		o.Service = c.Service
+		if !o.Passed {
+			o.Advice = NextStep(o.Kind, o.Detail)
+		}
 		rep.Checks = append(rep.Checks, o)
 		rep.Passed = rep.Passed && o.Passed
 	}
+	rep.Finished = time.Now().UTC()
 	return rep
 }
 
 func run(c Check, started time.Time) Outcome {
 	var (
-		kind string
-		err  error
-		msg  string
+		kind       string
+		planDigest string
+		err        error
+		msg        string
 	)
 	switch {
 	case c.HTTP != nil:
@@ -379,10 +485,13 @@ func run(c Check, started time.Time) Outcome {
 		msg, err = c.K8sResource.check()
 	case c.TerraformApplied != nil:
 		kind = "terraform_applied"
-		msg, err = c.TerraformApplied.check()
+		// Keep each attempt independent, including concurrent runs of the same spec.
+		check := *c.TerraformApplied
+		msg, err = check.check()
+		planDigest = check.checkedSHA
 	}
 	if err != nil {
-		return Outcome{Kind: kind, Passed: false, Detail: err.Error()}
+		return Outcome{PlanDigest: planDigest, Kind: kind, Passed: false, Detail: err.Error()}
 	}
-	return Outcome{Kind: kind, Passed: true, Detail: msg}
+	return Outcome{PlanDigest: planDigest, Kind: kind, Passed: true, Detail: msg}
 }

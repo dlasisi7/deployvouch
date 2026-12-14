@@ -11,6 +11,21 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/deployvouch
+      - name: Check documented commands, examples and local links
+        run: python3 scripts/check-docs.py ./deployvouch
+      - name: Compare every practice download with the CLI
+        run: |
+          go run ./cmd/walkthroughs > "$RUNNER_TEMP/role-examples.json"
+          python3 scripts/check-examples.py ./deployvouch "$RUNNER_TEMP/role-examples.json"
+      - name: Verify local demo and anonymized multi-service replay
+        run: |
+          ./deployvouch demo
+          cd examples/rollout
+          ../../deployvouch verify --replay --checks checks.yaml --receipts - --format json > "$RUNNER_TEMP/replay.json"
+          jq -e '.outcome=="replay_passed" and .checks[0].fleet.verified==18 and .checks[0].fleet.changed==4' "$RUNNER_TEMP/replay.json"
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: node --test site/worker.test.mjs
   action:
     # Runs the action on a known plan, so every pull request shows the comment it posts.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

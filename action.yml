@@ -101,6 +101,15 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
       run: |
         set +e
+        summary=()
+        if [[ "$SW_COMMAND" == run || "$SW_COMMAND" == verify ]]; then
+          # Explicit version pins may select a release predating --summary.
+          help=$(deployvouch verify --help 2>&1)
+          if [[ "$help" == *"-summary "* ]]; then
+            report=$(mktemp "$RUNNER_TEMP/deployvouch.XXXXXXXX") || exit 1
+            summary=(--summary "$report")
+          fi
+        fi
         case "$SW_COMMAND" in
           gate)
             sarif=()
@@ -137,12 +146,15 @@ runs:
             fi
             ;;
           run)
-            deployvouch run --checks "$SW_CHECKS" -- bash -c "$SW_RUN"; code=$? ;;
+            deployvouch run --checks "$SW_CHECKS" "${summary[@]}" -- bash -c "$SW_RUN"; code=$? ;;
           verify)
-            deployvouch verify --checks "$SW_CHECKS"; code=$? ;;
+            deployvouch verify --checks "$SW_CHECKS" "${summary[@]}"; code=$? ;;
           *)
             echo "unknown command $SW_COMMAND"; code=1 ;;
         esac
+        if (( ${#summary[@]} )) && [[ -s "$report" ]]; then
+          cat "$report" >> "$GITHUB_STEP_SUMMARY" || echo "::warning::Deployment summary unavailable"
+        fi
         exit $code
     - if: always()
       uses: actions/upload-artifact@v4

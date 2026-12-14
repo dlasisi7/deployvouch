@@ -1,0 +1,7 @@
+{
+  "batch": "orders-42",
+  "source_rows": 500,
+  "loaded_rows": 497,
+  "rejected_rows": 3,
+  "duplicate_keys": 0
+}

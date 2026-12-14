@@ -307,3 +307,9 @@ func TestPolicyRejectsUnknownKeys(t *testing.T) {
 		t.Errorf("other top-level sections are allowed: %+v %v", pol, err)
 	}
 }
+
+func TestPolicyRejectsAdditionalDocuments(t *testing.T) {
+	if _, err := ParsePolicy("policy", []byte("gate: {}\n---\ngate: {max_deletes: 1}\n")); err == nil {
+		t.Fatal("extra policy silently ignored")
+	}
+}

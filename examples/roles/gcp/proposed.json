@@ -1,0 +1,43 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "google_sql_database_instance.orders",
+      "mode": "managed",
+      "type": "google_sql_database_instance",
+      "name": "orders",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "orders",
+          "settings": [
+            {
+              "tier": "db-custom-2-7680",
+              "backup_configuration": [
+                {
+                  "enabled": true
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "name": "orders",
+          "settings": [
+            {
+              "tier": "db-custom-4-15360",
+              "backup_configuration": [
+                {
+                  "enabled": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

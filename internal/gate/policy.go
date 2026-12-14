@@ -75,8 +75,12 @@ func ParsePolicy(path string, raw []byte) (Policy, error) {
 	var top struct {
 		Gate yaml.Node `yaml:"gate"`
 	}
-	if err := yaml.Unmarshal(raw, &top); err != nil {
+	docs := yaml.NewDecoder(bytes.NewReader(raw))
+	if err := docs.Decode(&top); err != nil && err != io.EOF {
 		return pol, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := docs.Decode(new(yaml.Node)); err != io.EOF {
+		return pol, fmt.Errorf("%s: expected a single policy document", path)
 	}
 	var keys map[string]interface{}
 	yaml.Unmarshal(raw, &keys)

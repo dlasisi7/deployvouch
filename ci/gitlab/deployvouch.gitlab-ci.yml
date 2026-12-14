@@ -1,7 +1,7 @@
 # DeployVouch for GitLab CI. See https://github.com/dlasisi7/deployvouch/blob/main/docs/gitlab.md
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.9.1/ci/gitlab/deployvouch.gitlab-ci.yml
+#     - remote: https://raw.githubusercontent.com/dlasisi7/deployvouch/v0.11.0/ci/gitlab/deployvouch.gitlab-ci.yml
 #
 #   deployvouch:
 #     extends: .deployvouch-gate
@@ -10,7 +10,7 @@
 
 .deployvouch-gate:
   image:
-    name: ghcr.io/dlasisi7/deployvouch:v0.9.1
+    name: ghcr.io/dlasisi7/deployvouch:v0.11.0
     entrypoint: [""]
   variables:
     DEPLOYVOUCH_PLAN: plan.json
@@ -102,3 +102,20 @@
       - .deployvouch/
     reports:
       dotenv: .deployvouch/gate.env
+
+# Use a trusted runner with the matching CLI on PATH. Run after the deploy job.
+.deployvouch-verify:
+  variables:
+    DEPLOYVOUCH_CHECKS: deployvouch.checks.yaml
+  script:
+    - |
+      export GIT_SHA="$CI_COMMIT_SHA"
+      result=0
+      deployvouch verify --checks "$DEPLOYVOUCH_CHECKS" --format json --summary verification.md > verification.json || result=$?
+      if [ -s verification.md ]; then cat verification.md; fi
+      exit "$result"
+  artifacts:
+    when: always
+    paths:
+      - verification.md
+      - verification.json

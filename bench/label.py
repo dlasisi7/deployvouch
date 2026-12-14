@@ -92,14 +92,17 @@ def one(f):
     for x in (dv or {}).get('findings',[]):
         if not x.get('waived') and order[x['severity']]>=1 and order[x['severity']]>order.get(dvf[x['address']],-1): dvf[x['address']]=x['severity']
     ev=[]
+    label_errors=0
     for rc in changes:
         try: ev+=[(e,rc['address']) for e in events(rc)]
-        except Exception: pass
-    row=dict(b=b,n=len(changes),ev=[(e,dvf.get(a,'')) for e,a in ev],benign=benign(changes),
-             dv=(dv or {}).get('decision'),dv_ok=dv is not None)
+        except Exception:
+            label_errors += 1
+    row=dict(b=b,n=len(changes),label_errors=label_errors,ev=[(e,dvf.get(a,'')) for e,a in ev],benign=benign(changes),
+             dv=(dv or {}).get('decision'),dv_ok=isinstance(dv,dict) and dv.get("decision") in ("allow","review","deny"))
     return row
 if __name__=='__main__':
     files=sorted(glob.glob(C+'/*.json'))
     with cf.ProcessPoolExecutor(8) as ex: rows=[r for r in ex.map(one,files,chunksize=200) if r]
     json.dump(rows,open(os.path.join(B, 'rows.json'),'w'))
+    print(len(files)-len(rows), 'unreadable plans;', sum(r['label_errors'] for r in rows), 'unlabelled changes')
     print(len(rows),'plans;',sum(r['dv_ok'] for r in rows),'with DeployVouch output')
