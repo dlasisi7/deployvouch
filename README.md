@@ -1,8 +1,22 @@
 # DeployVouch
 
-**Know what actually shipped.** Check the release customers receive, catch silent deployment failures and keep evidence your team can verify.
+**Know what actually shipped.** Catch breaking API changes before you merge, review infrastructure plans and verify the release customers receive.
 
-[Try the local demo and project setup](docs/outcomes.md) · [Replay an 18-workload rollout](examples/rollout/README.md) · [Team pilot](docs/pilot.md)
+**[Documentation](docs/README.md) · [Five-minute quickstart](docs/quickstart.md) · [Every command and flag](docs/cli.md) · [Checks YAML](docs/checks.md) · [Troubleshooting](docs/troubleshooting.md)**
+
+## Start with your task
+
+| I want to… | Start here |
+| --- | --- |
+| Test a change with no server or cloud account | [Run `dv demo api` or use the browser](docs/quickstart.md) |
+| Compare responses, pin a value or share a PR report | [Use `dv diff` and `dv capture`](examples/api/README.md) |
+| Check my build, database or coding agent's work | [Developer workflows](docs/workflows.md) |
+| Catch a stale release behind HTTP 200 | [Run `dv demo` and set up my project](docs/outcomes.md) |
+| Review Terraform, OpenTofu or Kubernetes changes | [Run an offline gate](docs/workflows.md#review-infrastructure-offline) |
+| Add checks to a pipeline | [CI guide](docs/pipelines.md) · [GitHub Actions](#github-actions) · [GitLab](docs/gitlab.md) |
+| Verify a multi-service release or share proof | [Replay 18 workloads](examples/rollout/README.md) · [Sign receipts](docs/workflows.md#sign-and-check-a-receipt) · [Team pilot](docs/pilot.md) |
+
+In a terminal, `dv help` lists commands. This checkout includes offline examples with `dv help api`, `dv help verify`, `dv help gate` and `dv help exits`. [Build this version](docs/quickstart.md#use-the-matching-cli) if your installed CLI predates these topics.
 
 ## Check an API change before opening a pull request
 
@@ -80,6 +94,10 @@ go install github.com/dlasisi7/deployvouch/cmd/deployvouch@latest
 Homebrew and the release archives also install `dv`, the same program under a shorter name: `dv verify --checks checks.yaml`. With `go install`, add `alias dv=deployvouch` to your shell if you want it.
 
 ## Quick start
+
+For a local example with no deployment, [start with the checkout demo](docs/quickstart.md).
+
+### Verify an applied plan and release together
 
 This example needs the applied plan JSON, a trusted `PLAN_SHA256` digest, the intended `GITHUB_SHA` and a real release URL. For a single HTTP check, start with [dv init](docs/outcomes.md).
 
@@ -226,13 +244,13 @@ By default, each gate, run and verification writes a receipt to `.deployvouch/re
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
 - **Predicate**: who made the change, the CI run and pull request, every finding and waiver, every check result, the approver, and the outcome.
 
+Follow the [signing workflow](docs/workflows.md#sign-and-check-a-receipt) before running `dv keygen`. This command prints the private key. Keep it in a secret store accessible only to the trusted verifier. Give reviewers the public key through a trusted channel.
+
 ```sh
-deployvouch keygen                      # prints DEPLOYVOUCH_SIGNING_KEY and DEPLOYVOUCH_PUBLIC_KEY
-deployvouch receipt verify --public-key "$DEPLOYVOUCH_PUBLIC_KEY" .deployvouch/receipts/*.json
-deployvouch receipt show <receipt.json> # the statement, readable
+dv receipt verify --public-key "${DEPLOYVOUCH_PUBLIC_KEY:?Set the trusted public key}" .deployvouch/receipts/*.json
 ```
 
-Keep the signing key in a CI secret that only the checking job can read. The public key is safe to commit; anyone with it can verify a receipt and nobody can forge one. `receipt verify` without a key reports `UNVERIFIED` and exits 1, because nothing was proven.
+Use `dv receipt show FILE` to inspect one statement. `receipt verify` without any key reports `UNVERIFIED` and exits 1. A valid signature authenticates the record, including a record of a failed check.
 
 Set `DEPLOYVOUCH_ACTOR` to say who is acting, for example `agent:deploy-bot` or `human:jdoe`. When an AI agent makes the change, the receipt says so.
 
@@ -462,11 +480,11 @@ These tools already plan on every pull request. [docs/integrations.md](docs/inte
 
 | Code | Meaning |
 |---|---|
-| 0 | Allowed, or the job did its work |
+| 0 | The requested operation succeeded. For reports and signatures, also read the recorded outcome. |
 | 1 | Error (bad input, missing file) |
 | 2 | Denied |
 | 3 | Needs a human approval |
-| 4 | The job exited 0, but its expected outcomes did not happen |
+| 4 | API mismatch, failed verification or failed replay. For `run` the job itself exited 0. |
 | 5 | The job wrapped by `run` failed (its own exit code is in the receipt) |
 
 ## Roadmap

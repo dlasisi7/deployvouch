@@ -1,0 +1,49 @@
+# DeployVouch handbook
+
+**[Run your first check](quickstart.md) · [Look up a command](cli.md) · [Write a checks file](checks.md) · [Fix a failed check](troubleshooting.md)**
+
+Start with the question you need to answer. Each guide works on its own. The examples use `dv`, the short name for `deployvouch`.
+
+## I write application code
+
+| What I want to know | Where to start |
+| --- | --- |
+| Can I try this without a project or a cloud account? | [Catch two checkout bugs in the terminal](quickstart.md#1-try-the-checkout) or [use the browser](quickstart.md#try-it-in-a-browser) |
+| Did my endpoint break an existing client? | [Compare two JSON files or GET responses and pin important values](../examples/api/README.md) |
+| Can I turn today's working response into a regression check? | [Capture a baseline and check a change](quickstart.md#3-save-a-regression-check) |
+| Did my build write the right file? Did my migration do its job? | [Build, command and database recipes](workflows.md#check-a-build) |
+| Can I show this in code review? | [Create a pull request report](workflows.md#share-an-api-change) |
+| Can my coding agent run this? | [Give an agent a check and protect the baseline](workflows.md#work-with-a-coding-agent) |
+
+## I ship services
+
+| Task | Guide |
+| --- | --- |
+| Detect a stale release even when the server returns 200 | [Check a particular commit, endpoint and response time](outcomes.md) |
+| Verify one service while keeping shared checks | [Select a service](checks.md#choose-which-checks-run) |
+| Check 18 workloads using recorded data | [Replay a rollout, then configure a live snapshot](../examples/rollout/README.md) |
+| Check a Terraform or OpenTofu plan, Kubernetes YAML or scanner findings | [Run a safe offline review](workflows.md#review-infrastructure-offline) · [Policy and approvals](../README.md#the-gate) · [Rule coverage](coverage.md) |
+| Find out which cloud or cluster is involved | [What each check reads, and which credentials it needs](checks.md#where-checks-run) |
+| Guard infrastructure commands in Claude Code | [Install and test the plugin](../claude-plugin/README.md) · [Hook and CLI behavior](cli.md#dv-agent-check) |
+| Add CI checks | [Pipeline design](pipelines.md) · [GitHub Actions](../README.md#github-actions) · [GitLab CI](gitlab.md) · [Other integrations](integrations.md) |
+
+## I review results
+
+| Task | Guide |
+| --- | --- |
+| Find out why a check failed | [Exit codes and suggested fixes](troubleshooting.md) |
+| Sign and verify receipts | [Key handling and verification](workflows.md#sign-and-check-a-receipt) |
+| Compare runs, create a dashboard, export data or prepare a notification | [Use saved evidence](workflows.md#review-two-runs) |
+| Decide what to trust | [Threat model](../README.md#what-it-can-and-cant-protect-against) · [Pilot checklist](pilot.md) · [Benchmark methodology](benchmark.md) |
+
+## Find a command
+
+- [Basics](cli.md#basics) — `help`, `version`, `demo`
+- [API responses](cli.md#api-responses) — `diff`, `capture`
+- [Configuration and jobs](cli.md#configuration-and-jobs) — `init`, `doctor`, `verify`, `run`
+- [Infrastructure](cli.md#infrastructure) — `gate`, `rules`, `agent-check`, `coverage`
+- [Signing](cli.md#signing) — `keygen`, `receipt show`, `receipt verify`
+- [Reports](cli.md#reports) — `history`, `compare`, `dashboard`, `export`, `notify`
+- [Environment variables](cli.md#environment-variables) · [Exit codes](cli.md#exit-codes) · [Installation choices](../README.md#install)
+
+**Version matters.** This handbook follows the source in this checkout. The API commands require a build that lists `diff` and `capture` in `dv help`. [Build from this checkout](quickstart.md#use-the-matching-cli) if the installed release lacks them. For a released build, read the docs at the matching Git tag.

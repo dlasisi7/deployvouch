@@ -23,6 +23,10 @@ go test -race ./...
 
 CI runs the same four commands on every pull request.
 
+When changing a command, update [the reference](docs/cli.md). Each `### dv COMMAND` heading also supplies the offline `dv help COMMAND` text. The [handbook](docs/README.md) links to task guides. Keep all examples that need credentials separate from the local quickstart.
+
+Run `python3 scripts/check-docs.py ./deployvouch` after the build. It requires Python 3.9 or later and a POSIX shell environment. It checks local links, compares flags with the executable and exercises local workflows. `go test ./docs` loads the example checks with the production YAML parser.
+
 To try the gate on a plan:
 
 ```sh

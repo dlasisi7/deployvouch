@@ -1,5 +1,7 @@
 # Use DeployVouch in your pipeline
 
+[Handbook](README.md) · [API checks for pull requests](workflows.md#add-a-pipeline-step) · [Verify a running service](outcomes.md) · [Command reference](cli.md)
+
 DeployVouch is one program and one step. Wherever your pipeline runs Terraform, add the gate between the plan and the apply. For Kubernetes YAML, see [Kubernetes YAML](#kubernetes-yaml).
 
 ```sh

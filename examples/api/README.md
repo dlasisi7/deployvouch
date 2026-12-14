@@ -1,5 +1,7 @@
 # Check an API change before you merge
 
+[First check](../../docs/quickstart.md) · [All commands](../../docs/cli.md) · [Write expectations](../../docs/checks.md) · [Troubleshooting](../../docs/troubleshooting.md)
+
 The checkout page expects a numeric price and a total of 90 after a discount. A backend change starts sending the price as text and the total as 100. Both requests still return HTTP 200.
 
 Use the developer build of DeployVouch. From the repository root, run `go build -o ./bin/dv ./cmd/deployvouch` and `export PATH="$PWD/bin:$PATH"`. The packaged example also works with the standalone binary. Check for `diff` and `capture` in `dv help` if you have an older installation.
