@@ -11,6 +11,21 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/deployvouch
+      - name: Checkov and Trivy on the distribution image definition
+        run: |
+          mkdir -p "$RUNNER_TEMP/image-source"
+          cp Dockerfile "$RUNNER_TEMP/image-source/"
+          result="$RUNNER_TEMP/image-checks.json"
+          status=0
+          ./deployvouch scan --format json "$RUNNER_TEMP/image-source" > "$result" || status=$?
+          # A single-command CLI has no persistent health endpoint. Keep
+          # these two health-check notices visible and reject other findings.
+          [[ $status == 0 || $status == 3 ]]
+          jq -r '.reports[] | "\(.tool) · \(.checks) checks", (.findings[] | [.rule, .severity, .address] | @tsv)' "$result"
+          jq -e '([.reports[].tool] == ["Checkov","Trivy"]) and
+            all(.reports[]; .checks > 0) and all(.reports[].findings[];
+              (.message | startswith("Skipped") | not) and
+              (.rule == "Checkov:CKV_DOCKER_2" or .rule == "Trivy:DS-0026"))' "$result"
       - name: Check documented commands, examples and local links
         run: python3 scripts/check-docs.py ./deployvouch
       - name: Compare every practice download with the CLI

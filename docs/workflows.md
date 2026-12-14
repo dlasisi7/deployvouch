@@ -155,7 +155,15 @@ dv gate --manifests site/public/example-k8s.yaml --live site/public/example-k8s-
 
 Expect review, exit 3. The warning about missing last-applied data explains the limits of this snapshot. Without `--live`, the command uses the configured cluster and may request a server dry-run. [More Kubernetes examples](pipelines.md#kubernetes-yaml).
 
-For a real Terraform project, obtain an existing saved plan from a trusted job. The commands below read that plan and optional scanner output. They require Terraform and the relevant provider setup. Keep plan files private.
+For a real Terraform project, obtain an existing saved plan from a trusted job. Keep plan files private. With Docker available, run both source scanners against the matching checkout. In GitHub Actions, set the gate input `scan: ./infra`. In GitLab, use the CLI on a Docker-capable runner with a trusted checkout. The minimal gate container has no Docker client.
+
+```sh
+dv scan ./infra
+terraform show -json tfplan > plan.json
+dv gate --plan plan.json --scan ./infra --report reviewed.md
+```
+
+For an existing pipeline that already runs scanners, pass the SARIF reports from that same build. [Scanner decisions and required local files](cli.md#dv-scan)
 
 ```sh
 terraform show -json tfplan > plan.json

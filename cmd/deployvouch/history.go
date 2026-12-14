@@ -66,7 +66,7 @@ func readResult(path string, pub ed25519.PublicKey) (result, error) {
 		if rep.Replay != strings.HasPrefix(p.Outcome, "replay_") {
 			return empty, errors.New("inconsistent replay marker")
 		}
-	case "gate":
+	case "gate", "scan":
 		if p.Outcome != "allow" && p.Outcome != "review" && p.Outcome != "deny" {
 			return empty, errors.New("unknown decision")
 		}
@@ -132,7 +132,7 @@ func loadHistory(paths []string, pub ed25519.PublicKey) ([]result, error) {
 		}
 		for _, entry := range entries {
 			n := entry.Name()
-			if strings.HasSuffix(n, ".json") && (strings.HasPrefix(n, "verify-") || strings.HasPrefix(n, "run-") || strings.HasPrefix(n, "gate-")) {
+			if strings.HasSuffix(n, ".json") && (strings.HasPrefix(n, "verify-") || strings.HasPrefix(n, "run-") || strings.HasPrefix(n, "gate-") || strings.HasPrefix(n, "scan-")) {
 				if err := add(filepath.Join(p, n)); err != nil {
 					return nil, err
 				}

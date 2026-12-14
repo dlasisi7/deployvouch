@@ -325,6 +325,17 @@ deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
 
 On 19,523 Terraform plans posted in public pull requests, the gate flagged all 1,304 risky changes a script labelled, and none of the 1,036 plans that only changed tags, descriptions or placeholders. [docs/benchmark.md](docs/benchmark.md) has the tables, the limits, and how to rerun it.
 
+### Run Checkov and Trivy
+
+With Docker running, point DeployVouch at the directory containing the Terraform, Kubernetes or Dockerfile changes. Use the first command to inspect the source on its own. Use the second to include both scanners in the plan decision and receipt.
+
+```sh
+dv scan ./infra
+dv gate --plan plan.json --scan ./infra --report review.md
+```
+
+The first run fetches the pinned scanner images. Both tools run offline with the directory mounted read-only. A high or critical Trivy finding blocks the default gate. Checkov findings and skipped rules require review. If either tool fails or reports no checks, the command stops with exit 1. [Scan scope, results and examples](docs/cli.md#dv-scan)
+
 ### Bring your own scanner
 
 The built-in rules are aimed at destructive and exposing changes, and they are written for the resource types listed below; other types are only read for settings with a common name. If you already run Checkov, Trivy, KICS or tfsec, pass their SARIF output and their findings go through the same decision, waivers, approval and receipt:

@@ -46,6 +46,7 @@ Start with a task
   Check your own JSON or endpoint     dv help api
   Spot a stale release after HTTP 200 dv demo
   Review infrastructure changes       dv help gate
+  Run Checkov and Trivy              dv scan ./infra
   Check a job or an agent's output    dv help run
   Review past checks                  dv history
   Count local runs without sharing    dv usage
@@ -63,7 +64,8 @@ Usage:
   deployvouch compare BEFORE AFTER
   deployvouch usage [--source project|trial|internal] [--share] [--format text|json] [files or directories...]
   deployvouch notify --format slack|teams [BEFORE] AFTER
-  deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
+  deployvouch scan    [--format text|json] DIR
+  deployvouch gate    --plan plan.json [--scan DIR] [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   deployvouch gate    --manifests app.yaml [--previous last.yaml] [--live live.json] [--context CTX] [--namespace NS]   (Kubernetes YAML)
   deployvouch run     --checks checks.yaml -- <command> [args...]
@@ -122,6 +124,8 @@ func main() {
 		}
 	case "gate":
 		code = cmdGate(os.Args[2:], os.Stdout)
+	case "scan":
+		code = cmdScan(os.Args[2:], os.Stdout, gate.Scan)
 	case "run":
 		code = cmdRun(os.Args[2:])
 	case "verify":
@@ -214,6 +218,10 @@ func fail(err error) int {
 }
 
 func cmdGate(args []string, stdout io.Writer) int {
+	return gateWithScan(args, stdout, gate.Scan)
+}
+
+func gateWithScan(args []string, stdout io.Writer, scan scanFunc) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	plan := fs.String("plan", "", "the plan as JSON, from terraform show -json tfplan")
 	planName := fs.String("plan-name", "", "name the plan in the receipt (default: the --plan path)")
@@ -228,6 +236,8 @@ func cmdGate(args []string, stdout io.Writer) int {
 	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
 	outputs := fs.String("outputs", "", "append decision=, plan_sha256= and approval_digest= lines to this file (e.g. $GITHUB_OUTPUT)")
 	var sarifs multi
+	var dirs multi
+	fs.Var(&dirs, "scan", "run Checkov and Trivy on one local infrastructure directory and bind both reports to this decision")
 	fs.Var(&sarifs, "sarif", "also judge findings from another scanner's SARIF output (repeatable)")
 	var k8s k8sInput
 	fs.Var(&k8s.manifests, "manifests", "Kubernetes YAML or JSON to judge instead of a plan: a file, a directory or - (repeatable)")
@@ -242,6 +252,9 @@ func cmdGate(args []string, stdout io.Writer) int {
 	}
 	if *plan != "" && len(k8s.manifests) > 0 {
 		return fail(errors.New("use --plan or --manifests, not both"))
+	}
+	if len(dirs) > 1 || (len(dirs) == 1 && strings.TrimSpace(dirs[0]) == "") || fs.NArg() != 0 {
+		return fail(errors.New("gate accepts named flags and at most one --scan DIR"))
 	}
 	if *plan == "" && len(k8s.manifests) == 0 {
 		return fail(errors.New("gate needs --plan, or --manifests for Kubernetes YAML"))
@@ -311,7 +324,23 @@ func cmdGate(args []string, stdout io.Writer) int {
 		name = *planName
 	}
 	subj := []receipt.Subject{{Name: filepath.ToSlash(name), Digest: map[string]string{"sha256": sha}}}
+	if len(dirs) == 1 {
+		reports, err := scan(dirs[0])
+		if err != nil {
+			return fail(err)
+		}
+		for _, r := range reports {
+			key := "scan:" + r.Tool
+			sum := r.Digest()
+			scans[key] = sum
+			external = append(external, r.Findings...)
+			subj = append(subj, receipt.Subject{Name: key, Digest: map[string]string{"sha256": sum}})
+		}
+	}
 	for _, f := range sarifs {
+		if _, exists := scans[filepath.ToSlash(f)]; exists {
+			return fail(fmt.Errorf("duplicate scanner report name %q", f))
+		}
 		found, sum, err := gate.LoadSARIF(f, pol)
 		if err != nil {
 			return fail(err)

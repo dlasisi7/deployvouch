@@ -156,6 +156,24 @@ Use separate, protected verification when the job or its author is untrusted. [W
 
 ## Infrastructure
 
+### dv scan
+
+Run Checkov and Trivy on a local directory of Terraform source, Kubernetes manifests or Dockerfiles. Use a Docker host you trust. Docker downloads the pinned images on first use. Each scanner gets a read-only mount of the selected directory, no network access and temporary scratch space. Select only the files you intend to share with the scanners. Neither a cloud account nor a live cluster is needed.
+
+```sh
+dv scan ./infra
+dv scan --format json ./infra > scan.json
+dv scan --receipts .deployvouch/receipts ./infra
+```
+
+Standalone scans save a receipt only when you give `--receipts DIR`. Set `DEPLOYVOUCH_SIGNING_KEY` through your secret manager to sign it. Verify it using `dv receipt verify` with the trusted public key. The receipt records the two reports and their decision. It makes no claim about what code went live and stays out of deployment usage counts.
+
+The default is `--format text`. JSON contains tool versions, check counts, rule IDs, locations and a decision. Keep reports private because paths and resource names may be sensitive. Exit 0 allows the change, 1 means the scan could not complete, 2 blocks a high or critical Trivy finding and 3 requests review. Checkov failures and skips, and medium or unknown Trivy findings, require review. Low Trivy findings are informational. Checkov runs without cloud enrichment, so it may lack severity labels.
+
+Use a prepared checkout with required Terraform modules available locally. Resolve reported load or parse errors and rerun. A scan requires both tools to report checks. A clean result covers only the files and rules the tools understood. This command checks configuration. Keep separate dependency, container vulnerability and live deployment checks.
+
+To include both reports in a plan decision, run `dv gate --plan plan.json --scan ./infra`. A standalone scan uses fixed defaults. The gate also applies explicit per-rule policy overrides and waivers. The gate records a digest of each normalized report with the plan. Source snippets and changing timestamps stay out of the digest. The directory and plan must come from the same checkout.
+
 ### dv gate
 
 Review a saved Terraform or OpenTofu plan, or compare Kubernetes resources before applying them. The gate makes a decision. It never applies the proposed change. These repository fixtures require no cloud or cluster access.
@@ -178,6 +196,7 @@ Expect exit codes **2, 3, 3** respectively with the default policy. Run the comm
 | `--context CTX`, `--namespace NS` | Select a kubectl context and default namespace for resources that omit one. |
 | `--server-side`, `--field-manager NAME` | Match server-side apply semantics and field ownership. Use against the cluster, without `--live` or `--previous`. May perform server dry-runs. |
 | `--sarif FILE` | Include scanner results. Repeat once per SARIF file. Supply the results produced by your scanners. |
+| `--scan DIR` | Run both pinned scanners on one directory with Docker. Works with a plan or manifests. See [dv scan](#dv-scan). |
 | `--policy FILE` | Use your policy, default `deployvouch.yaml`. The default path can be absent. A specified alternate path must exist. |
 | `--policy-ref REF` | Read the policy from a trusted Git ref such as `origin/main`. Fetch that ref first. See [protected CI policy](pipelines.md). |
 
