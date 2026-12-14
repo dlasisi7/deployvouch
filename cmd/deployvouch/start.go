@@ -21,8 +21,11 @@ import (
 )
 
 func demo(args []string) error {
+	if len(args) == 1 && args[0] == "api" {
+		return demoAPI(os.Stdout)
+	}
 	if len(args) > 0 {
-		return errors.New("usage: dv demo")
+		return errors.New("usage: dv demo [api]")
 	}
 	var corrected atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

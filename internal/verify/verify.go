@@ -305,6 +305,22 @@ func (c *Check) asserts() []*[]Assert {
 }
 
 func (c *Check) validate() error {
+	if h := c.HTTP; h != nil && h.Contract != nil {
+		if err := h.Contract.Validate(); err != nil {
+			return err
+		}
+		if h.URL == "" || (h.Method != "" && h.Method != "GET") || (h.Status != 0 && (h.Status < 200 || h.Status >= 300)) {
+			return errors.New("HTTP contracts require a URL, GET and a success status")
+		}
+	}
+	if f := c.File; f != nil && f.Contract != nil {
+		if f.Path == "" {
+			return errors.New("file contracts need a path")
+		}
+		if err := f.Contract.Validate(); err != nil {
+			return err
+		}
+	}
 	if f := c.Fleet; f != nil && (f.Expected == "" || f.Observed == "" || f.Expected == f.Observed || (!f.Replay && f.MaxAge <= 0)) {
 		return errors.New("fleet needs separate expected and observed files and a positive max_age for live checks")
 	}

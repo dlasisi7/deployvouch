@@ -17,6 +17,10 @@ func NextStep(kind, detail string) string {
 		return false
 	}
 	switch {
+	case strings.HasPrefix(d, "json contract mismatch"):
+		return "Check the response serializer and the client that reads this field. Update the contract only after reviewing the change."
+	case strings.HasPrefix(d, "json contract could not be checked"):
+		return "Check that the endpoint or file contains a single valid JSON response within 1 MiB."
 	case has("timeout", "deadline", "timed out"):
 		return "No timely response. Check DNS, routing and service logs before increasing the timeout."
 	case has("latency budget"):

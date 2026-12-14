@@ -38,7 +38,10 @@ const (
 const usage = `deployvouch: a gate before infrastructure changes, and proof after.
 
 Usage:
-  deployvouch demo
+  deployvouch demo [api]
+  deployvouch diff [--pin /field] [--format json] BEFORE AFTER
+  deployvouch capture [--pin /field] [--out FILE] URL_OR_JSON_FILE
+    Compare JSON files or GET endpoints, or save a check to rerun with dv verify.
   deployvouch init [--url URL | --file FILE] [--service NAME] [--write]
   deployvouch doctor [--checks FILE]
   deployvouch history|export|dashboard [--public-key KEY] [--project NAME] [--service NAME] [files or directories...]
@@ -75,6 +78,8 @@ func main() {
 	}
 	var code int
 	switch os.Args[1] {
+	case "diff", "capture":
+		code = cmdAPI(os.Args[1], os.Args[2:], os.Stdout)
 	case "demo", "doctor", "init", "history", "export", "dashboard", "compare", "notify":
 		handler := map[string]func([]string) error{"demo": demo, "doctor": doctor, "init": initChecks}[os.Args[1]]
 		if handler == nil {
