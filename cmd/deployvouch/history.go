@@ -77,6 +77,15 @@ func readResult(path string, pub ed25519.PublicKey) (result, error) {
 		rep.Finished = p.CreatedAt
 	}
 	r := projectReport(rep, p.Kind, p.Outcome)
+	r.receiptID, r.created = p.ID, p.CreatedAt
+	switch {
+	case p.CI.Provider != "" && p.CI.Provider != "local":
+		r.channel = "ci"
+	case p.Actor.Kind == "agent":
+		r.channel = "agent"
+	default:
+		r.channel = "local"
+	}
 	r.Commit = revision(p.CI.Commit)
 	if len(e.Signatures) == 0 {
 		r.Signature = "unsigned"

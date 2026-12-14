@@ -58,6 +58,51 @@ async function visit(request, env, activation = false) {
   return json({ ok: true });
 }
 
+const validToken = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
+
+function validUsage(body, today) {
+  if (!exactKeys(body, ['source', 'client', 'events']) || !validToken(body.client) ||
+      !['project', 'trial', 'internal'].includes(body.source) ||
+      !Array.isArray(body.events) || !body.events.length || body.events.length > 100) return false;
+  return body.events.every(row =>
+    exactKeys(row, ['day', 'channel', 'kind', 'outcome', 'token']) && validToken(row.token) &&
+    typeof row.day === 'string' && /^\d{4}-\d{2}-(0[1-9]|[12]\d|3[01])$/.test(row.day) &&
+    row.day.slice(0, 7) === today.slice(0, 7) && row.day <= today &&
+    ['ci', 'agent', 'local'].includes(row.channel) && ['run', 'verify'].includes(row.kind) &&
+    (['verified', 'silent_failure'].includes(row.outcome) || (row.kind === 'run' && row.outcome === 'failed')));
+}
+
+async function usage(request, env) {
+  if (request.headers.has('origin') || request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1')
+    return json({ error: 'sharing disabled' }, 403);
+  if (request.headers.get('content-type') !== 'application/json' || request.headers.has('content-encoding'))
+    return json({ error: 'expected JSON' }, 415);
+  // The CLI always supplies a fixed-size body. Refuse streaming uploads.
+  const length = Number(request.headers.get('content-length'));
+  if (!Number.isSafeInteger(length) || length <= 0 || length > 20000) return json({ error: 'invalid size' }, 413);
+  const body = await request.json().catch(() => null);
+  if (!validUsage(body, new Date().toISOString().slice(0, 10))) return json({ error: 'invalid report' }, 400);
+  try {
+    // One fixed budget per window. No address, user account or arbitrary key
+    // goes into the rate limit table, even when a client invents tokens.
+    if (await tooMany(env, 'cli-usage', 600, 3600000)) return json({ error: 'try again later' }, 429);
+    // A single SQLite statement is atomic. Even concurrent retries cannot
+    // count a receipt twice or change its original source and outcome.
+    const inserted = await env.DB.prepare(`
+      INSERT INTO cli_usage (client, source, token, day, channel, kind, outcome)
+      SELECT ?, ?, json_extract(value, '$.token'), json_extract(value, '$.day'),
+             json_extract(value, '$.channel'), json_extract(value, '$.kind'), json_extract(value, '$.outcome')
+      FROM json_each(?) WHERE 1
+      ON CONFLICT(token) DO NOTHING
+    `).bind(body.client, body.source, JSON.stringify(body.events)).run();
+    return json({ added: inserted.meta.changes });
+  } catch {
+    return json({ error: 'report unavailable' }, 503);
+  }
+}
+
 async function waitlist(request, env) {
   if (!sameOrigin(request)) return json({ error: 'bad origin' }, 403);
   const parsed = await request.json().catch(() => null);
@@ -82,6 +127,7 @@ async function waitlist(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/cli-usage' && request.method === 'POST') return usage(request, env);
     if (pathname === '/api/waitlist' && request.method === 'POST') return waitlist(request, env);
     if (pathname === '/api/activation' && request.method === 'POST') return visit(request, env, true);
     if (pathname === '/api/visit' && request.method === 'POST') return visit(request, env);

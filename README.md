@@ -255,6 +255,8 @@ That isn't a sandbox. Anything running as the same user on the same machine can 
 
 ## Receipts
 
+Run `dv usage` to see this month's verifications, mismatches, command failures and active days. The report stays on your machine. [Preview or share a selection](docs/cli.md#dv-usage) explains the optional, one-time reporting command, the fields sent and how to keep practice separate from project work.
+
 By default, each gate, run and verification writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, optionally signed with Ed25519, so supply-chain tooling that reads attestations can read these.
 
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.

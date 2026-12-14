@@ -48,6 +48,7 @@ Start with a task
   Review infrastructure changes       dv help gate
   Check a job or an agent's output    dv help run
   Review past checks                  dv history
+  Count local runs without sharing    dv usage
   Look up examples and flags          dv help COMMAND
   Understand settings and results     dv help env  /  dv help exits
 
@@ -60,6 +61,7 @@ Usage:
   deployvouch doctor [--checks FILE]
   deployvouch history|export|dashboard [--public-key KEY] [--project NAME] [--service NAME] [files or directories...]
   deployvouch compare BEFORE AFTER
+  deployvouch usage [--source project|trial|internal] [--share] [--format text|json] [files or directories...]
   deployvouch notify --format slack|teams [BEFORE] AFTER
   deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
@@ -106,6 +108,10 @@ func main() {
 	switch os.Args[1] {
 	case "diff", "capture":
 		code = cmdAPI(os.Args[1], os.Args[2:], os.Stdout)
+	case "usage":
+		if err := usageCommand(os.Args[2:], os.Stdout, time.Now(), shareUsage); err != nil && !errors.Is(err, flag.ErrHelp) {
+			code = fail(err)
+		}
 	case "demo", "doctor", "init", "history", "export", "dashboard", "compare", "notify":
 		handler := map[string]func([]string) error{"demo": demo, "doctor": doctor, "init": initChecks}[os.Args[1]]
 		if handler == nil {

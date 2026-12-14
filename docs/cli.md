@@ -255,6 +255,39 @@ Report commands read saved receipts. They never rerun checks. These examples use
 
 `history`, `dashboard` and `export` accept zero or more files and directories, defaulting to `.deployvouch/receipts`. Directory scans look one level deep for `gate-*.json`, `verify-*.json` and `run-*.json`. Files must be regular files of at most 32 MiB. Exact duplicates count once. No matching receipts is an error.
 
+### dv usage
+
+Count this month's checks without uploading receipts. Reporting is off by default. Start with a local preview. Use a separate directory for each kind of work.
+
+```sh
+dv usage
+dv usage --source trial --format json ./practice-receipts
+dv usage --source project ./project-receipts
+```
+
+If you have permission to contribute usage statistics, add `--share` to send the selected records once. You can leave it out permanently. Your checks and their exit codes work the same either way.
+
+```sh
+dv usage --source project --share ./project-receipts
+```
+
+| Option | Effect |
+| --- | --- |
+| `--source project` | Work on your own project. Use only with permission. |
+| `--source trial` | Experiments, sample projects and testing by friends or family. |
+| `--source internal` | DeployVouch maintainer runs, release testing or first-party use. |
+| `--format text` or `--format json` | Show counts without names or receipt identifiers. |
+| `--public-key KEY` | Require every selected receipt to verify with this public key. Defaults to `DEPLOYVOUCH_PUBLIC_KEY`. |
+| `--share` | Send once to https://deployvouch.com/api/cli-usage. Requires an explicit source. |
+
+The default folder is `.deployvouch/receipts`. Give specific files or directories to narrow the selection. Only current UTC month `verify` and `run` receipts count. Gates, historical replays and demo files in the directory do not count. Manually running checks in a practice project produces ordinary receipts, so label those runs as trials. A mismatch means a check failed. A command failure means the wrapped command itself failed. CI takes precedence over agent labels. Local runs can include scripts.
+
+**What leaves the device.** Each report contains the source category and a monthly installation token. Each run includes a separate retry token, UTC day, command kind, outcome and channel (local, CI or agent). No raw receipt, user or project name, email, command arguments, check details, URL, paths or credentials are sent. The network provider can see connection metadata such as the sender's IP address. The usage table stores the listed fields and tokens. Treat this as pseudonymous reporting.
+
+The first explicit submission generates a random key in `deployvouch/usage-random-key` under your user configuration directory. It stays local. Tokens change every UTC month. The same installation can safely retry the same receipts after an interrupted upload. Each token counts once, under the first accepted source. Moving a receipt to another installation can count it again. Ephemeral CI runners may each create their own key.
+
+Set `DO_NOT_TRACK=1` or `DEPLOYVOUCH_NO_TELEMETRY=1` to block even explicit sharing. A preview never creates a key or makes a network request. A failed upload returns exit 1 only for `dv usage`. Keep this optional step outside your deployment gate.
+
 ### dv history
 
 ```sh
@@ -305,6 +338,7 @@ Produces a JSON payload on stdout. The default is Slack. With two files the same
 | Name | Use |
 | --- | --- |
 | `DEPLOYVOUCH_SIGNING_KEY` | Private signing key for new gate, run and verify receipts. Unset means unsigned. |
+| `DO_NOT_TRACK`, `DEPLOYVOUCH_NO_TELEMETRY` | Any nonempty value prevents `dv usage --share`. |
 | `DEPLOYVOUCH_PUBLIC_KEY` | Trusted verification key for receipt and report commands. Doctor checks that configured keys agree. |
 | `DEPLOYVOUCH_ACTOR` | Actor label such as `agent:release-bot`. CI context can also provide identity and commit metadata. |
 | `DEPLOYVOUCH_STARTED_AT` | Default RFC 3339 job start for `verify`. |

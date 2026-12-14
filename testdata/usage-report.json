@@ -1,0 +1,8 @@
+{
+  "client": "client",
+  "source": "trial",
+  "events": [
+    { "token": "run/00000000000000ff", "day": "2026-12-09", "kind": "verify", "outcome": "silent_failure", "channel": "local" },
+    { "token": "run/00000000000000ef", "day": "2026-12-10", "kind": "run", "outcome": "verified", "channel": "ci" }
+  ]
+}

@@ -80,6 +80,10 @@ func revision(s string) string {
 }
 
 type result struct {
+	// Local metadata for deduplicating reports. Excluded from all exports.
+	receiptID   string
+	channel     string
+	created     time.Time
 	Commit      string    `json:"ci_commit,omitempty"`
 	Time        time.Time `json:"time"`
 	Project     string    `json:"project"`

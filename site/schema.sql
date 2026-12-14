@@ -22,3 +22,16 @@ CREATE TABLE IF NOT EXISTS visits (
   count INTEGER NOT NULL,
   PRIMARY KEY (day, path, source, referrer, country)
 );
+
+-- Voluntary CLI reports only. Client and run tokens rotate at the UTC month
+-- boundary. The token is unique even on a retry with another source label.
+CREATE TABLE IF NOT EXISTS cli_usage (
+  token TEXT PRIMARY KEY NOT NULL,
+  client TEXT NOT NULL,
+  day TEXT NOT NULL,
+  source TEXT NOT NULL CHECK(source IN ('trial','project','internal')),
+  channel TEXT NOT NULL CHECK(channel IN ('ci','agent','local')),
+  kind TEXT NOT NULL CHECK(kind IN ('run','verify')),
+  outcome TEXT NOT NULL CHECK(outcome IN ('verified','silent_failure','failed'))
+);
+CREATE INDEX IF NOT EXISTS cli_usage_day ON cli_usage(day,source,client);
