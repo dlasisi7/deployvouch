@@ -61,6 +61,13 @@ async function check(browser, engine, width, offline) {
       assert.equal(await el('second').textContent(),row.second.command);
       await el('how').getByRole('button',{name:'Copy first check'}).click();
       assert.equal(await page.evaluate(()=>window.copied),row.first.command);
+      assert.ok(row.project);
+      await el('own').locator('summary').click();
+      assert.equal(await el('next-step').textContent(),row.next);
+      await el('own').getByRole('button',{name:'Copy project command'}).click();
+      assert.equal(await page.evaluate(()=>window.copied),row.project);
+      await checkWidth();
+      await el('own').locator('summary').click();
       await checkWidth();
       if (['audit','aws','devops'].includes(row.id)) {
         const next = page.waitForEvent('download');

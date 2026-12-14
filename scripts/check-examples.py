@@ -47,6 +47,35 @@ def verify_pair(folder, kind):
             for name in ("before", "after")]
 
 
+def own_project(folder, item, readme):
+    """Exercise the separate instructions with safe local stand-ins for user files."""
+    kind = item["kind"]
+    env = dict(ENV)
+    if kind == "plan":
+        copies = {"plan.json": "revised.json"}
+        command = "dv gate --plan plan.json --receipts -"
+    elif kind == "manifests":
+        copies = {"rendered.yaml": "revised.yaml", "current.yaml": "live.yaml"}
+        command = "dv gate --manifests rendered.yaml --live current.yaml --receipts -"
+    elif kind == "file":
+        copies = {"report.json": "after.json"}
+        env["EVIDENCE_FILE"] = "report.json"
+        command = "EVIDENCE_FILE=report.json dv verify --checks checks.yaml --receipts -"
+    elif kind == "contract":
+        copies = {"expected.json": "before.json", "candidate.json": "fixed.json"}
+        command = "dv diff --pin /total expected.json candidate.json"
+    else:
+        assert kind == "receipt"
+        copies = {"receipt.json": "original.json"}
+        env["DEPLOYVOUCH_PUBLIC_KEY"] = (folder / "public.txt").read_text().strip()
+        command = 'dv receipt verify --public-key "$DEPLOYVOUCH_PUBLIC_KEY" receipt.json'
+    assert item["project"] == command and command in readme
+    for dest, source in copies.items():
+        (folder / dest).write_bytes((folder / source).read_bytes())
+    args = shlex.split(command.split("dv ", 1)[1])
+    run(folder, *(env["DEPLOYVOUCH_PUBLIC_KEY"] if x == "$DEPLOYVOUCH_PUBLIC_KEY" else x for x in args), env=env)
+
+
 def check(root, item):
     role = item["id"]
     folder = root / role
@@ -73,9 +102,10 @@ def check(root, item):
             assert "signature valid" in result and "silent_failure" in result
         if item["kind"] in ("plan", "manifests") and expected:
             assert step["detail"].split()[0] in result
+    own_project(folder, item, readme)
     run(root, "demo", role, "--out", role, code=1)
     assert (folder / "README.md").read_text() == readme
-    print(f"PASS {role}: CLI, help, ZIP, overwrite refusal and exits {EXITS[role]} → 0")
+    print(f"PASS {role}: CLI, help, ZIP, project command, overwrite refusal and exits {EXITS[role]} → 0")
 
 
 with tempfile.TemporaryDirectory(prefix="dv-roles-") as scratch:

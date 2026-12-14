@@ -9,7 +9,7 @@
   other: Rerun only the health check
   why: A healthy process can serve an old build. Check the output that the publish step actually copied.
   success: The revised artifact identifies checkout build 42 at 7a89b98. A separate check of the public URL is still needed.
-  next: Generate the artifact check with dv init --file dist/release.json. Set GIT_SHA from the trusted pipeline revision, then use dv verify after the build.
+  next: Save your build manifest as report.json. In a copy of checks.yaml set service, build ID and SHA from your trusted release request. If the file contains only a SHA, use dv init --file dist/release.json to preview a simpler check.
   exit: 4
 
 - id: aws
@@ -23,7 +23,7 @@
   other: Approve the resize as planned
   why: The request only covered capacity. The new public endpoint needs separate consideration and the default gate denies this change.
   success: The revised plan keeps 120 GiB and preserves the private endpoint. The decision covers this plan only.
-  next: Review a saved plan with dv gate --plan plan.json. Check the configured AWS account, region and resource separately with a read-only identity.
+  next: Export the saved Terraform or OpenTofu plan as plan.json. Review AWS resource changes before applying. Use an authorized read profile and explicit region for a separate live check.
   exit: 2
 
 - id: azure
@@ -37,7 +37,7 @@
   other: Rely on unguessable file names
   why: A file name can leak through logs or shared links. Restrict access at the container instead.
   success: The revised plan sets container_access_type to private. A separate check is needed to establish live access.
-  next: Run dv gate on Terraform or OpenTofu plan JSON. Verify the deployed application with an authorized HTTP check or a reviewed Azure CLI probe.
+  next: Export the saved Terraform or OpenTofu plan as plan.json. Confirm the target subscription. After deployment use an authorized HTTP check or a reviewed Azure CLI query for live evidence.
   exit: 2
 
 - id: gcp
@@ -51,7 +51,7 @@
   other: Accept the bigger instance as recovery
   why: Additional CPU capacity cannot recover lost data. Keep the requested resize and restore the backup setting.
   success: The revised plan retains the larger tier and keeps automated backups enabled.
-  next: Use dv gate before apply. Afterward use gcp_resource with an explicit project to check the instance settings through gcloud.
+  next: Export the saved Terraform or OpenTofu plan as plan.json. Check backup settings in the plan. After deployment use gcp_resource with an explicit project for a live read.
   exit: 3
 
 - id: kubernetes
@@ -65,7 +65,7 @@
   other: Check only the ready replica count
   why: Ready replicas can still run with excessive permissions. Review the security context in the proposed manifests.
   success: The revised manifest keeps version 1.4.1 with privileged set to false. The gate compared local YAML. No cluster was changed.
-  next: Compare rendered Helm or Kustomize output with a trusted current snapshot. Use k8s_resource with rolled_out and an expected image for the live check.
+  next: Save the proposed Helm or Kustomize output in rendered.yaml and current cluster objects in current.yaml. Check the namespace and time of collection. Verify the live rollout and image separately with k8s_resource.
   exit: 3
 
 - id: sre
@@ -79,7 +79,7 @@
   other: Close on one successful request
   why: One fast response says little about the slowest requests. Check the same route, duration, volume and error budget after remediation.
   success: The second sample reports p95 of 380 ms across 1,200 requests with one error. The five-minute sample meets the stated thresholds.
-  next: Have your metrics system calculate the percentile. Check its trusted, current export with file.json and use http.max_latency for a separate single-request budget.
+  next: Export a representative window as report.json with the route, duration, volume, p95 and error count. Update the budget in your copy of checks.yaml. Your monitoring system calculates p95.
   exit: 4
 
 - id: security
@@ -93,7 +93,7 @@
   other: Rename the policy read-only
   why: A policy name has no effect on the permissions in its statements. Review the grant itself.
   success: The revised sample limits the grant to GetObject on the example catalog prefix. Other policies and live effective permissions remain outside this check.
-  next: Gate the exact plan and include any scanner reports with --sarif. Protect the policy ref and the approval digest in CI.
+  next: Export the proposed permission changes in plan.json from your saved infrastructure plan. To include a scanner report, append --sarif findings.sarif. Keep the policy and approval digest under CI control.
   exit: 2
 
 - id: qa
@@ -107,7 +107,7 @@
   other: Check that the coupon appears
   why: An echoed coupon only proves that the response mentions the code. A regression can still charge the original price.
   success: The corrected sample charges 9,000 cents for the same input. Other discounts and baskets need their own tests.
-  next: Save a representative response and pin a stable value with dv diff --pin /total_cents. For ranges, use a JSON assertion in a checks file.
+  next: Save the test result as report.json. Set the expected status, coupon and amounts for that exact basket in your copy of checks.yaml. Keep the currency and units consistent.
   exit: 4
 
 - id: data
@@ -121,7 +121,7 @@
   other: Lower the target to 497
   why: Matching the threshold to the observed count hides missing records. Keep the source total and check for duplicates after recovery.
   success: The sample now accounts for all 500 rows with zero rejects and zero duplicate keys. Counts alone cannot establish that every value is correct.
-  next: Collect counts from both sides using read-only queries. Bind both to the same batch ID and include a content fingerprint when equality matters.
+  next: Collect source, loaded, rejected and duplicate counts in report.json. Set the batch ID and expected totals from the source manifest in your copy of checks.yaml. Add a content digest when row identity matters.
   exit: 4
 
 - id: backup
@@ -135,7 +135,7 @@
   other: Accept the checksum alone
   why: Matching bytes can still contain an incomplete backup. Check the result of an isolated restore before marking it usable.
   success: The new restore report shows completion, twelve tables and 4,800 rows. The demo checks a report and performs no database operation.
-  next: Have a separate restore rehearsal produce a report. Use newer_than_start on a new artifact and compare the backup identifier with the intended run.
+  next: Save the results of an isolated restore rehearsal in report.json. Set the intended backup ID, table and row counts in your copy of checks.yaml. The verifier only reads the report.
   exit: 4
 
 - id: agents
@@ -149,7 +149,7 @@
   other: Accept any comment from the bot
   why: A real comment can still describe an old revision. Bind the review evidence to the current head commit.
   success: The sample now includes a published review of 7a89b98. This checks the revision and author, not the quality of the review.
-  next: Get the latest review metadata from an independent reader. Use github_comment for author, text and time, or a trusted JSON export for the exact reviewed commit.
+  next: Export trusted review metadata as report.json. In a copy of checks.yaml set the expected pull request, revision and reviewer. Check again if another commit lands.
   exit: 4
 
 - id: release
@@ -163,7 +163,7 @@
   other: Announce as soon as green checks appear
   why: The readiness counts describe the new replicas. The rollout still has an old replica draining.
   success: The updated sample shows the expected revisions, healthy counts and zero pending or draining replicas. Check the public endpoint before announcing.
-  next: Ask for a current service inventory and customer-facing result. For a full inventory with image digests, see the 18-service fleet replay in the handbook.
+  next: Get a fresh service snapshot as report.json. Set the expected release, service names, revisions and replica counts in your copy of checks.yaml. Check the customer route before announcing.
   exit: 4
 
 - id: audit
@@ -177,7 +177,7 @@
   other: Accept the edited success label
   why: The modified statement no longer matches the signature. Recover the original receipt and check it using an independently trusted key.
   success: The original signature is valid. Its recorded outcome is silent_failure. The release failed and must remain on hold.
-  next: Use dv receipt verify with the public key from your own trusted channel. Inspect the outcome with dv receipt show. The included public key is for practice only.
+  next: Save a signed receipt as receipt.json and set DEPLOYVOUCH_PUBLIC_KEY from a trusted independent source. After the signature passes, read the recorded outcome with dv receipt show receipt.json.
   exit: 1
 
 - id: api
@@ -191,5 +191,5 @@
   other: Accept any successful HTTP response
   why: An HTTP status cannot tell a client whether it can calculate with the price or whether the total is correct.
   success: The price is numeric again and the pinned total is 90. The order ID can still change.
-  next: Run dv help api for capture and comparison examples. Choose a representative baseline and pin only the values that must stay fixed for that input.
+  next: Save two comparable JSON responses as expected.json and candidate.json. Replace /total with the field you need to keep stable. Omit --pin /total for a structural comparison.
   exit: 4

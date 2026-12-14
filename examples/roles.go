@@ -46,9 +46,10 @@ type Step struct {
 
 type Lesson struct {
 	Scenario
-	First  Step              `json:"first"`
-	Second Step              `json:"second"`
-	Files  map[string][]byte `json:"-"`
+	Project string            `json:"project"`
+	First   Step              `json:"first"`
+	Second  Step              `json:"second"`
+	Files   map[string][]byte `json:"-"`
 }
 
 func Catalog() ([]Scenario, error) {
@@ -94,6 +95,19 @@ func (s Scenario) Run() (Lesson, error) {
 	}
 	if s.Exit == 0 || l.First.Code != s.Exit || l.Second.Code != 0 {
 		return Lesson{}, fmt.Errorf("%s example expected exits %d and 0, got %d and %d", s.ID, s.Exit, l.First.Code, l.Second.Code)
+	}
+	// Commands for the reader's own files stay separate from the sample run.
+	switch s.Kind {
+	case "plan":
+		l.Project = "dv gate --plan plan.json --receipts -"
+	case "manifests":
+		l.Project = "dv gate --manifests rendered.yaml --live current.yaml --receipts -"
+	case "file":
+		l.Project = "EVIDENCE_FILE=report.json dv verify --checks checks.yaml --receipts -"
+	case "contract":
+		l.Project = "dv diff --pin /total expected.json candidate.json"
+	case "receipt":
+		l.Project = `dv receipt verify --public-key "$DEPLOYVOUCH_PUBLIC_KEY" receipt.json`
 	}
 	return l, nil
 }

@@ -82,10 +82,12 @@ The first result is intentional. These examples use a POSIX shell.
 
 %s
 
+    %s
+
 The files are synthetic. A passing example says nothing about your current production environment.
 `, l.Title, l.Role, l.Situation, strings.ReplaceAll(l.Evidence, "\n", "\n    "),
 		l.First.Command, l.First.Outcome, l.First.Code, l.First.Detail,
-		l.Fix, l.Why, l.Second.Command, l.Second.Outcome, l.Second.Code, l.Success, l.Next)
+		l.Fix, l.Why, l.Second.Command, l.Second.Outcome, l.Second.Code, l.Success, l.Next, l.Project)
 }
 
 // Each export contains the exact inputs checked above, plus a standalone guide.

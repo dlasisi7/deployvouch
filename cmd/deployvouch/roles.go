@@ -22,7 +22,11 @@ func roleHelp(name string, out io.Writer) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	fmt.Fprintf(out, "%s\n\n%s\n%s\n\nTry it locally\n  dv demo %s\n  dv demo %s --out %s-example\n  cd %s-example\n\nFirst check (expected exit %d)\n  %s\n\nAfter the change (expected exit 0)\n  %s\n\n%s\n\n%s\n", l.Role, l.Title, l.Situation, l.ID, l.ID, l.ID, l.ID, l.First.Code, l.First.Command, l.Second.Command, l.Success, l.Next)
+	fmt.Fprintf(out, "%s\n\n%s\n%s\n", l.Role, l.Title, l.Situation)
+	fmt.Fprintf(out, "\nTry it locally\n  dv demo %s\n  dv demo %s --out %s-example\n  cd %s-example\n", l.ID, l.ID, l.ID, l.ID)
+	fmt.Fprintf(out, "\nFirst check (expected exit %d)\n  %s\n", l.First.Code, l.First.Command)
+	fmt.Fprintf(out, "\nAfter the change (expected exit 0)\n  %s\n\n%s\n", l.Second.Command, l.Success)
+	fmt.Fprintf(out, "\nUse your own files\n%s\n  %s\n", l.Next, l.Project)
 	return true, nil
 }
 

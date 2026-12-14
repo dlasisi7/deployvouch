@@ -28,9 +28,9 @@
 #practice-choices{margin-top:18px}
 #practice-buttons{gap:8px;margin-top:7px}
 #practice-lesson{margin:16px 0 0;background:var(--panel);border-radius:5px;border-left:3px solid var(--accent);font-size:15px;padding:13px 15px;overflow-wrap:anywhere}
-#practice-how{margin-top:13px;color:var(--muted);font-size:14px}
-#practice-how summary{cursor:pointer;color:var(--blue);padding:10px 0}
-#practice-how p{max-width:780px}
+#practice-how,#practice-own{margin-top:13px;color:var(--muted);font-size:14px}
+#practice-how summary,#practice-own summary{cursor:pointer;color:var(--blue);padding:10px 0}
+#practice-how p,#practice-own p{max-width:780px}
 .practice-links{margin-top:8px;gap:16px;font-size:14px}
 @media(max-width:860px){
   #practice{padding:32px 0}

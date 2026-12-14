@@ -95,6 +95,8 @@
     el('first').textContent = row.first.command;
     el('second').textContent = row.second.command;
     el('next-step').textContent = row.next;
+    el('project').textContent = row.project;
+    el('own').open = false;
     el('how').open = false;
     el('permalink').href = '#practice-' + row.id;
     el('permalink').textContent = 'Copy example link';
