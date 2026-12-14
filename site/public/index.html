@@ -162,7 +162,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 #docs .sub{max-width:730px;margin-bottom:18px}
 .docs-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .docs-head label,#guide-body summary{font-weight:600}
-.docs-head select{border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;font-size:16px;max-width:100%;background:var(--panel);color:var(--ink)}
+.docs-head select{border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;font-size:16px;max-width:100%;background-color:var(--panel);color:var(--ink)}
 #guide-body{color:var(--muted);overflow-wrap:anywhere}
 #guide-body p{max-width:840px}
 #guide-body summary{cursor:pointer;color:var(--blue);padding:7px 0}
@@ -174,6 +174,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 </style>
 <link rel="stylesheet" href="simulator.css">
 <link rel="stylesheet" href="api-check.css">
+<link rel="stylesheet" href="practice.css">
 </head>
 <body>
 <div class="wrap">
@@ -184,10 +185,10 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
 
   <div class="hero">
     <div>
-      <span class="eyebrow"><i></i>Open source · for developers and release teams</span>
+      <span class="eyebrow"><i></i>Open source · from code review to production</span>
       <h1>Your pipeline said it succeeded. <em>Did it?</em></h1>
-      <p class="lede">Catch a checkout bug even when both requests return 200. Check your API before you merge, then verify the release your customers actually get. Start with two examples right here in your browser.</p>
-      <div class="cta"><a class="btn primary" href="#simulate">Try the simulator</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
+      <p class="lede">Check an API change, review a cloud plan or prove which release customers got. Try a real-world decision right here with sample data. No account or setup needed.</p>
+      <div class="cta"><a class="btn primary" href="#practice">Try it by role →</a><a class="btn" href="#simulate">Try the simulator</a><a class="btn" href="#api-check">Check an API change</a><a class="btn" href="#install">Install the CLI</a></div>
       <div class="facts"><span>Terraform, OpenTofu and Kubernetes YAML</span><span>AWS, GCP, Azure and Kubernetes</span><span>No account, no upload</span><span>Apache 2.0</span></div>
     </div>
     <div class="term" aria-label="Example run">
@@ -195,6 +196,63 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <pre id="demo"></pre>
     </div>
   </div>
+
+  <section id="practice" aria-labelledby="practice-title">
+    <div class="kicker">Hands-on guides · offline examples</div>
+    <h2 id="practice-title">What do you work on?</h2>
+    <p class="sub">Choose your role, investigate a problem and decide what to change. Each example includes the files and commands to run it yourself.</p>
+    <div class="practice-picker">
+      <label for="practice-role">Choose a role</label>
+      <select id="practice-role" disabled><option>Loading examples…</option></select>
+      <span id="practice-count"></span>
+      <button class="btn" id="practice-next" type="button" disabled>Next example →</button>
+    </div>
+    <p id="practice-problem" role="alert" hidden>Examples could not load. <button class="btn" id="practice-retry" type="button">Try again</button></p>
+    <noscript>Use the command <code>dv demo list</code> in the development CLI to find the examples.</noscript>
+    <div id="practice-case" hidden>
+      <h3 id="practice-question"></h3>
+      <p id="practice-story"></p>
+      <div class="play practice-panels">
+        <div class="code practice-input">
+          <div class="bar"><span id="practice-source">Sample evidence</span><span id="practice-type"></span></div>
+          <pre id="practice-evidence" class="softwrap"></pre>
+          <div class="practice-input-actions"><button class="btn primary" id="practice-run" type="button">Check the evidence →</button></div>
+        </div>
+        <div id="practice-report" class="code" data-state="ready">
+          <div class="bar"><span>Example result</span><span id="practice-badge"></span></div>
+          <div class="practice-body" role="status" aria-live="polite" aria-atomic="true">
+            <h4 id="practice-verdict" tabindex="-1"></h4>
+            <p id="practice-detail"></p>
+          </div>
+        </div>
+      </div>
+      <div id="practice-choices" role="group" aria-label="Choose what to change" hidden>
+        <b>What would you do next?</b>
+        <div id="practice-buttons"></div>
+      </div>
+      <p id="practice-lesson" hidden></p>
+      <details id="practice-how">
+        <summary>Run this example in your terminal</summary>
+        <p>Use the development CLI that lists <code>dv demo list</code> in its help. The demo checks both samples. The first failure is intentional.</p>
+        <div class="code"><div class="bar"><span>Terminal</span><button type="button" class="copy" aria-label="Copy demo command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-cli"></pre>
+        </div>
+        <p>For the individual checks, unzip the example and open a terminal inside its folder. Run each command separately in a POSIX shell.</p>
+        <div class="code"><div class="bar"><span id="practice-first-label">First check</span><button type="button" class="copy" aria-label="Copy first check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-first"></pre>
+        </div>
+        <div class="code"><div class="bar"><span>Second check · exit 0</span><button type="button" class="copy" aria-label="Copy second check" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
+          <pre class="softwrap" id="practice-second"></pre>
+        </div>
+        <p id="practice-next-step"></p>
+      </details>
+      <div class="practice-links">
+        <a class="btn" id="practice-download" download>Download example ZIP ↓</a>
+        <a id="practice-permalink">Link to this example</a>
+      </div>
+      <p class="note">These results come from running DeployVouch on sample files. The walkthrough never contacts your infrastructure.</p>
+    </div>
+  </section>
 
   <section id="simulate" aria-labelledby="sim-title">
     <div class="kicker">Interactive demo · checkout-api / production</div>
@@ -378,7 +436,7 @@ dv verify --service checkout-api</pre></div>
   <section id="docs" aria-labelledby="docs-title">
     <div class="kicker">Documentation · CLI reference</div>
     <h2 id="docs-title">What do you want to check?</h2>
-    <p class="sub">Choose a task for examples and flags from the command handbook. Run <code>dv help</code> in your terminal to see what your installed version supports.</p>
+    <p class="sub">Choose a command or <a href="#practice">start with your role</a>. Run <code>dv help</code> in your terminal to see what your installed version supports.</p>
     <div class="docs-head">
       <label for="guide-task">Find a command</label>
       <select id="guide-task">
@@ -509,6 +567,7 @@ claude plugin install deployvouch@deployvouch</pre></div>
 <script src="simulator.js"></script>
 <script src="api-check.js"></script>
 <script src="command-guide.js"></script>
+<script src="practice.js"></script>
 <script src="visit.js" defer></script>
 </body>
 </html>

@@ -28,6 +28,7 @@ type Scenario struct {
 	Title     string `json:"title"`
 	Situation string `json:"situation"`
 	Evidence  string `json:"evidence"`
+	Revised   string `json:"revised"`
 	Fix       string `json:"fix"`
 	Other     string `json:"other"`
 	Why       string `json:"why"`

@@ -1,4 +1,5 @@
 - id: devops
+  revised: "Build 42 · checkout\nExpected  7a89b98\nPackaged  7a89b98"
   role: DevOps and CI/CD
   kind: file
   title: Did the build publish the right commit?
@@ -12,6 +13,7 @@
   exit: 4
 
 - id: aws
+  revised: "aws_db_instance.orders\nallocated_storage    100 → 120\npublicly_accessible  false → false"
   role: Cloud engineering · AWS
   kind: plan
   title: Why would a storage resize expose a database?
@@ -25,6 +27,7 @@
   exit: 2
 
 - id: azure
+  revised: "azurerm_storage_container.exports\nExpected  private\nProposed  private"
   role: Cloud engineering · Azure
   kind: plan
   title: Are customer exports private?
@@ -38,6 +41,7 @@
   exit: 2
 
 - id: gcp
+  revised: "google_sql_database_instance.orders\nCPU tier  2 → 4\nAutomated backups  true → true"
   role: Cloud engineering · Google Cloud
   kind: plan
   title: Will automated backups survive a resize?
@@ -51,6 +55,7 @@
   exit: 3
 
 - id: kubernetes
+  revised: "shop / catalog\nImage       1.4.0 → 1.4.1\nPrivileged  false → false"
   role: Platform and Kubernetes
   kind: manifests
   title: Does a patch release need extra privileges?
@@ -64,6 +69,7 @@
   exit: 3
 
 - id: sre
+  revised: "GET /jobs · 5 minutes\n1,200 requests · 1 error\np95  380 ms   budget  500 ms"
   role: Site reliability and on-call
   kind: file
   title: Can the incident close if the service returns 200?
@@ -77,6 +83,7 @@
   exit: 4
 
 - id: security
+  revised: "aws_iam_policy.catalog_reader\nAction    s3:GetObject\nResource  example-catalog/public/*"
   role: Security and infrastructure review
   kind: plan
   title: What can this catalog reader actually do?
@@ -90,6 +97,7 @@
   exit: 2
 
 - id: qa
+  revised: "SAVE10 · status 200\nExpected  9,000 cents\nActual    9,000 cents"
   role: QA and test engineering
   kind: file
   title: Did the coupon actually apply?
@@ -103,6 +111,7 @@
   exit: 4
 
 - id: data
+  revised: "Batch  orders-42\nSource  500   Loaded  500\nRejected  0   Duplicate keys  0"
   role: Data engineering and analytics
   kind: file
   title: Did every order arrive?
@@ -116,6 +125,7 @@
   exit: 4
 
 - id: backup
+  revised: "Backup  nightly-42   Checksum  OK\nRestored tables  12 / 12\nRestored rows    4,800 / 4,800"
   role: Systems administration and databases
   kind: file
   title: Can we restore last night’s backup?
@@ -129,6 +139,7 @@
   exit: 4
 
 - id: agents
+  revised: "PR 42 · review-bot\nLatest commit   7a89b98\nReviewed commit 7a89b98"
   role: AI agents and automation
   kind: file
   title: Did the agent review the latest code?
@@ -142,6 +153,7 @@
   exit: 4
 
 - id: release
+  revised: "Release  shop-42\nWeb       r12   2 healthy\nCheckout  r38   3 healthy · 0 draining"
   role: Release managers and team leads
   kind: file
   title: Are we ready to announce the release?
@@ -155,6 +167,7 @@
   exit: 4
 
 - id: audit
+  revised: "Original receipt  authenticated\nRecorded outcome  silent_failure\nRelease decision  hold"
   role: Audit and evidence review
   kind: receipt
   title: Can you trust a screenshot of a passing job?
@@ -168,6 +181,7 @@
   exit: 1
 
 - id: api
+  revised: "HTTP 200 → HTTP 200\nprice  100 → 100\ntotal   90 → 90"
   role: Application and API development
   kind: contract
   title: Will this API change break checkout?

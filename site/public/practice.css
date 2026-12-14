@@ -1,0 +1,47 @@
+#practice{border-top:1px solid var(--line)}
+#practice [hidden]{display:none}
+#practice :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+#practice .sub{max-width:735px;margin-bottom:20px}
+.practice-picker,.practice-links,#practice-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.practice-picker{padding-bottom:20px;border-bottom:1px solid var(--line)}
+.practice-picker label,#practice-how summary{font-size:14px;font-weight:600}
+#practice-role{width:min(420px,100%);font:inherit;font-size:16px;min-width:0;max-width:100%;padding:11px 12px;border-radius:10px;color:var(--ink);border:1px solid var(--line);background-color:var(--panel);cursor:pointer}
+#practice-count{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#practice-question{font-size:clamp(19px,2.2vw,23px);letter-spacing:-.4px;line-height:1.3;margin:22px 0 6px}
+#practice-story{max-width:840px;color:var(--muted);margin:0 0 18px}
+.practice-panels{align-items:stretch;scroll-margin-top:78px}
+#practice-report{scroll-margin-top:78px}
+.practice-panels .code{margin:0;display:flex;flex-direction:column}
+.practice-panels .bar{min-height:47px;color:#b4c4df}
+#practice-type,#practice-badge{font-size:12px;margin-right:8px}
+#practice-evidence{padding:18px 20px;color:#dae8ff;flex:1;font-size:14px}
+.practice-input-actions{padding:0 20px 18px}
+#practice-run{width:100%}
+#practice-report{--signal:#a4c3ff}
+#practice-report[data-state=alert]{--signal:#ffa4b1}
+#practice-report[data-state=review]{--signal:#ffd283}
+#practice-report[data-state=passed]{--signal:#65ebd6}
+#practice-badge{border-radius:7px;padding:3px 9px;color:var(--signal);background:color-mix(in srgb,var(--signal) 8%,transparent);border:1px solid color-mix(in srgb,var(--signal) 30%,transparent)}
+.practice-body{background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--signal) 14%,transparent),transparent 76%);padding:20px;flex:1}
+#practice-verdict{font-size:19px;letter-spacing:-.25px;color:var(--signal);margin:0;line-height:1.3;scroll-margin-top:135px}
+#practice-detail{color:#c2d1eb;margin:9px 0 0;line-height:1.55;font-size:15px;overflow-wrap:anywhere}
+#practice-choices{margin-top:18px}
+#practice-buttons{gap:8px;margin-top:7px}
+#practice-lesson{margin:16px 0 0;background:var(--panel);border-radius:5px;border-left:3px solid var(--accent);font-size:15px;padding:13px 15px;overflow-wrap:anywhere}
+#practice-how{margin-top:13px;color:var(--muted);font-size:14px}
+#practice-how summary{cursor:pointer;color:var(--blue);padding:10px 0}
+#practice-how p{max-width:780px}
+.practice-links{margin-top:8px;gap:16px;font-size:14px}
+@media(max-width:860px){
+  #practice{padding:32px 0}
+  .practice-picker{display:grid;grid-template-columns:1fr auto;gap:8px}
+  .practice-picker label,.practice-picker select{grid-column:1/-1}
+  #practice-count{margin-left:0}
+  #practice-role,#practice-buttons .btn{width:100%}
+  #practice-role{padding:10px 7px}
+  #practice-next{padding:8px 11px}
+  #practice-evidence{padding:15px;font-size:13px}
+  .practice-input-actions{padding:0 15px 15px}
+  .practice-body{padding:15px}
+  #practice-type{font-size:11px}
+}

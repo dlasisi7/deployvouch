@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/dlasisi7/deployvouch/examples"
 )
@@ -37,7 +38,7 @@ func roleDemo(args []string, out io.Writer) error {
 	if len(args) > 1 && len(entries) != 1 {
 		return errors.New("choose a single example to export. Run dv demo list")
 	}
-	if args[0] == "list" || args[0] == "roles" {
+	if strings.EqualFold(args[0], "list") || strings.EqualFold(args[0], "roles") {
 		examples.List(out, entries)
 		return nil
 	}
