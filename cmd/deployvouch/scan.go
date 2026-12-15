@@ -64,7 +64,7 @@ func cmdScan(args []string, stdout io.Writer, scan scanFunc) int {
 		}
 		fmt.Fprintln(stdout, "Decision:", outcome)
 	}
-	if err := writeReceipt(*dir, key, "scan", string(outcome), result, subjects...); err != nil {
+	if _, err := writeReceipt(*dir, key, "scan", string(outcome), result, subjects...); err != nil {
 		return fail(err)
 	}
 	return code
