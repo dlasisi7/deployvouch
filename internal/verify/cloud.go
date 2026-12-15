@@ -132,6 +132,7 @@ func (t *TerraformAppliedCheck) check() (string, error) {
 		return "", fmt.Errorf("%s is not the approved plan (sha256 %s, expected %s)", t.Plan, short(sha), short(want))
 	}
 	var plan tfjson.Plan
+	plan.UseJSONNumber(true)
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		return "", fmt.Errorf("%s is not a Terraform JSON plan: %w", t.Plan, err)
 	}
@@ -151,6 +152,7 @@ func (t *TerraformAppliedCheck) check() (string, error) {
 		return "", errors.New("state is a plan, not state: run `terraform show -json` with no plan file, after the apply")
 	}
 	var state tfjson.State
+	state.UseJSONNumber(true)
 	if err := json.Unmarshal(stateRaw, &state); err != nil {
 		return "", fmt.Errorf("the state is not `terraform show -json` output: %w", err)
 	}
