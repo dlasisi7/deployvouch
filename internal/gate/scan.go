@@ -58,7 +58,13 @@ func scanWith(ctx context.Context, dir string, run runner) ([]ScanReport, error)
 			"--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only",
 			"--tmpfs", "/tmp:rw,noexec,nosuid,size=256m", "--env", "HOME=/tmp",
 			"--env", "PYTHONHASHSEED=0", "--env", "CHECKOV_PARALLELIZATION_TYPE=none",
-			"--mount", "type=bind,src=" + path + ",dst=/work,readonly", t.image}
+			"--mount", "type=bind,src=" + path + ",dst=/work,readonly"}
+		// A capability-free root process can't read a private checkout owned
+		// by the runner. Keep the calling user's access on Unix hosts.
+		if uid, gid := os.Getuid(), os.Getgid(); uid >= 0 && gid >= 0 {
+			args = append(args, "--user", fmt.Sprintf("%d:%d", uid, gid))
+		}
+		args = append(args, t.image)
 		raw, log, code, err := run(ctx, append(args, t.args...))
 		if err != nil {
 			return nil, fmt.Errorf("%s could not run: %w", t.name, err)

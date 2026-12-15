@@ -4,21 +4,67 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
+  packages: write
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-go@v5
-        with: { go-version: "1.22" }
+        with: { go-version: "1.27.5" }
       - run: go test ./...
-      - uses: goreleaser/goreleaser-action@v6
+      - name: Build all CLI packages without publishing
+        uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --skip=publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify release archives and scan every executable
+        run: |
+          (cd dist && sha256sum -c checksums.txt)
+          scripts/check-packages.sh archives dist
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and verify both distribution images before publishing
+        run: |
+          for arch in amd64 arm64; do
+            tag="ghcr.io/dlasisi7/deployvouch:$GITHUB_REF_NAME-$arch"
+            docker buildx build --platform "linux/$arch" --load -t "$tag" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.description=A gate before infrastructure changes, and proof after." \
+              --label "org.opencontainers.image.licenses=Apache-2.0" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --build-arg VERSION="$GITHUB_REF_NAME" .
+            test "$(docker run --rm --platform "linux/$arch" "$tag" version)" = "deployvouch ${GITHUB_REF_NAME#v}"
+            docker run --rm --platform "linux/$arch" --entrypoint kubectl "$tag" version --client -o json |
+              jq -e --arg platform "linux/$arch" '.clientVersion | .gitVersion == "v1.37.4+deployvouch" and .platform == $platform'
+            scripts/check-packages.sh image "$tag"
+          done
+      - name: Publish the scanned archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes=(--generate-notes)
+          if [[ -s dist/CHANGELOG.md ]]; then notes=(--notes-file dist/CHANGELOG.md); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" "${notes[@]}" \
+            dist/checksums.txt dist/deployvouch_*.tar.gz dist/deployvouch_*.zip
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the same images that passed verification
+        run: |
+          image=ghcr.io/dlasisi7/deployvouch
+          sources=()
+          for arch in amd64 arm64; do
+            tag="$image:$GITHUB_REF_NAME-$arch"
+            docker push "$tag"
+            sources+=("$(docker inspect --format '{{index .RepoDigests 0}}' "$tag")")
+          done
+          docker buildx imagetools create -t "$image:$GITHUB_REF_NAME" -t "$image:latest" "${sources[@]}"
       - name: Update the Homebrew tap
         env:
           TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
@@ -38,30 +84,3 @@ jobs:
           git add Formula/deployvouch.rb
           git diff --cached --quiet || git commit -m "deployvouch $version"
           git push
-  image:
-    # Only after the binaries are published, so the image never runs ahead of the release.
-    needs: release
-    runs-on: ubuntu-latest
-    permissions: { contents: read, packages: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ github.ref_name }}
-          push: true
-          tags: |
-            ghcr.io/dlasisi7/deployvouch:${{ github.ref_name }}
-            ghcr.io/dlasisi7/deployvouch:latest
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.description=A gate before infrastructure changes, and proof after.
-            org.opencontainers.image.licenses=Apache-2.0
