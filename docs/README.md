@@ -58,4 +58,4 @@ Start with the question you need to answer. Each guide works on its own. The exa
 - [Count real runs and mismatches locally](cli.md#dv-usage) — `dv usage` and one-time opt-in sharing
 - [Environment variables](cli.md#environment-variables) · [Exit codes](cli.md#exit-codes) · [Installation choices](../README.md#install)
 
-**Version matters.** This handbook follows the source in this checkout. API commands and role examples require v0.11.0 or later. [Install the CLI](../README.md#install) or [try a browser example](https://deployvouch.com/#practice). [Build from this checkout](quickstart.md#use-the-matching-cli) if the installed release lacks them. For a released build, read the docs at the matching Git tag.
+**Version matters.** This handbook follows the source in this checkout. API commands and role examples require v0.11.0 or later. Use v0.12.0 or later for `dv scan`, `dv gate --scan` and `dv usage`. [Install the CLI](../README.md#install) or [try a browser example](https://deployvouch.com/#practice). [Build from this checkout](quickstart.md#use-the-matching-cli) if the installed release lacks them. For a released build, read the docs at the matching Git tag.
