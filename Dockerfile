@@ -28,5 +28,9 @@ COPY --from=kubectl /kubectl /usr/local/bin/kubectl
 RUN ln -s deployvouch /usr/local/bin/dv
 USER deployvouch
 WORKDIR /work
+# CI runners may keep this image alive between commands. Check the installed clients
+# and trust store without touching the checkout, cluster or external services.
+HEALTHCHECK --interval=60s --timeout=5s --retries=3 \
+    CMD test -s /etc/ssl/certs/ca-certificates.crt && dv version && kubectl version --client
 ENTRYPOINT ["deployvouch"]
 CMD ["help"]

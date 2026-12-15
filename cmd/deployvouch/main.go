@@ -24,7 +24,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.11.0"
+var version = "0.12.0"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -46,8 +46,10 @@ Start with a task
   Check your own JSON or endpoint     dv help api
   Spot a stale release after HTTP 200 dv demo
   Review infrastructure changes       dv help gate
+  Run Checkov and Trivy              dv scan ./infra
   Check a job or an agent's output    dv help run
   Review past checks                  dv history
+  Count local runs without sharing    dv usage
   Look up examples and flags          dv help COMMAND
   Understand settings and results     dv help env  /  dv help exits
 
@@ -60,8 +62,10 @@ Usage:
   deployvouch doctor [--checks FILE]
   deployvouch history|export|dashboard [--public-key KEY] [--project NAME] [--service NAME] [files or directories...]
   deployvouch compare BEFORE AFTER
+  deployvouch usage [--source project|trial|internal] [--share] [--format text|json] [files or directories...]
   deployvouch notify --format slack|teams [BEFORE] AFTER
-  deployvouch gate    --plan plan.json [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
+  deployvouch scan    [--format text|json] DIR
+  deployvouch gate    --plan plan.json [--scan DIR] [--sarif checkov.sarif]... [--policy deployvouch.yaml] [--policy-ref origin/main] [--format text|markdown|json] [--report report.md]
                       [--approve-as NAME --write-approval approval.env] [--approved-by NAME --approved-plan SHA256]
   deployvouch gate    --manifests app.yaml [--previous last.yaml] [--live live.json] [--context CTX] [--namespace NS]   (Kubernetes YAML)
   deployvouch run     --checks checks.yaml -- <command> [args...]
@@ -83,6 +87,9 @@ DEPLOYVOUCH_PUBLIC_KEY to verify them, and DEPLOYVOUCH_ACTOR (e.g. agent:deploy-
 `
 
 func main() {
+	if err := isolateSigningKey(); err != nil {
+		os.Exit(fail(err))
+	}
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(exitError)
@@ -106,6 +113,10 @@ func main() {
 	switch os.Args[1] {
 	case "diff", "capture":
 		code = cmdAPI(os.Args[1], os.Args[2:], os.Stdout)
+	case "usage":
+		if err := usageCommand(os.Args[2:], os.Stdout, time.Now(), shareUsage); err != nil && !errors.Is(err, flag.ErrHelp) {
+			code = fail(err)
+		}
 	case "demo", "doctor", "init", "history", "export", "dashboard", "compare", "notify":
 		handler := map[string]func([]string) error{"demo": demo, "doctor": doctor, "init": initChecks}[os.Args[1]]
 		if handler == nil {
@@ -116,6 +127,8 @@ func main() {
 		}
 	case "gate":
 		code = cmdGate(os.Args[2:], os.Stdout)
+	case "scan":
+		code = cmdScan(os.Args[2:], os.Stdout, gate.Scan)
 	case "run":
 		code = cmdRun(os.Args[2:])
 	case "verify":
@@ -208,6 +221,10 @@ func fail(err error) int {
 }
 
 func cmdGate(args []string, stdout io.Writer) int {
+	return gateWithScan(args, stdout, gate.Scan)
+}
+
+func gateWithScan(args []string, stdout io.Writer, scan scanFunc) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	plan := fs.String("plan", "", "the plan as JSON, from terraform show -json tfplan")
 	planName := fs.String("plan-name", "", "name the plan in the receipt (default: the --plan path)")
@@ -222,6 +239,8 @@ func cmdGate(args []string, stdout io.Writer) int {
 	writeApproval := fs.String("write-approval", "", "with --approve-as, write the approval as a dotenv file")
 	outputs := fs.String("outputs", "", "append decision=, plan_sha256= and approval_digest= lines to this file (e.g. $GITHUB_OUTPUT)")
 	var sarifs multi
+	var dirs multi
+	fs.Var(&dirs, "scan", "run Checkov and Trivy on one local infrastructure directory and bind both reports to this decision")
 	fs.Var(&sarifs, "sarif", "also judge findings from another scanner's SARIF output (repeatable)")
 	var k8s k8sInput
 	fs.Var(&k8s.manifests, "manifests", "Kubernetes YAML or JSON to judge instead of a plan: a file, a directory or - (repeatable)")
@@ -236,6 +255,9 @@ func cmdGate(args []string, stdout io.Writer) int {
 	}
 	if *plan != "" && len(k8s.manifests) > 0 {
 		return fail(errors.New("use --plan or --manifests, not both"))
+	}
+	if len(dirs) > 1 || (len(dirs) == 1 && strings.TrimSpace(dirs[0]) == "") || fs.NArg() != 0 {
+		return fail(errors.New("gate accepts named flags and at most one --scan DIR"))
 	}
 	if *plan == "" && len(k8s.manifests) == 0 {
 		return fail(errors.New("gate needs --plan, or --manifests for Kubernetes YAML"))
@@ -305,7 +327,23 @@ func cmdGate(args []string, stdout io.Writer) int {
 		name = *planName
 	}
 	subj := []receipt.Subject{{Name: filepath.ToSlash(name), Digest: map[string]string{"sha256": sha}}}
+	if len(dirs) == 1 {
+		reports, err := scan(dirs[0])
+		if err != nil {
+			return fail(err)
+		}
+		for _, r := range reports {
+			key := "scan:" + r.Tool
+			sum := r.Digest()
+			scans[key] = sum
+			external = append(external, r.Findings...)
+			subj = append(subj, receipt.Subject{Name: key, Digest: map[string]string{"sha256": sum}})
+		}
+	}
 	for _, f := range sarifs {
+		if _, exists := scans[filepath.ToSlash(f)]; exists {
+			return fail(fmt.Errorf("duplicate scanner report name %q", f))
+		}
 		found, sum, err := gate.LoadSARIF(f, pol)
 		if err != nil {
 			return fail(err)
@@ -561,12 +599,14 @@ func cmdReceipt(args []string) int {
 			return fail(err)
 		}
 		pub = k
-	case os.Getenv("DEPLOYVOUCH_SIGNING_KEY") != "":
-		k, err := receipt.ParsePrivateKey(os.Getenv("DEPLOYVOUCH_SIGNING_KEY"))
+	default:
+		k, err := signingKey()
 		if err != nil {
 			return fail(err)
 		}
-		pub = k.Public().(ed25519.PublicKey)
+		if k != nil {
+			pub = k.Public().(ed25519.PublicKey)
+		}
 	}
 	code := exitOK
 	for _, path := range fs.Args() {
@@ -644,9 +684,25 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// signingKey reads DEPLOYVOUCH_SIGNING_KEY. Commands call it first, so a bad key stops them
-// before a job runs rather than after, when the receipt is written.
-func signingKey() (ed25519.PrivateKey, error) {
+// Capture the key once at startup, before configuration expansion or any child
+// process. Only commands that use the key need to report a parsing error.
+var signingKey = signingKeyFromEnv
+
+func isolateSigningKey() error {
+	key, parseErr := signingKeyFromEnv()
+	for _, pair := range os.Environ() {
+		name, _, _ := strings.Cut(pair, "=")
+		if strings.EqualFold(name, "DEPLOYVOUCH_SIGNING_KEY") {
+			if err := os.Unsetenv(name); err != nil {
+				return errors.New("cannot isolate the signing key")
+			}
+		}
+	}
+	signingKey = func() (ed25519.PrivateKey, error) { return key, parseErr }
+	return nil
+}
+
+func signingKeyFromEnv() (ed25519.PrivateKey, error) {
 	k := os.Getenv("DEPLOYVOUCH_SIGNING_KEY")
 	if k == "" {
 		return nil, nil

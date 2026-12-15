@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -23,7 +24,15 @@ function setup(t) {
     method: 'POST', headers: { origin: from, 'content-type': 'application/json' },
     body: JSON.stringify(data),
   }), { DB });
-  return { db, post };
+  const sendUsage = (payload, headers = {}) => {
+    const body = JSON.stringify(payload);
+    return worker.fetch(new Request(origin + '/api/cli-usage', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)), ...headers },
+      body,
+    }), { DB });
+  };
+  return { db, post, sendUsage };
 }
 
 test('waitlist validates the input and keeps the first response', async t => {
@@ -74,4 +83,70 @@ test('activation accepts fixed events and drops referral data', async t => {
     {path:'/events/demo_checked',source:'',referrer:'',country:'',count:2});
   await post('waitlist', {email:'pilot@example.test',pilot:'yes',story:'One service'});
   assert.equal(db.prepare('SELECT story FROM waitlist').get().story, '[pilot] One service');
+});
+
+const day = new Date().toISOString().slice(0, 10);
+const event = { token: '0'.repeat(32), day, kind: 'verify', outcome: 'verified', channel: 'local' };
+const usage = { source: 'project', client: 'a'.repeat(32), events: [event] };
+
+test('the CLI wire example round-trips through the real worker and monthly query', async t => {
+  const { db, sendUsage } = setup(t);
+  const payload = JSON.parse(readFileSync(new URL('../testdata/usage-report.json', import.meta.url), 'utf8'));
+  const token = label => createHmac('sha256', 'test value').update('2026-12/' + label).digest('hex').slice(0, 32);
+  payload.client = token(payload.client);
+  for (const row of payload.events) { row.day = day; row.token = token(row.token); }
+  assert.deepEqual(await (await sendUsage(payload)).json(), { added: 2 });
+  assert.deepEqual(await (await sendUsage(payload)).json(), { added: 0 });
+  const record = db.prepare(readFileSync(new URL('usage-report.sql', import.meta.url), 'utf8')).get();
+  assert.equal(record.mismatches, 1);
+  assert.equal(record.source, 'trial');
+  assert.equal(record.passed, 1);
+  assert.equal(record.local_runs, 1);
+  assert.equal(record.ci_runs, 1);
+  assert.equal(record.reporting_installations, 1);
+});
+
+test('one monthly count per CLI run, separate trials, internal runs and repeat installations', async t => {
+  const { db, sendUsage } = setup(t);
+  const second = { ...event, token: '1'.repeat(32), outcome: 'silent_failure', channel: 'ci' };
+  const report = { ...usage, events: [event, second] };
+  const replies = await Promise.all([sendUsage(report), sendUsage(report)]);
+  assert.deepEqual((await Promise.all(replies.map(async r => (await r.json()).added))).sort(), [0, 2]);
+  assert.equal((await (await sendUsage({ ...report, source: 'trial' })).json()).added, 0);
+  for (const [i, source] of ['trial', 'internal'].entries()) {
+    const row = { ...event, token: String(i+2).repeat(32), kind: 'run', outcome: 'failed', channel: 'agent' };
+    assert.equal((await sendUsage({ ...usage, source, events: [row] })).status, 200);
+  }
+  const get = () => db.prepare(readFileSync(new URL('usage-report.sql', import.meta.url), 'utf8')).all();
+  const rows = get();
+  assert.equal(rows.length, 3);
+  const project = rows.find(r => r.source === 'project');
+  assert.equal(project.reporting_installations, 1);
+  assert.equal(project.installations_on_multiple_days, 0);
+  assert.equal(project.verification_runs, 2);
+  assert.equal(project.passed, 1);
+  assert.equal(project.ci_runs, 1);
+  assert.equal(project.mismatches, 1);
+  assert.equal(rows.find(r => r.source === 'internal').command_failures, 1);
+  db.exec("UPDATE cli_usage SET day = CASE WHEN channel='ci' THEN '2025-11-20' ELSE '2025-11-21' END");
+  assert.equal(get().find(r => r.source === 'project').installations_on_multiple_days, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM visits').get().n, 0);
+  assert.deepEqual(db.prepare('SELECT key FROM attempts').all().map(r => r.key), ['cli-usage']);
+});
+
+test('intake rejects extra fields, invalid batches, browser writes and privacy opt-outs', async t => {
+  const { db, sendUsage } = setup(t);
+  for (const invalid of [
+    null, {}, { ...usage, email: 'private@example.test' }, { ...usage, source: 'custom' }, { ...usage, client: event.token + 'tail' },
+    { ...usage, events: [] }, { ...usage, events: Array(101).fill(event) },
+    ...[{ project: 'private' }, { day: '2024-03-01' }, { day: day.slice(0, 7) + '-00' },
+      { channel: 'developer' }, { token: 'short' }, { kind: 'demo' }, { outcome: 'failed' }, { outcome: 'replay_passed' }]
+      .map(change => ({ ...usage, events: [event, { ...event, ...change }] })),
+  ]) assert.equal((await sendUsage(invalid)).status, 400);
+  for (const h of [{ origin }, { dnt: '1' }, { 'sec-gpc': '1' }]) assert.equal((await sendUsage(usage, h)).status, 403);
+  assert.equal((await sendUsage(usage, { 'content-length': '20001' })).status, 413);
+  assert.equal((await sendUsage(usage, { 'content-type': 'text/html' })).status, 415);
+  db.prepare('INSERT INTO attempts VALUES (?, ?, ?)').run('cli-usage', 600, Date.now());
+  assert.equal((await sendUsage(usage)).status, 429);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM cli_usage').get().n, 0);
 });

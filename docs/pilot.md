@@ -26,3 +26,15 @@ SELECT COUNT(*) AS pilot_requests FROM waitlist WHERE story LIKE '[pilot] %';
 ```
 
 The signup store preserves the first submission for each address. Reconfirm interest before contact. Use the first five confirmed volunteers. Pilot targets remain unmeasured until actual deployments occur.
+
+## Count voluntary CLI reports
+
+The CLI defaults to local results. [Usage and privacy](cli.md#dv-usage) explains how to label a test, a maintainer run or project work. This report supplements a consenting participant's own account of a deployment. It cannot identify a participant.
+
+Apply the additive [schema](../site/schema.sql) to the existing D1 database before enabling the worker route. With the existing authenticated Wrangler CLI, run the read-only [monthly report](../site/usage-report.sql) privately.
+
+```sh
+wrangler d1 execute shipwitness --remote --command "$(cat site/usage-report.sql)" --json
+```
+
+Each row describes one UTC month and one self-reported source. Repeat installations reported runs on two or more distinct days in that month. Do not sum installation counts across sources or months. CI runners can be temporary, one computer may have several users and shared receipts may travel between computers. This public intake does not authenticate reports or independently verify outcomes. Use a participant's dated workflow, signed receipt and follow-up with permission to support an individual adoption claim. Keep private rows and raw reports out of public dashboards.

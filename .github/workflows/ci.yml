@@ -11,6 +11,17 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/deployvouch
+      - name: Checkov and Trivy on the distribution image definition
+        run: |
+          mkdir -p "$RUNNER_TEMP/image-source"
+          cp Dockerfile "$RUNNER_TEMP/image-source/"
+          result="$RUNNER_TEMP/image-checks.json"
+          status=0
+          ./deployvouch scan --format json "$RUNNER_TEMP/image-source" > "$result" || status=$?
+          jq -r '.reports[] | "\(.tool) · \(.checks) checks", (.findings[]? | [.rule, .severity, .address] | @tsv)' "$result"
+          [[ $status == 0 ]]
+          jq -e '([.reports[].tool] == ["Checkov","Trivy"]) and
+            all(.reports[]; .checks > 0 and ((.findings // []) | length == 0))' "$result"
       - name: Check documented commands, examples and local links
         run: python3 scripts/check-docs.py ./deployvouch
       - name: Compare every practice download with the CLI

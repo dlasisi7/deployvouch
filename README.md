@@ -57,7 +57,7 @@ AI agents, pipelines and scripts now make many infrastructure changes. They fail
 
 DeployVouch checks the exact plan before it runs, stops a coding agent from applying one nobody checked, checks the outcome afterwards, and writes an optionally signed, standard-format receipt of each. For Claude Code it is one plugin; see [AI coding agents](#ai-coding-agents).
 
-> Version 0.11.0. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
+> Version 0.12.0. The gate reads Terraform and OpenTofu plans and Kubernetes YAML (kubectl apply, Kustomize and Helm). Its rules cover AWS, GCP, Azure and Kubernetes. Its rules were checked against plans from the real providers and against thousands of plans posted in public pull requests while it was built. The live checks cover AWS, GCP and Kubernetes. The Kubernetes check is tested against a real cluster; the GCP one only against recorded `gcloud` answers so far, so please open an issue if it misreads one.
 
 ![A plan is denied, a Kubernetes deploy exits 0 without rolling out and is caught, the fix passes, and the signed receipts are checked](docs/demo.gif)
 
@@ -255,6 +255,8 @@ That isn't a sandbox. Anything running as the same user on the same machine can 
 
 ## Receipts
 
+Run `dv usage` to see this month's verifications, mismatches, command failures and active days. The report stays on your machine. [Preview or share a selection](docs/cli.md#dv-usage) explains the optional, one-time reporting command, the fields sent and how to keep practice separate from project work.
+
 By default, each gate, run and verification writes a receipt to `.deployvouch/receipts/`. A receipt is an [in-toto Statement](https://github.com/in-toto/attestation) inside a [DSSE](https://github.com/secure-systems-lab/dsse) envelope, optionally signed with Ed25519, so supply-chain tooling that reads attestations can read these.
 
 - **Subjects**: the plan (sha256), the checks file, any scanner results, and the git commit.
@@ -322,6 +324,17 @@ deployvouch gate: REVIEW (create 0, update 2, replace 0, destroy 2)
 ### How it does on real plans
 
 On 19,523 Terraform plans posted in public pull requests, the gate flagged all 1,304 risky changes a script labelled, and none of the 1,036 plans that only changed tags, descriptions or placeholders. [docs/benchmark.md](docs/benchmark.md) has the tables, the limits, and how to rerun it.
+
+### Run Checkov and Trivy
+
+With Docker running, point DeployVouch at the directory containing the Terraform, Kubernetes or Dockerfile changes. Use the first command to inspect the source on its own. Use the second to include both scanners in the plan decision and receipt.
+
+```sh
+dv scan ./infra
+dv gate --plan plan.json --scan ./infra --report review.md
+```
+
+The first run fetches the pinned scanner images. Both tools run offline with the directory mounted read-only. A high or critical Trivy finding blocks the default gate. Checkov findings and skipped rules require review. If either tool fails or reports no checks, the command stops with exit 1. [Scan scope, results and examples](docs/cli.md#dv-scan)
 
 ### Bring your own scanner
 
@@ -463,7 +476,7 @@ The lowest-risk way in is to leave your deploy job alone and add a second job th
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dlasisi7/deployvouch@v0.11.0
+      - uses: dlasisi7/deployvouch@v0.12.0
         with:
           command: verify
           checks: deployvouch.checks.yaml
@@ -476,7 +489,7 @@ This repository does the same for its own site in [.github/workflows/site-check.
 For Kubernetes YAML, set `manifests` instead of `plan`, after a step that gives the job kubectl access to the cluster:
 
 ```yaml
-      - uses: dlasisi7/deployvouch@v0.11.0
+      - uses: dlasisi7/deployvouch@v0.12.0
         with:
           command: gate
           manifests: k8s/

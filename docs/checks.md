@@ -59,6 +59,8 @@ Top-level `project`, `environment`, `owner` and check-level `service` labels use
 
 Use `${NAME}` in supported paths, URLs, headers and expected strings. `$$` escapes a dollar sign in expanded fields. Set values before loading the file. Inside `command.run` the shell handles expansion. Use a trusted value for the expected commit. Reading that value from the endpoint under test would always match.
 
+Starting with v0.12.0, the CLI removes `DEPLOYVOUCH_SIGNING_KEY` from the environment before expanding configuration or starting child processes. The signer retains the private key in memory. Keep the key out of other environment variables, command arguments and files accessible to jobs.
+
 A top-level `withhold: [API_TOKEN]` removes those variables from the wrapped job's environment. DeployVouch also withholds GitHub comment tokens and `DEPLOYVOUCH_` settings except `DEPLOYVOUCH_ACTOR`, `DEPLOYVOUCH_POLICY_REF` and `DEPLOYVOUCH_STARTED_AT`. Verification probes can still use their credentials. A same-user process is a weak isolation boundary. Use a separate protected runner and trusted checks file for untrusted work.
 
 ## JSON assertions

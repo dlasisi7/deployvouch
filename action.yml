@@ -26,6 +26,9 @@ inputs:
   sarif:
     description: SARIF results from another scanner (Checkov, Trivy, KICS) to judge with the plan. One path per line.
     default: ""
+  scan:
+    description: Run Checkov and Trivy against this local directory during gate. Requires Docker.
+    default: ""
   artifact-suffix:
     description: Added to the receipt artifact name. Set it when one job runs the same command twice.
     default: ""
@@ -86,6 +89,7 @@ runs:
         SW_CHECKS: ${{ inputs.checks }}
         SW_RUN: ${{ inputs.run }}
         SW_SARIF: ${{ inputs.sarif }}
+        SW_SCAN: ${{ inputs.scan }}
         SW_MANIFESTS: ${{ inputs.manifests }}
         SW_PREVIOUS: ${{ inputs.previous }}
         SW_NAMESPACE: ${{ inputs.namespace }}
@@ -102,6 +106,10 @@ runs:
       run: |
         set +e
         summary=()
+        if [ -n "$SW_SCAN" ] && [ "$SW_COMMAND" != gate ]; then
+          echo "::error::The scan input requires command gate"
+          exit 1
+        fi
         if [[ "$SW_COMMAND" == run || "$SW_COMMAND" == verify ]]; then
           # Explicit version pins may select a release predating --summary.
           help=$(deployvouch verify --help 2>&1)
@@ -122,8 +130,15 @@ runs:
               [ -n "$SW_NAMESPACE" ] && what+=(--namespace "$SW_NAMESPACE")
               [ -n "$SW_KUBE_CONTEXT" ] && what+=(--context "$SW_KUBE_CONTEXT")
             fi
-            deployvouch gate "${what[@]}" --policy "$SW_POLICY" "${sarif[@]}" --report .deployvouch/gate-report.md --outputs "$GITHUB_OUTPUT"
+            if [ -n "$SW_SCAN" ]; then what+=(--scan "$SW_SCAN"); fi
+            gate_dir=$(mktemp -d "$RUNNER_TEMP/deployvouch-gate.XXXXXXXX") || exit 1
+            deployvouch gate "${what[@]}" --policy "$SW_POLICY" "${sarif[@]}" --report "$gate_dir/report.md" --outputs "$GITHUB_OUTPUT"
             code=$?
+            if [ ! -s "$gate_dir/report.md" ]; then
+              echo "::error::The gate did not produce a fresh report"
+              exit 1
+            fi
+            mkdir -p .deployvouch && cp "$gate_dir/report.md" .deployvouch/gate-report.md || exit 1
             cat .deployvouch/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
             if [ "$SW_COMMENT" = "true" ] && [ -n "$SW_PR" ] && [ -s .deployvouch/gate-report.md ]; then
               # GitHub refuses a comment over 65,536 characters.

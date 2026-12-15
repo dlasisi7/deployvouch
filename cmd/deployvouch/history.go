@@ -66,7 +66,7 @@ func readResult(path string, pub ed25519.PublicKey) (result, error) {
 		if rep.Replay != strings.HasPrefix(p.Outcome, "replay_") {
 			return empty, errors.New("inconsistent replay marker")
 		}
-	case "gate":
+	case "gate", "scan":
 		if p.Outcome != "allow" && p.Outcome != "review" && p.Outcome != "deny" {
 			return empty, errors.New("unknown decision")
 		}
@@ -77,6 +77,15 @@ func readResult(path string, pub ed25519.PublicKey) (result, error) {
 		rep.Finished = p.CreatedAt
 	}
 	r := projectReport(rep, p.Kind, p.Outcome)
+	r.receiptID, r.created = p.ID, p.CreatedAt
+	switch {
+	case p.CI.Provider != "" && p.CI.Provider != "local":
+		r.channel = "ci"
+	case p.Actor.Kind == "agent":
+		r.channel = "agent"
+	default:
+		r.channel = "local"
+	}
 	r.Commit = revision(p.CI.Commit)
 	if len(e.Signatures) == 0 {
 		r.Signature = "unsigned"
@@ -123,7 +132,7 @@ func loadHistory(paths []string, pub ed25519.PublicKey) ([]result, error) {
 		}
 		for _, entry := range entries {
 			n := entry.Name()
-			if strings.HasSuffix(n, ".json") && (strings.HasPrefix(n, "verify-") || strings.HasPrefix(n, "run-") || strings.HasPrefix(n, "gate-")) {
+			if strings.HasSuffix(n, ".json") && (strings.HasPrefix(n, "verify-") || strings.HasPrefix(n, "run-") || strings.HasPrefix(n, "gate-") || strings.HasPrefix(n, "scan-")) {
 				if err := add(filepath.Join(p, n)); err != nil {
 					return nil, err
 				}
