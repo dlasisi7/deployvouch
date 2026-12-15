@@ -127,9 +127,23 @@
           render();
           count('demo_recovered');
         }
-        byId('status').focus();
+        showOutcome();
       });
       actions.append(button);
+    }
+  }
+
+  // Keep the explanation and the next decision together on small screens.
+  // Focusing a partially visible status alone can leave both off screen.
+  function showOutcome() {
+    const status = byId('status');
+    const panel = status.closest('.sim-out');
+    const actions = byId('actions');
+    status.focus({preventScroll: true});
+    const top = panel.getBoundingClientRect().top;
+    const bottom = (actions.childElementCount ? actions : panel).getBoundingClientRect().bottom;
+    if (top < 72 || bottom > window.innerHeight) {
+      panel.scrollIntoView({block: 'start', behavior: 'instant'});
     }
   }
 
@@ -146,6 +160,7 @@
     if (phase !== 'ready') return reset(scenario);
     phase = 'checking';
     render();
+    showOutcome();
     count('demo_checked');
   });
   reset('stale');

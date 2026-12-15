@@ -257,7 +257,9 @@
   if ('IntersectionObserver' in window) {
     const observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) { observer.disconnect(); start(); }
-    }, {rootMargin: '140px'});
-    observer.observe(el('check'));
+    });
+    // The preceding simulator can reveal this section's heading as it
+    // collapses. Wait for the actual editor before loading WebAssembly.
+    observer.observe(before);
   } else start();
 })();

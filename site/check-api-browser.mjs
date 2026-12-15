@@ -38,12 +38,17 @@ async function verifyExport(path) {
 async function check(browser, width, engine) {
   const page = await browser.newPage({ viewport: { width, height: 850 }, acceptDownloads: true, reducedMotion: 'reduce' });
   page.setDefaultTimeout(14000);
-  const errors = [], leaks = [];
+  const errors = [], leaks = [], verifier = [], analytics = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
+  });
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if ((req.url() + req.postData()).includes('private-browser-sample')) leaks.push('request');
     if (url.origin !== 'https://dv.test') return route.abort();
+    if (url.pathname.endsWith('.wasm')) verifier.push(url.pathname);
+    if (url.pathname === '/api/visit' || url.pathname === '/api/activation') analytics.push(url.pathname);
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true } });
     const file = 'site/public/' + (url.pathname.slice(1) || 'index.html');
     return existsSync(file) ? route.fulfill({ path: file }) : route.abort();
@@ -53,9 +58,34 @@ async function check(browser, width, engine) {
   const widthOK = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   try {
     await page.goto('https://dv.test/');
+    await page.locator('.hero a[href="#simulate"]').click();
+    const report = page.locator('.sim-out');
+    for (const [scenario, choices] of [['stale', [0, 1]], ['missing', [1, 0]], ['timeout', [0, 1, 1]]]) {
+      await page.locator('[data-case="' + scenario + '"]').click();
+      await page.locator('#sim-run').click();
+      assert.equal(await report.getAttribute('data-state'), scenario);
+      assert.equal(await page.locator('#sim-exit').textContent(), 'Exit 4');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'sim-status');
+      const actions = page.locator('#sim-actions');
+      if (width < 600) {
+        const box = await actions.boundingBox();
+        assert.ok(box.y > 0 && box.y + box.height <= 850, 'phone shows both choices');
+      }
+      for (const [i, choice] of choices.entries()) {
+        await actions.locator('button').nth(choice).click();
+        const expected = i === 0 ? scenario : i + 1 === choices.length ? 'pass' : 'stale';
+        assert.equal(await report.getAttribute('data-state'), expected);
+      }
+      assert.equal(await page.locator('#sim-exit').textContent(), 'Exit 0');
+      await page.locator('#sim-run').click();
+      assert.equal(await report.getAttribute('data-state'), 'ready');
+    }
+    assert.deepEqual(analytics, [], 'privacy preference covers arrival and simulator events');
+    assert.deepEqual(verifier, [], 'the simulator runs without fetching the verifier');
     await page.locator('nav a[href="#docs"]').click();
     await page.locator('#guide-body p').first().waitFor();
     assert.match(await page.locator('#guide-body').innerText(), /temporary local HTTP/);
+    assert.equal(verifier.length, 1, 'the command guide now needs the verifier');
     const picker = page.locator('#guide-task');
     const topics = await picker.locator('option').evaluateAll(options => options.map(o => o.value));
     for (const value of topics) {
@@ -153,7 +183,7 @@ async function check(browser, width, engine) {
     assert.deepEqual(errors, []);
     assert.deepEqual(leaks, []);
     assert.ok(!await page.evaluate(() => [localStorage, sessionStorage].some(s => JSON.stringify(s).includes('private-browser-sample'))));
-    console.log('PASS', engine, width, topics.length, 'guide topics, examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
+    console.log('PASS', engine, width, topics.length, 'guide topics, three simulator recoveries, opt-out, deferred verifier, examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
   } finally {
     await page.close();
   }

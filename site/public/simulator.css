@@ -11,7 +11,7 @@
 #wl input[type=checkbox]{width:auto;margin-right:8px}
 
 /* Keep the site code frame and title bar around the live report. */
-.sim-out{--signal:#99bcff;align-self:stretch;margin:0;display:flex;flex-direction:column}
+.sim-out{scroll-margin-top:76px;--signal:#99bcff;align-self:stretch;margin:0;display:flex;flex-direction:column}
 .sim-out[data-state=pass]{--signal:#5eead4}
 .sim-out[data-state=stale]{--signal:#ff8b9d}
 .sim-out[data-state=missing]{--signal:#ffd182}
