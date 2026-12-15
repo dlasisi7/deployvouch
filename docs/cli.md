@@ -68,6 +68,8 @@ dv diff --format markdown --pin /total examples/api/before.json examples/api/bro
 cat examples/api/fixed.json | dv diff --format json examples/api/before.json -
 ```
 
+In text output, the line number points into the After response. A missing field points to the opening brace of its parent object. For compact JSON, use the field path or choose the line in the browser to select the exact token. Machine-readable and pull request reports keep their existing format.
+
 Put the trusted sample first. Each input can be a JSON file, an HTTP(S) GET endpoint or `-` for stdin once. Files work offline. GET has a five-second timeout and does not follow redirects. A baseline URL must return a 2xx response. A candidate URL must match that status, or any 2xx if the baseline was a file. Keep samples within 1 MiB. Use endpoints you control and remove secrets.
 
 | Flag | Behavior |
@@ -136,7 +138,7 @@ The first two examples require your release file, intended `GIT_SHA` and running
 | `--checks FILE` | Defaults to `deployvouch.checks.yaml`. See [all nine check types](checks.md). |
 | `--service NAME` | Run matching checks plus global checks. An unknown service is an error. |
 | `--receipts DIR` | Save individual receipts under `.deployvouch/receipts` by default. `--receipts -` disables writing them. |
-| `--summary FILE` | Write a Markdown summary. Keep detailed diagnostics private. |
+| `--summary FILE` | Write a Markdown summary. A valid signature means the saved receipt was read back and checked against the signing key’s public key. Keep detailed diagnostics private. |
 | `--format FORMAT` | `text` by default. `json` emits a machine-readable summary on stdout. |
 | `--started-at TIME` | Job start in RFC 3339, for example `2026-12-14T12:00:00Z`. Overrides `DEPLOYVOUCH_STARTED_AT`. Needed for freshness checks unless using `--since`. |
 | `--since DURATION` | Use a positive lookback such as `15m` or `1h30m`. Takes precedence over a timestamp. A wide window can accept an older result. |
@@ -252,6 +254,8 @@ dv receipt show "$RECEIPT"
 ```
 
 Set `RECEIPT` to one receipt file. This decodes the statement for inspection without authenticating it. It can include private probe details.
+
+When signing, the CLI checks the saved file against the exact statement it just produced. If you set both key variables, their public keys must match before a wrapped job starts. A recipient should still check the file with a trusted public key from a separate channel. The signature ties the statement to the key. The outcome field records whether the checks passed.
 
 ### dv receipt verify
 

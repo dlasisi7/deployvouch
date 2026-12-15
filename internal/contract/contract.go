@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,19 +104,9 @@ func digest(v any) (string, error) {
 	var b []byte
 	switch x := v.(type) {
 	case json.Number:
-		s := x.String()
-		if len(s) > 1024 {
-			return "", errors.New("number is too long to pin")
-		}
-		if i := strings.IndexAny(s, "eE"); i >= 0 {
-			exp, err := strconv.Atoi(s[i+1:])
-			if err != nil || exp < -1024 || exp > 1024 {
-				return "", errors.New("exponent is too large to pin")
-			}
-		}
-		r, ok := new(big.Rat).SetString(s)
-		if !ok {
-			return "", errors.New("invalid decimal")
+		r, err := jsondoc.Decimal(x.String())
+		if err != nil {
+			return "", err
 		}
 		b = []byte(r.RatString())
 	case string, bool:

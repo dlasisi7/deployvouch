@@ -1,7 +1,7 @@
 // Counts one arrival per tab, with the ?from= tag and the referring site. No cookies.
 (() => {
   try {
-    if (sessionStorage.getItem('visit')) return;
+    if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl || sessionStorage.getItem('visit')) return;
     const ref = document.referrer ? new URL(document.referrer).host : '';
     if (ref === location.host) return;
     const q = new URLSearchParams(location.search);

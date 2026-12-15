@@ -36,15 +36,20 @@ func compareAPI(_ js.Value, args []js.Value) (ret any) {
 		return marshal(out)
 	}
 	out["config"] = string(config)
-	if args[1].String() == "" {
+	candidate := args[1].String()
+	if candidate == "" {
 		return marshal(out)
 	}
-	report, err := r.Compare([]byte(args[1].String()))
+	raw := []byte(candidate)
+	report, err := r.Compare(raw)
 	if err != nil {
 		out["error"] = "Candidate — " + err.Error()
 		return marshal(out)
 	}
 	out["report"] = report
+	if !report.Passed {
+		out["locations"] = report.Locations(raw)
+	}
 	out["markdown"] = report.Markdown()
 	return marshal(out)
 }

@@ -20,8 +20,8 @@ function setup(t) {
       } };
     },
   };
-  const post = (path, data, from = origin) => worker.fetch(new Request(origin + '/api/' + path, {
-    method: 'POST', headers: { origin: from, 'content-type': 'application/json' },
+  const post = (path, data, from = origin, headers = {}) => worker.fetch(new Request(origin + '/api/' + path, {
+    method: 'POST', headers: { origin: from, 'content-type': 'application/json', ...headers },
     body: JSON.stringify(data),
   }), { DB });
   const sendUsage = (payload, headers = {}) => {
@@ -149,4 +149,20 @@ test('intake rejects extra fields, invalid batches, browser writes and privacy o
   db.prepare('INSERT INTO attempts VALUES (?, ?, ?)').run('cli-usage', 600, Date.now());
   assert.equal((await sendUsage(usage)).status, 429);
   assert.equal(db.prepare('SELECT count(*) AS n FROM cli_usage').get().n, 0);
+});
+
+test('arrival and simulator counters skip privacy opt-outs and malformed arrivals', async t => {
+  const { db, post } = setup(t);
+  for (const [path, body] of [['visit', {path:'/'}], ['activation', {event:'demo_checked'}]]) {
+    for (const signal of ['dnt', 'sec-gpc']) {
+      assert.equal((await post(path, body, origin, { [signal]: '1' })).status, 200);
+    }
+    assert.equal((await post(path, body, 'http://deployvouch.com')).status, 403);
+  }
+  for (const invalid of [null, [], {}, {path:123}]) {
+    assert.equal((await post('visit', invalid)).status, 400);
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM visits').get().n, 0);
+  await post('visit', { path: '/' }, origin, { dnt: '0' });
+  assert.equal(db.prepare('SELECT sum(count) AS n FROM visits').get().n, 1);
 });

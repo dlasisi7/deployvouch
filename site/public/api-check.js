@@ -74,8 +74,38 @@
     el('pin-demo').hidden = true;
     el('own').hidden = true;
   }
+  function showReport() {
+    el('verdict').focus({preventScroll:true});
+    el('verdict').scrollIntoView({block:'nearest'});
+  }
+  function locate(button, label, loc) {
+    el('place').textContent = label;
+    el('position').hidden = false;
+    el('return').onclick = () => {
+      button.focus({preventScroll:true});
+      button.scrollIntoView({block:'center'});
+    };
+    after.focus({preventScroll:true});
+    after.setSelectionRange(loc.start, loc.end);
+    // Measure the wrapped lines with the same editor styles. Counting newlines
+    // alone leaves the selection off-screen in minified and phone-sized JSON.
+    const mirror = after.cloneNode(false);
+    mirror.removeAttribute('id');
+    mirror.setAttribute('aria-hidden', 'true');
+    mirror.tabIndex = -1;
+    mirror.style.cssText = 'position:absolute;visibility:hidden;overflow:hidden;height:0;min-height:0;box-sizing:border-box';
+    mirror.style.width = after.clientWidth + 'px';
+    mirror.value = after.value.slice(0, loc.start + 1);
+    after.after(mirror);
+    after.scrollTop = Math.max(0, mirror.scrollHeight - after.clientHeight / 2 - parseFloat(getComputedStyle(after).lineHeight));
+    mirror.remove();
+    after.scrollIntoView({block:'center'});
+  }
   function invalidate() {
     revision++;
+    el('position').hidden = true;
+    el('place').textContent = '';
+    el('return').onclick = null;
     el('jump').hidden = true;
     el('copy-pr').hidden = true;
     el('copy-pr').textContent = 'Copy for PR';
@@ -132,12 +162,23 @@
     }
     status(r.passed ? 'pass' : 'fail', r.passed ? 'Passed' : 'Failed',
       r.passed ? 'Response matches the contract' : n + (r.truncated ? '+' : '') + (n === 1 ? ' issue to review' : ' issues to review'), hint);
-    for (const c of r.changes) {
+    for (const [i, c] of r.changes.entries()) {
       const li = document.createElement('li'), key = document.createElement('code');
       key.textContent = c.path || '(root)';
       const info = document.createElement('span');
       info.textContent = changeText(c);
       li.append(key, info);
+      const loc = result.locations?.[i];
+      if (loc?.line && loc.start >= 0 && loc.end > loc.start && loc.end <= after.value.length) {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        const where = (c.reason === 'missing' ? 'Parent on line ' : 'Line ') + loc.line;
+        jump.textContent = where + ' ↑';
+        jump.setAttribute('aria-label', where + ' in After for ' + key.textContent);
+        jump.setAttribute('aria-controls', 'api-after');
+        jump.onclick = () => locate(jump, where + ' · ' + key.textContent, loc);
+        li.append(jump);
+      }
       el('changes').append(li);
     }
     if (sample) {
@@ -150,14 +191,16 @@
       el('own').hidden = !r.passed;
     }
   }
+  const maxBytes = 1024 * 1024;
+  const tooLarge = value => value.length > maxBytes ||
+    (value.length > maxBytes / 3 && new TextEncoder().encode(value).length > maxBytes);
   async function compare(id, focus) {
     const a = before.value, b = after.value;
-    if (!a.trim()) {
-      status('ready', 'Ready', 'Paste a known-good response to start.', 'Use up to 1 MiB of JSON in each box.');
-      return;
-    }
-    if (a.length > 1048576 || b.length > 1048576) {
-      status('warning', 'Too large', 'Use up to 1 MiB per response.');
+    const large = tooLarge(a) ? 'Before' : tooLarge(b) ? 'After' : '';
+    if (large || !a.trim()) {
+      if (large) status('warning', 'Too large', large + ' exceeds 1 MiB.', 'Use a smaller JSON response.');
+      else status('ready', 'Ready', 'Paste a known-good response to start.', 'Use up to 1 MiB of JSON in each box.');
+      if (focus) showReport();
       return;
     }
     try {
@@ -168,10 +211,7 @@
       if (id !== revision) return;
       status('warning', 'Unavailable', 'Could not load the local checker.', 'Retry with Compare responses. Your input is still here.');
     }
-    if (focus) {
-      el('verdict').focus({preventScroll:true});
-      el('report').scrollIntoView({block:'nearest'});
-    }
+    if (focus) showReport();
   }
   function queue(delay = 0, focus = false) {
     invalidate();
@@ -237,17 +277,21 @@
   }
   el('file').onchange = async () => {
     const file = el('file').files[0], target = fileSide;
-    if (!file) return;
+    if (!file || !target) return;
     invalidate();
+    status('ready', 'Reading', 'Opening JSON locally…');
     const id = revision;
     try {
-      if (file.size > 1048576) throw Error();
+      if (!file.size || file.size > maxBytes) throw Error();
       const value = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
       if (id !== revision) return;
+      if (!value.trim()) throw Error();
       target.value = value;
       edit(target);
     } catch {
-      if (id === revision) status('warning', 'Check file', 'Choose a UTF-8 JSON file up to 1 MiB.');
+      if (id !== revision) return;
+      status('warning', 'Check file', 'Choose a nonempty UTF-8 JSON file up to 1 MiB.', 'Your previous input is unchanged.');
+      showReport();
     }
   };
   before.value = examples.checkout.before;
@@ -257,7 +301,9 @@
   if ('IntersectionObserver' in window) {
     const observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) { observer.disconnect(); start(); }
-    }, {rootMargin: '140px'});
-    observer.observe(el('check'));
+    });
+    // The preceding simulator can reveal this section's heading as it
+    // collapses. Wait for the actual editor before loading WebAssembly.
+    observer.observe(before);
   } else start();
 })();

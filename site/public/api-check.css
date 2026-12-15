@@ -45,8 +45,13 @@
 #api-tip{color:#b6c4e0;font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
 #api-tip:empty,#api-changes:empty{display:none}
 #api-changes{list-style:none;margin:12px 0 0;padding:0;font-size:14px;color:#c6d3ec}
-#api-changes li{display:grid;grid-template-columns:minmax(135px,32%) 1fr;gap:12px;padding:8px 0;border-top:1px solid #22314a;align-items:baseline;overflow-wrap:anywhere}
+#api-changes li{display:grid;grid-template-columns:minmax(120px,30%) minmax(0,1fr) auto;gap:12px;padding:8px 0;border-top:1px solid #22314a;align-items:center;overflow-wrap:anywhere}
 #api-changes code{color:var(--signal);background:none;font-size:14px;padding:0;white-space:pre-wrap}
+#api-position{display:flex;align-items:center;padding:5px 12px;gap:8px;background:#192945;color:#d5e4ff;font:13px/1.4 ui-monospace,Menlo,monospace}
+#api-place{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#api-changes button,#api-return{min-height:38px;white-space:nowrap;cursor:pointer;border:1px solid #415777;border-radius:8px;padding:7px 11px;color:#d9e8ff;background:#172b47;font:600 13px/1.4 system-ui,sans-serif}
+#api-changes button:hover,#api-return:hover{border-color:#5eead4;color:#94f3df}
+#api-after::selection{background:#a6fce8;color:#081329}
 .api-actions{display:flex;gap:9px;flex-wrap:wrap;margin:0 20px}
 .api-actions:has(button:not([hidden])){padding-bottom:19px}
 .api-actions .btn{color:#c7fdf4;background:#123133;border-color:#26615d}
@@ -67,7 +72,10 @@
   .api-pick select{flex:1;max-width:100%;font-size:16px}
   #api-run{width:100%}
   .api-report [role=status]{padding:15px}
-  #api-changes li{grid-template-columns:1fr;gap:2px}
+  #api-changes li{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 0}
+  #api-changes li span{grid-column:1/-1}
+  #api-changes li button{grid-area:1/2;min-height:44px}
+  #api-return{min-height:44px}
   .api-actions{margin:0 15px}
   .api-actions button{width:100%}
 }

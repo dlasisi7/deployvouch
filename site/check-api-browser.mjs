@@ -38,24 +38,67 @@ async function verifyExport(path) {
 async function check(browser, width, engine) {
   const page = await browser.newPage({ viewport: { width, height: 850 }, acceptDownloads: true, reducedMotion: 'reduce' });
   page.setDefaultTimeout(14000);
-  const errors = [], leaks = [];
+  const errors = [], leaks = [], verifier = [], analytics = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
+  });
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if ((req.url() + req.postData()).includes('private-browser-sample')) leaks.push('request');
     if (url.origin !== 'https://dv.test') return route.abort();
+    if (url.pathname.endsWith('.wasm')) verifier.push(url.pathname);
+    if (url.pathname === '/api/visit' || url.pathname === '/api/activation') analytics.push(url.pathname);
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true } });
     const file = 'site/public/' + (url.pathname.slice(1) || 'index.html');
     return existsSync(file) ? route.fulfill({ path: file }) : route.abort();
   });
   const api = id => page.locator('#api-' + id);
   const state = s => page.locator('#api-report[data-state=' + s + ']').waitFor();
+  const jumpTo = async (path, line, selection) => {
+    const button = api('changes').getByRole('button', { name: line + ' in After for ' + path, exact:true });
+    await button.click();
+    assert.equal(await api('after').evaluate(t => t === document.activeElement), true);
+    assert.equal(await api('after').evaluate(t => t.value.slice(t.selectionStart,t.selectionEnd)), selection);
+    assert.match(await api('place').textContent(), new RegExp('line [0-9]+', 'i'));
+    if (line === 'Line 45') assert.ok(await api('after').evaluate(t => t.scrollTop > t.clientHeight));
+    if (process.env.API_SCREENSHOTS && path === '/items/0/price') {
+      await api('after').locator('..').screenshot({path: resolve(process.env.API_SCREENSHOTS,engine+'-editor-'+width+'.png')});
+    }
+    await api('return').click();
+    assert.equal(await button.evaluate(b => b === document.activeElement), true);
+  };
   const widthOK = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   try {
     await page.goto('https://dv.test/');
+    await page.locator('.hero a[href="#simulate"]').click();
+    const report = page.locator('.sim-out');
+    for (const [scenario, choices] of [['stale', [0, 1]], ['missing', [1, 0]], ['timeout', [0, 1, 1]]]) {
+      await page.locator('[data-case="' + scenario + '"]').click();
+      await page.locator('#sim-run').click();
+      assert.equal(await report.getAttribute('data-state'), scenario);
+      assert.equal(await page.locator('#sim-exit').textContent(), 'Exit 4');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'sim-status');
+      const actions = page.locator('#sim-actions');
+      if (width < 600) {
+        const box = await actions.boundingBox();
+        assert.ok(box.y > 0 && box.y + box.height <= 850, 'phone shows both choices');
+      }
+      for (const [i, choice] of choices.entries()) {
+        await actions.locator('button').nth(choice).click();
+        const expected = i === 0 ? scenario : i + 1 === choices.length ? 'pass' : 'stale';
+        assert.equal(await report.getAttribute('data-state'), expected);
+      }
+      assert.equal(await page.locator('#sim-exit').textContent(), 'Exit 0');
+      await page.locator('#sim-run').click();
+      assert.equal(await report.getAttribute('data-state'), 'ready');
+    }
+    assert.deepEqual(analytics, [], 'privacy preference covers arrival and simulator events');
+    assert.deepEqual(verifier, [], 'the simulator runs without fetching the verifier');
     await page.locator('nav a[href="#docs"]').click();
     await page.locator('#guide-body p').first().waitFor();
     assert.match(await page.locator('#guide-body').innerText(), /temporary local HTTP/);
+    assert.equal(verifier.length, 1, 'the command guide now needs the verifier');
     const picker = page.locator('#guide-task');
     const topics = await picker.locator('option').evaluateAll(options => options.map(o => o.value));
     for (const value of topics) {
@@ -75,6 +118,9 @@ async function check(browser, width, engine) {
     await state('fail');
     assert.equal(await api('changes').locator('li').count(), 2);
     await widthOK();
+    if (process.env.API_SCREENSHOTS) await api('report').screenshot({path: resolve(process.env.API_SCREENSHOTS,engine+'-report-'+width+'.png')});
+    await jumpTo('/items/0/price', 'Line 4', '"100"');
+    await jumpTo('/total', 'Line 3', '100');
     await page.locator('#theme').click();
     await api('pin-demo').click();
     await state('fail');
@@ -90,8 +136,10 @@ async function check(browser, width, engine) {
     await page.locator('[data-api-example="search"]').click();
     await state('fail');
     assert.match(await api('changes').innerText(), /\/results\/1\/title/);
+    await jumpTo('/results/1/title', 'Parent on line 5', '{');
     await api('fix').click();
     await state('pass');
+    assert.equal(await api('position').isVisible(),false);
     await api('own').click();
     assert.equal(await api('before').inputValue(), '');
     await api('before').fill(good);
@@ -148,12 +196,43 @@ async function check(browser, width, engine) {
     assert.match(await api('verdict').innerText(), /pin/);
     await api('pins').locator('button').click();
     await state('pass');
+    await api('before').fill('{"a~/b":1}');
+    await api('after').fill('{\n  "note":"🌎",\n' + '  "other": [0,' + '1,\n'.repeat(42) + '2], "a~/b":"🌐"}');
+    await state('fail');
+    await jumpTo('/a~0~1b', 'Line 45', '"🌐"');
+    await api('after').fill('{"a~/b":2}');
+    await state('pass');
+    assert.equal(await api('position').isVisible(),false);
+    for (const invalid of [Buffer.from([0xff]), Buffer.alloc(0)]) {
+      const chooseFile = page.waitForEvent('filechooser');
+      await page.locator('[data-open-api="after"]').click();
+      await (await chooseFile).setFiles({name:'invalid.json',mimeType:'application/json',buffer:invalid});
+      await state('warning');
+      assert.match(await api('tip').innerText(), /unchanged/);
+      assert.equal(await api('after').inputValue(),'{"a~/b":2}');
+      assert.equal(await api('copy-pr').isVisible(),false);
+      await api('run').click();
+      await state('pass');
+    }
+    await api('after').evaluate(t=>{
+      t.value=JSON.stringify({long:'日'.repeat(350000)});
+      t.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await api('run').click();
+    await state('warning');
+    assert.match(await api('verdict').innerText(),/After exceeds 1 MiB/);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'api-verdict');
+    await api('before').fill('');
+    await api('after').fill('');
+    await api('run').click();
+    await page.waitForFunction(()=>document.getElementById('api-verdict').textContent.includes('known-good'));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'api-verdict');
     await page.locator('#try').scrollIntoViewIfNeeded();
     await page.locator('#result .verdict.deny').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(leaks, []);
     assert.ok(!await page.evaluate(() => [localStorage, sessionStorage].some(s => JSON.stringify(s).includes('private-browser-sample'))));
-    console.log('PASS', engine, width, topics.length, 'guide topics, examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
+    console.log('PASS', engine, width, topics.length, 'guide topics, three simulator recoveries, opt-out, deferred verifier, examples, editing, line selection, missing parents, UTF-8 limits, file recovery, pins, export to CLI, privacy, layout and infrastructure gate');
   } finally {
     await page.close();
   }

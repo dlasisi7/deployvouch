@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,7 +25,7 @@ import (
 	"github.com/dlasisi7/deployvouch/internal/verify"
 )
 
-var version = "0.12.1"
+var version = "0.12.2"
 
 // Exit codes are part of the CI contract, so they never change meaning.
 const (
@@ -421,7 +422,7 @@ func gateWithScan(args []string, stdout io.Writer, scan scanFunc) int {
 			return failed(err)
 		}
 	}
-	if err := writeReceipt(*receipts, key, "gate", string(res.Decision), res, subj...); err != nil {
+	if _, err := writeReceipt(*receipts, key, "gate", string(res.Decision), res, subj...); err != nil {
 		return failed(err)
 	}
 	switch res.Decision {
@@ -494,10 +495,11 @@ func cmdRun(args []string) int {
 		outcome, code = "silent_failure", exitSilentFailed
 		fmt.Fprintln(os.Stderr, "deployvouch: the command exited 0, but its expected outcomes did not happen")
 	}
-	if err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
+	status, err := writeReceipt(*receipts, key, "run", outcome, rep, subjects(*checks, spec, rep)...)
+	if err != nil {
 		return fail(err)
 	}
-	if err := opts.output(*checks, rep, "run", outcome, key != nil, *receipts != "-"); err != nil {
+	if err := opts.output(*checks, rep, "run", outcome, status); err != nil {
 		return fail(err)
 	}
 	return code
@@ -555,10 +557,11 @@ func cmdVerify(args []string) int {
 		}
 		fmt.Fprintln(os.Stderr, "Historical replay only. No live deployment verified.")
 	}
-	if err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec, rep)...); err != nil {
+	status, err := writeReceipt(*receipts, key, "verify", outcome, rep, subjects(*checks, spec, rep)...)
+	if err != nil {
 		return fail(err)
 	}
-	if err := opts.output(*checks, rep, "verify", outcome, key != nil, *receipts != "-"); err != nil {
+	if err := opts.output(*checks, rep, "verify", outcome, status); err != nil {
 		return fail(err)
 	}
 	return code
@@ -707,30 +710,62 @@ func signingKeyFromEnv() (ed25519.PrivateKey, error) {
 	if k == "" {
 		return nil, nil
 	}
-	return receipt.ParsePrivateKey(k)
+	key, err := receipt.ParsePrivateKey(k)
+	if err != nil {
+		return nil, err
+	}
+	// Fail before a wrapped command runs if the configured trust key differs.
+	if expected := os.Getenv("DEPLOYVOUCH_PUBLIC_KEY"); expected != "" {
+		pub, err := receipt.ParsePublicKey(expected)
+		if err != nil {
+			return nil, err
+		}
+		if !pub.Equal(key.Public()) {
+			return nil, errors.New("the signing key does not match DEPLOYVOUCH_PUBLIC_KEY")
+		}
+	}
+	return key, nil
 }
 
-func writeReceipt(dir string, key ed25519.PrivateKey, kind, outcome string, detail interface{}, subjects ...receipt.Subject) error {
+// Read back the actual file. A different valid statement from the same signer
+// must not be counted as evidence for this invocation.
+func verifySavedReceipt(path string, expected *receipt.Envelope, pub ed25519.PublicKey) error {
+	actual, err := receipt.Read(path)
+	if err != nil {
+		return err
+	}
+	if actual.Payload != expected.Payload || actual.PayloadType != expected.PayloadType || !slices.Equal(actual.Signatures, expected.Signatures) {
+		return errors.New("saved receipt does not match this operation")
+	}
+	_, err = actual.Open(pub)
+	return err
+}
+
+func writeReceipt(dir string, key ed25519.PrivateKey, kind, outcome string, detail interface{}, subjects ...receipt.Subject) (string, error) {
 	if dir == "-" {
-		return nil
+		return "skipped", nil
 	}
 	st, err := receipt.New(kind, version, outcome, detail, subjects)
 	if err != nil {
-		return err
+		return "", err
 	}
 	env, err := st.Seal(key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	path, err := receipt.Write(dir, st, env)
-	if err == nil {
-		state := "unsigned"
-		if key != nil {
-			state = "signed"
-		}
-		fmt.Fprintln(os.Stderr, "deployvouch: receipt", path, state)
+	if err != nil {
+		return "", err
 	}
-	return err
+	if key == nil {
+		fmt.Fprintln(os.Stderr, "deployvouch: receipt", path, "unsigned")
+		return "unsigned", nil
+	}
+	if err := verifySavedReceipt(path, env, key.Public().(ed25519.PublicKey)); err != nil {
+		return "", fmt.Errorf("check stored receipt: %w", err)
+	}
+	fmt.Fprintln(os.Stderr, "deployvouch: receipt", path, "signed and verified")
+	return "valid", nil
 }
 
 // oldSettings names variables that still use the project's earlier prefix.

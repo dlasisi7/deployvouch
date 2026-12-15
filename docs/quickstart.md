@@ -43,8 +43,8 @@ dv diff --pin /total examples/api/before.json examples/api/broken.json
 
 ```text
 FAIL · Response contract changed
-  - /items/0/price expected number, got string
-  - /total changed from the pinned value
+  - /items/0/price expected number, got string (line 6)
+  - /total changed from the pinned value (line 3)
 Review these paths with the client that consumes them.
 ```
 

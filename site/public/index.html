@@ -256,7 +256,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);f
       <div class="practice-links">
         <a class="btn" id="practice-download" download>Download example ZIP ↓</a>
         <a id="practice-permalink">Link to this example</a>
-        <a id="practice-guides" href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/roles.md">All role guides ↗</a>
+        <a id="practice-guides" href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/roles.md">All role guides ↗</a>
       </div>
       <p class="note">These results come from running DeployVouch on sample files. The walkthrough never contacts your infrastructure.</p>
     </div>
@@ -322,6 +322,7 @@ dv verify --service checkout-api</pre></div>
       <ol>
         <li><b>Start with the same request.</b> Use the working response for Before and the changed response for After. Leave out personal data and secrets.</li>
         <li><b>Pin a value that must stay fixed.</b> Both checkouts return 200, but this order should cost 90. Pinning <code>/total</code> catches a lost discount. Leave changing IDs unpinned.</li>
+        <li><b>Find the change.</b> Choose a line in the report to select the value in After. A missing field takes you to the opening brace of the object that needs it.</li>
         <li><b>Check the fix.</b> Compare again with the same baseline. Copy the report into a PR or download the check to run on your own endpoint.</li>
       </ol>
       <p>With DeployVouch v0.11.0 or later, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
@@ -342,7 +343,8 @@ dv verify --service checkout-api</pre></div>
       </div>
       <div class="code">
         <div class="bar"><label for="api-after"><i></i>After · your change</label><button type="button" data-open-api="after">Open JSON</button></div>
-        <textarea id="api-after" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div id="api-position" hidden><span id="api-place"></span><button id="api-return" type="button">Back to report ↓</button></div>
+        <textarea id="api-after" aria-describedby="api-place" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       </div>
     </div>
     <input type="file" hidden id="api-file" accept=".json,application/json">
@@ -407,7 +409,7 @@ dv verify --service checkout-api</pre></div>
     <div class="where">
       <a href="#install"><b>In your terminal</b><span>Install with Homebrew or one curl line.</span></a>
       <a href="#agents"><b>As a Claude Code plugin</b><span>Claude can't apply a plan nobody checked.</span></a>
-      <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
+      <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/pipelines.md"><b>In your pipeline</b><span>GitHub Actions, GitLab CI, Jenkins and more.</span></a>
     </div>
   </section>
 
@@ -421,14 +423,14 @@ dv verify --service checkout-api</pre></div>
       <div class="bar"><i></i><i></i><i></i><span>agent:deploy-bot</span><button id="walkreplay" type="button">↻ replay</button></div>
       <pre id="walk"></pre>
     </div>
-    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.12.1/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
+    <p class="note">Recorded from a local cluster, lightly trimmed. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.12.2/examples/demo-k8s">Run it yourself</a> with Docker and kind. There is also a <a href="https://github.com/dlasisi7/deployvouch/tree/main/examples/demo#readme">one-minute version</a> you can run with no cluster and no cloud account; that page shows a recording of it.</p>
   </section>
 
   <section id="try">
     <div class="kicker">Try it</div>
     <h2>Run the gate on your own change, right here</h2>
     <p class="sub">Load an example, paste the output of <code>terraform show -json tfplan</code> (or <code>tofu show -json tfplan</code>) or your Kubernetes YAML, or open the file. It runs in your browser. Your plan is never uploaded, and a file you open is read on your own computer.</p>
-    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
+    <p class="sub">The main rules are written by hand for AWS, GCP, Azure and Kubernetes, one resource type at a time. Every other type is read for settings with a common name, such as a public switch or an encryption flag, and is listed under the result as having no rule of its own, so a pass is never silent. <a href="https://github.com/dlasisi7/deployvouch/tree/v0.11.0#what-the-gate-does-not-read">What the gate reads and what it does not</a>, and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/benchmark.md">how it did on 19,523 real public plans</a>.</p>
     <div class="play">
       <div>
         <label for="plan">Your Terraform plan (JSON) or Kubernetes YAML. Paste it in this box, open or drop a file, or load an example.</label>
@@ -485,13 +487,13 @@ dv verify --service checkout-api</pre></div>
         </optgroup>
       </select>
     </div>
-    <p class="note" id="guide-version">DeployVouch v0.12.1 includes <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/cli.md#dv-scan"><code>dv scan</code> with Checkov and Trivy</a> and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/cli.md#dv-usage">local usage reports</a>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
+    <p class="note" id="guide-version">DeployVouch v0.12.2 includes <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/cli.md#dv-scan"><code>dv scan</code> with Checkov and Trivy</a> and <a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/cli.md#dv-usage">local usage reports</a>. The checkout demo also runs <a href="#api-check">in your browser</a>.</p>
     <div class="code" id="guide-box">
       <div class="bar"><span id="guide-label">dv help demo</span><button type="button" class="copy" title="Copy" aria-label="Copy command examples"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></svg></button></div>
       <pre class="softwrap" id="guide-code">dv demo</pre>
     </div>
     <div id="guide-body" aria-live="polite"></div>
-    <div class="row"><a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.1/docs/README.md">Read the handbook ↗</a><a href="https://github.com/dlasisi7/deployvouch/releases/download/v0.12.1/DeployVouch-Handbook.html">Download searchable handbook ↓</a><a href="#install">Install the CLI ↓</a></div>
+    <div class="row"><a href="https://github.com/dlasisi7/deployvouch/blob/v0.12.2/docs/README.md">Read the handbook ↗</a><a href="https://github.com/dlasisi7/deployvouch/releases/download/v0.12.2/DeployVouch-Handbook.html">Download searchable handbook ↓</a><a href="#install">Install the CLI ↓</a></div>
   </section>
 
   <section id="install">

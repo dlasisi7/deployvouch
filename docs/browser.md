@@ -28,8 +28,9 @@ Choose [Check an API change](https://deployvouch.com/#api-check), or open a shar
 1. In either example choose **Try the fixed response**. Inspect which fields were allowed to change. Select **Try my JSON** to start your own check.
 2. Paste the trusted response into **Before** and the proposed response into **After**, or use **Open JSON** above each box. Use one valid JSON value per box, up to 1 MiB each.
 3. Use **Pin a value** for a stable scalar. A pin checks that exact value. Select the pin again to remove it. Choose **Compare responses** to jump to the report.
-4. Use **Copy for PR** for a Markdown summary. Inspect field names before sharing. The browser does not post it.
-5. Open **Keep this check in your project**. **Download checks** saves a YAML file generated from the trusted Before response. Put it in your project and inspect it before running. Use the [matching CLI](quickstart.md#use-the-matching-cli).
+4. Select **Line** beside a difference to highlight the changed value in After. **Parent on line** points to the object missing a required key. Choose **Back to report** to return to the same issue.
+5. Use **Copy for PR** for a Markdown summary. Inspect field names before sharing. The browser does not post it.
+6. Open **Keep this check in your project**. **Download checks** saves a YAML file generated from the trusted Before response. Put it in your project and inspect it before running. Use the [matching CLI](quickstart.md#use-the-matching-cli).
 
 ```sh
 export API_URL=http://localhost:3000/checkout

@@ -174,7 +174,7 @@ func (r result) markdown() string {
 	}
 	return b.String()
 }
-func (o outputOptions) output(checks string, rep verify.Report, kind, outcome string, signed, stored bool) error {
+func (o outputOptions) output(checks string, rep verify.Report, kind, outcome, signature string) error {
 	if !rep.Passed && len(rep.Checks) > 0 && o.format != "json" {
 		recheck := "dv verify --checks '" + strings.ReplaceAll(checks, "'", "'\\''") + "'"
 		if o.service != "" {
@@ -190,11 +190,7 @@ func (o outputOptions) output(checks string, rep verify.Report, kind, outcome st
 	}
 	r := projectReport(rep, kind, outcome)
 	r.Commit = revision(receipt.DetectCI().Commit)
-	if !stored {
-		r.Signature = "skipped"
-	} else if !signed {
-		r.Signature = "unsigned"
-	}
+	r.Signature = signature
 	if o.summary != "" {
 		if err := writeFile(o.summary, r.markdown()); err != nil {
 			return err

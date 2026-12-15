@@ -14,11 +14,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dlasisi7/deployvouch/internal/contract"
+	"github.com/dlasisi7/deployvouch/internal/jsondoc"
 	"github.com/dlasisi7/deployvouch/internal/receipt"
 )
 
@@ -213,8 +213,8 @@ type CommandCheck struct {
 	ExitCode       int           `yaml:"exit_code"`
 	StdoutContains string        `yaml:"stdout_contains"`
 	StdoutMatches  string        `yaml:"stdout_matches"`
-	NumberMin      *float64      `yaml:"number_min"`
-	NumberMax      *float64      `yaml:"number_max"`
+	NumberMin      *bound        `yaml:"number_min"`
+	NumberMax      *bound        `yaml:"number_max"`
 	JSON           []Assert      `yaml:"json"`
 	Timeout        time.Duration `yaml:"timeout"`
 }
@@ -267,17 +267,18 @@ func (c *CommandCheck) check() (string, error) {
 		}
 	}
 	if c.NumberMin != nil || c.NumberMax != nil {
-		n, err := strconv.ParseFloat(firstLine(stdout), 64)
+		value := strings.TrimSpace(firstLine(stdout))
+		n, err := jsondoc.Decimal(value)
 		if err != nil {
 			return "", fmt.Errorf("probe output %q is not a number", firstLine(stdout))
 		}
-		if c.NumberMin != nil && n < *c.NumberMin {
-			return "", fmt.Errorf("probe returned %g, expected at least %g", n, *c.NumberMin)
+		if c.NumberMin != nil && n.Cmp(c.NumberMin.value) < 0 {
+			return "", fmt.Errorf("probe returned %s, expected at least %s", value, c.NumberMin.text)
 		}
-		if c.NumberMax != nil && n > *c.NumberMax {
-			return "", fmt.Errorf("probe returned %g, expected at most %g", n, *c.NumberMax)
+		if c.NumberMax != nil && n.Cmp(c.NumberMax.value) > 0 {
+			return "", fmt.Errorf("probe returned %s, expected at most %s", value, c.NumberMax.text)
 		}
-		return fmt.Sprintf("probe returned %g", n), nil
+		return fmt.Sprintf("probe returned %s", value), nil
 	}
 	if len(c.JSON) > 0 {
 		return fmt.Sprintf("probe output meets %d expectation(s)", len(c.JSON)), nil

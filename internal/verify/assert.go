@@ -1,9 +1,11 @@
 package verify
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -14,14 +16,14 @@ import (
 
 // Assert is one expectation about a JSON document, such as the output of `aws ... --output json`.
 type Assert struct {
-	Path      string   `yaml:"path"`
-	Equals    *any     `yaml:"equals"`
-	NotEquals *any     `yaml:"not_equals"`
-	Contains  string   `yaml:"contains"`
-	Matches   string   `yaml:"matches"`
-	Min       *float64 `yaml:"min"`
-	Max       *float64 `yaml:"max"`
-	Exists    *bool    `yaml:"exists"`
+	Path      string `yaml:"path"`
+	Equals    *any   `yaml:"equals"`
+	NotEquals *any   `yaml:"not_equals"`
+	Contains  string `yaml:"contains"`
+	Matches   string `yaml:"matches"`
+	Min       *bound `yaml:"min"`
+	Max       *bound `yaml:"max"`
+	Exists    *bool  `yaml:"exists"`
 	// blank names a condition whose ${VAR} expanded to nothing; it fails rather than being skipped.
 	blank string
 }
@@ -38,6 +40,19 @@ func (a *Assert) UnmarshalYAML(n *yaml.Node) error {
 		k, v := n.Content[i].Value, n.Content[i+1]
 		if !assertKeys[k] {
 			return fmt.Errorf("line %d: field %s not found in an expectation", n.Content[i].Line, k)
+		}
+		if k == "equals" || k == "not_equals" {
+			p := a.Equals
+			if k == "not_equals" {
+				p = a.NotEquals
+			}
+			if p != nil {
+				exact, err := exactLiterals(v, *p)
+				if err != nil {
+					return err
+				}
+				*p = exact
+			}
 		}
 		if v.Tag == "!!null" {
 			switch k {
@@ -137,21 +152,21 @@ func scalar(v any) string {
 		return t
 	case nil:
 		return ""
+	case json.Number:
+		return scalarNumber(t)
 	case float64:
 		return strconv.FormatFloat(t, 'f', -1, 64)
 	}
 	return fmt.Sprint(v)
 }
 
-// normalize makes YAML and JSON values comparable: every number is a float64.
+// normalize compares YAML and JSON by value without losing numeric precision.
 func normalize(v any) any {
 	switch t := v.(type) {
-	case int:
-		return float64(t)
-	case int64:
-		return float64(t)
-	case uint64:
-		return float64(t)
+	case int, int64, uint64, float64, json.Number:
+		if n, err := number(t); err == nil {
+			return numericKey(n.RatString())
+		}
 	case []any:
 		out := make([]any, len(t))
 		for i := range t {
@@ -323,22 +338,22 @@ func (a Assert) one(v any) error {
 		}
 	}
 	if a.Min != nil || a.Max != nil {
-		n, ok := v.(float64)
-		if !ok {
+		n, err := number(v)
+		if err != nil {
 			return fmt.Errorf("%s is %s, not a number", a.Path, show(v))
 		}
-		if a.Min != nil && n < *a.Min {
-			return fmt.Errorf("%s is %g, expected at least %g", a.Path, n, *a.Min)
+		if a.Min != nil && n.Cmp(a.Min.value) < 0 {
+			return fmt.Errorf("%s is %s, expected at least %s", a.Path, show(v), a.Min.text)
 		}
-		if a.Max != nil && n > *a.Max {
-			return fmt.Errorf("%s is %g, expected at most %g", a.Path, n, *a.Max)
+		if a.Max != nil && n.Cmp(a.Max.value) > 0 {
+			return fmt.Errorf("%s is %s, expected at most %s", a.Path, show(v), a.Max.text)
 		}
 	}
 	return nil
 }
 
 func show(v any) string {
-	b, err := json.Marshal(normalize(v))
+	b, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Sprint(v)
 	}
@@ -365,8 +380,13 @@ func CheckSample(raw []byte, assertions []Assert) error {
 // checkJSON decodes raw and runs every expectation, reporting all that fail.
 func checkJSON(raw []byte, asserts []Assert) error {
 	var doc any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err := d.Decode(&doc); err != nil {
 		return fmt.Errorf("the output is not JSON: %v", err)
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("the output is not JSON: unexpected trailing data")
 	}
 	if err := uniqueKeys(raw, false); err != nil {
 		return err
