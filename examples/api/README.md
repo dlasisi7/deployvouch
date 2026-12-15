@@ -18,9 +18,11 @@ The demo starts a temporary loopback endpoint. The file comparison needs no netw
 
 ```text
 FAIL · Response contract changed
-  - /items/0/price expected number, got string
-  - /total changed from the pinned value
+  - /items/0/price expected number, got string (line 6)
+  - /total changed from the pinned value (line 3)
 ```
+
+Line numbers refer to the changed response. For a missing field, inspect the parent object on the indicated line. In the browser, choose the line to select the value, then use **Back to report** to review the next difference. JSON and Markdown reports omit the editor positions.
 
 Run `dv diff --pin /total before.json fixed.json` to check the fix. It exits 0. The new order ID and extra discount field are allowed.
 

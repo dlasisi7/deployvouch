@@ -55,6 +55,19 @@ async function check(browser, width, engine) {
   });
   const api = id => page.locator('#api-' + id);
   const state = s => page.locator('#api-report[data-state=' + s + ']').waitFor();
+  const jumpTo = async (path, line, selection) => {
+    const button = api('changes').getByRole('button', { name: line + ' in After for ' + path, exact:true });
+    await button.click();
+    assert.equal(await api('after').evaluate(t => t === document.activeElement), true);
+    assert.equal(await api('after').evaluate(t => t.value.slice(t.selectionStart,t.selectionEnd)), selection);
+    assert.match(await api('place').textContent(), new RegExp('line [0-9]+', 'i'));
+    if (line === 'Line 45') assert.ok(await api('after').evaluate(t => t.scrollTop > t.clientHeight));
+    if (process.env.API_SCREENSHOTS && path === '/items/0/price') {
+      await api('after').locator('..').screenshot({path: resolve(process.env.API_SCREENSHOTS,engine+'-editor-'+width+'.png')});
+    }
+    await api('return').click();
+    assert.equal(await button.evaluate(b => b === document.activeElement), true);
+  };
   const widthOK = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   try {
     await page.goto('https://dv.test/');
@@ -105,6 +118,9 @@ async function check(browser, width, engine) {
     await state('fail');
     assert.equal(await api('changes').locator('li').count(), 2);
     await widthOK();
+    if (process.env.API_SCREENSHOTS) await api('report').screenshot({path: resolve(process.env.API_SCREENSHOTS,engine+'-report-'+width+'.png')});
+    await jumpTo('/items/0/price', 'Line 4', '"100"');
+    await jumpTo('/total', 'Line 3', '100');
     await page.locator('#theme').click();
     await api('pin-demo').click();
     await state('fail');
@@ -120,8 +136,10 @@ async function check(browser, width, engine) {
     await page.locator('[data-api-example="search"]').click();
     await state('fail');
     assert.match(await api('changes').innerText(), /\/results\/1\/title/);
+    await jumpTo('/results/1/title', 'Parent on line 5', '{');
     await api('fix').click();
     await state('pass');
+    assert.equal(await api('position').isVisible(),false);
     await api('own').click();
     assert.equal(await api('before').inputValue(), '');
     await api('before').fill(good);
@@ -178,12 +196,43 @@ async function check(browser, width, engine) {
     assert.match(await api('verdict').innerText(), /pin/);
     await api('pins').locator('button').click();
     await state('pass');
+    await api('before').fill('{"a~/b":1}');
+    await api('after').fill('{\n  "note":"🌎",\n' + '  "other": [0,' + '1,\n'.repeat(42) + '2], "a~/b":"🌐"}');
+    await state('fail');
+    await jumpTo('/a~0~1b', 'Line 45', '"🌐"');
+    await api('after').fill('{"a~/b":2}');
+    await state('pass');
+    assert.equal(await api('position').isVisible(),false);
+    for (const invalid of [Buffer.from([0xff]), Buffer.alloc(0)]) {
+      const chooseFile = page.waitForEvent('filechooser');
+      await page.locator('[data-open-api="after"]').click();
+      await (await chooseFile).setFiles({name:'invalid.json',mimeType:'application/json',buffer:invalid});
+      await state('warning');
+      assert.match(await api('tip').innerText(), /unchanged/);
+      assert.equal(await api('after').inputValue(),'{"a~/b":2}');
+      assert.equal(await api('copy-pr').isVisible(),false);
+      await api('run').click();
+      await state('pass');
+    }
+    await api('after').evaluate(t=>{
+      t.value=JSON.stringify({long:'日'.repeat(350000)});
+      t.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await api('run').click();
+    await state('warning');
+    assert.match(await api('verdict').innerText(),/After exceeds 1 MiB/);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'api-verdict');
+    await api('before').fill('');
+    await api('after').fill('');
+    await api('run').click();
+    await page.waitForFunction(()=>document.getElementById('api-verdict').textContent.includes('known-good'));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'api-verdict');
     await page.locator('#try').scrollIntoViewIfNeeded();
     await page.locator('#result .verdict.deny').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(leaks, []);
     assert.ok(!await page.evaluate(() => [localStorage, sessionStorage].some(s => JSON.stringify(s).includes('private-browser-sample'))));
-    console.log('PASS', engine, width, topics.length, 'guide topics, three simulator recoveries, opt-out, deferred verifier, examples, editing, pins, export to CLI, uploaded file, privacy, layout and infrastructure gate');
+    console.log('PASS', engine, width, topics.length, 'guide topics, three simulator recoveries, opt-out, deferred verifier, examples, editing, line selection, missing parents, UTF-8 limits, file recovery, pins, export to CLI, privacy, layout and infrastructure gate');
   } finally {
     await page.close();
   }

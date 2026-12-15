@@ -68,6 +68,8 @@ dv diff --format markdown --pin /total examples/api/before.json examples/api/bro
 cat examples/api/fixed.json | dv diff --format json examples/api/before.json -
 ```
 
+In text output, the line number points into the After response. A missing field points to the opening brace of its parent object. For compact JSON, use the field path or choose the line in the browser to select the exact token. Machine-readable and pull request reports keep their existing format.
+
 Put the trusted sample first. Each input can be a JSON file, an HTTP(S) GET endpoint or `-` for stdin once. Files work offline. GET has a five-second timeout and does not follow redirects. A baseline URL must return a 2xx response. A candidate URL must match that status, or any 2xx if the baseline was a file. Keep samples within 1 MiB. Use endpoints you control and remove secrets.
 
 | Flag | Behavior |

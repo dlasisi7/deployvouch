@@ -322,6 +322,7 @@ dv verify --service checkout-api</pre></div>
       <ol>
         <li><b>Start with the same request.</b> Use the working response for Before and the changed response for After. Leave out personal data and secrets.</li>
         <li><b>Pin a value that must stay fixed.</b> Both checkouts return 200, but this order should cost 90. Pinning <code>/total</code> catches a lost discount. Leave changing IDs unpinned.</li>
+        <li><b>Find the change.</b> Choose a line in the report to select the value in After. A missing field takes you to the opening brace of the object that needs it.</li>
         <li><b>Check the fix.</b> Compare again with the same baseline. Copy the report into a PR or download the check to run on your own endpoint.</li>
       </ol>
       <p>With DeployVouch v0.11.0 or later, run <code>dv demo api</code> for the example or <code>dv help api</code> for your next steps.</p>
@@ -342,7 +343,8 @@ dv verify --service checkout-api</pre></div>
       </div>
       <div class="code">
         <div class="bar"><label for="api-after"><i></i>After · your change</label><button type="button" data-open-api="after">Open JSON</button></div>
-        <textarea id="api-after" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div id="api-position" hidden><span id="api-place"></span><button id="api-return" type="button">Back to report ↓</button></div>
+        <textarea id="api-after" aria-describedby="api-place" placeholder="Paste the new response" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       </div>
     </div>
     <input type="file" hidden id="api-file" accept=".json,application/json">
