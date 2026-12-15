@@ -89,6 +89,10 @@ func TestAPIDiffAndReusableFile(t *testing.T) {
 		t.Fatal(buf.String())
 	}
 	buf.Reset()
+	if cmdAPI("diff", []string{"--pin", "/total", a, b}, &buf) != 4 || !strings.Contains(buf.String(), "pinned value (line 1)") || strings.Contains(buf.String(), "100") {
+		t.Fatal(buf.String())
+	}
+	buf.Reset()
 	if cmdAPI("diff", []string{"--pin", "/total", "--format", "json", a, b}, &buf) != 4 {
 		t.Fatal(buf.String())
 	}

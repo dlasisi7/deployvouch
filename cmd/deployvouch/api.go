@@ -199,8 +199,16 @@ func cmdAPI(name string, args []string, stdout io.Writer) int {
 		_, err = fmt.Fprintln(stdout, "PASS", out.String())
 	} else {
 		fmt.Fprintln(stdout, "FAIL · Response contract changed")
-		for _, change := range out.Changes {
-			fmt.Fprintln(stdout, "  -", change.String())
+		locations := out.Locations(after)
+		for i, change := range out.Changes {
+			where := ""
+			if line := locations[i].Line; line > 0 {
+				where = fmt.Sprintf(" (line %d)", line)
+				if change.Reason == "missing" {
+					where = fmt.Sprintf(" (parent on line %d)", line)
+				}
+			}
+			fmt.Fprintln(stdout, "  -", change.String()+where)
 		}
 		if out.Truncated {
 			fmt.Fprintln(stdout, "  More differences omitted.")
