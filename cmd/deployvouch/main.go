@@ -87,6 +87,9 @@ DEPLOYVOUCH_PUBLIC_KEY to verify them, and DEPLOYVOUCH_ACTOR (e.g. agent:deploy-
 `
 
 func main() {
+	if err := isolateSigningKey(); err != nil {
+		os.Exit(fail(err))
+	}
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(exitError)
@@ -596,12 +599,14 @@ func cmdReceipt(args []string) int {
 			return fail(err)
 		}
 		pub = k
-	case os.Getenv("DEPLOYVOUCH_SIGNING_KEY") != "":
-		k, err := receipt.ParsePrivateKey(os.Getenv("DEPLOYVOUCH_SIGNING_KEY"))
+	default:
+		k, err := signingKey()
 		if err != nil {
 			return fail(err)
 		}
-		pub = k.Public().(ed25519.PublicKey)
+		if k != nil {
+			pub = k.Public().(ed25519.PublicKey)
+		}
 	}
 	code := exitOK
 	for _, path := range fs.Args() {
@@ -679,9 +684,25 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// signingKey reads DEPLOYVOUCH_SIGNING_KEY. Commands call it first, so a bad key stops them
-// before a job runs rather than after, when the receipt is written.
-func signingKey() (ed25519.PrivateKey, error) {
+// Capture the key once at startup, before configuration expansion or any child
+// process. Only commands that use the key need to report a parsing error.
+var signingKey = signingKeyFromEnv
+
+func isolateSigningKey() error {
+	key, parseErr := signingKeyFromEnv()
+	for _, pair := range os.Environ() {
+		name, _, _ := strings.Cut(pair, "=")
+		if strings.EqualFold(name, "DEPLOYVOUCH_SIGNING_KEY") {
+			if err := os.Unsetenv(name); err != nil {
+				return errors.New("cannot isolate the signing key")
+			}
+		}
+	}
+	signingKey = func() (ed25519.PrivateKey, error) { return key, parseErr }
+	return nil
+}
+
+func signingKeyFromEnv() (ed25519.PrivateKey, error) {
 	k := os.Getenv("DEPLOYVOUCH_SIGNING_KEY")
 	if k == "" {
 		return nil, nil
