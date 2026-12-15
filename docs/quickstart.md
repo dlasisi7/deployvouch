@@ -8,7 +8,7 @@ The checkout says HTTP 200. The new code sends a price as text and charges 100 f
 
 ## Use the matching CLI
 
-[Install DeployVouch v0.11.0 or later](../README.md#install). The demo needs only the CLI. For the file examples below, use a terminal in the root of this repository or follow the export instructions in the next section. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. Look for `diff` and `capture` for the API guide, or `dv demo list` for the role guides. If the commands you need appear, skip the build. Otherwise, use Go 1.22 or later with this checkout. The first build may download Go modules.
+[Install DeployVouch v0.11.0 or later](../README.md#install). The demo needs only the CLI. For the file examples below, use a terminal in the root of this repository or follow the export instructions in the next section. Examples use a POSIX shell on macOS or Linux. If you already have `dv`, run `dv version` and `dv help`. Look for `diff` and `capture` for the API guide, or `dv demo list` for the role guides. If the commands you need appear, skip the build. Otherwise, use Go 1.26.12 or later with this checkout. The first build may download Go modules.
 
 ```sh
 go build -o ./bin/dv ./cmd/deployvouch

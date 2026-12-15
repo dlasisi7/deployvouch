@@ -75,7 +75,7 @@ runs:
   using: composite
   steps:
     - uses: actions/setup-go@v5
-      with: { go-version: "1.22", cache: false }
+      with: { go-version: "1.27.5", cache: false }
     - shell: bash
       env:
         SW_VERSION: ${{ inputs.version || github.action_ref || 'latest' }}

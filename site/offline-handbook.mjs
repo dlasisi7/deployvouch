@@ -73,7 +73,7 @@ function page([id, title, file], index) {
         const target = ids.get(ref) + (anchor ? '--' + anchor : '');
         return `<a href="#${escape(target)}">${label}</a>`;
       }
-      href = github + '/tree/v0.12.0/' + ref + (anchor ? '#' + anchor : '');
+      href = github + '/tree/v0.12.1/' + ref + (anchor ? '#' + anchor : '');
     }
     return `<a href="${escape(href)}" class="out" rel="noopener noreferrer" target="_blank">${label} ↗</a>`;
   };

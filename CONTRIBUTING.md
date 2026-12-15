@@ -12,7 +12,7 @@ Please report security problems in DeployVouch itself privately, through "Report
 
 ## Build and test
 
-You need Go 1.22 or newer.
+You need Go 1.26.12 or newer. Official builds use Go 1.27.5.
 
 ```sh
 go build ./cmd/deployvouch
@@ -85,3 +85,18 @@ A rule that is right nine times in ten is not good enough for a gate. If you can
 - Keep comments in code short. The reasoning goes in the pull request description.
 - Do not put real account ids, credentials or plan output from a real environment in tests or fixtures. Plans can hold secrets.
 - By sending a pull request you agree your contribution is licensed under Apache 2.0, the same as the project.
+
+## Verify the release packages
+
+The CI image job inspects both the Dockerfile and the built image. Before publication, the tag workflow runs Trivy on the Linux images and all six release archives. A missing binary, an empty package inventory, an end-of-life base flagged by Trivy, or any reported vulnerability stops publication. Scans need Docker, network access to update the vulnerability database, Bash, jq, tar and unzip.
+
+To repeat the checks locally, build the image and point the archive check at a directory containing the six archives from the same release. Keep the temporary directory private. It holds the extracted files and scanner reports.
+
+```sh
+export RUNNER_TEMP="$(mktemp -d)"
+docker build -t deployvouch:local .
+scripts/check-packages.sh image deployvouch:local
+scripts/check-packages.sh archives dist
+```
+
+See the [bundled kubectl build](build/kubectl/README.md) for dependency updates.

@@ -2,7 +2,7 @@
 
 [Handbook](README.md) · [Command reference](cli.md) · [Check types](checks.md) · [Sign a receipt](workflows.md#sign-and-check-a-receipt)
 
-This guide uses DeployVouch v0.10.0 or later. Build from a trusted checkout with Go 1.22 or later.
+This guide uses DeployVouch v0.10.0 or later. Build from a trusted checkout with Go 1.26.12 or later.
 
 ```sh
 go build -o ./bin/dv ./cmd/deployvouch

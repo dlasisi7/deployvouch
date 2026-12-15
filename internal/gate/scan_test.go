@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -18,6 +20,11 @@ func TestIsolatedScan(t *testing.T) {
 	reports, err := scanWith(context.Background(), t.TempDir(), func(_ context.Context, args []string) ([]byte, string, int, error) {
 		count++
 		all := strings.Join(args, " ")
+		if uid, gid := os.Getuid(), os.Getgid(); uid >= 0 && gid >= 0 {
+			if !strings.Contains(all, fmt.Sprintf(" --user %d:%d ", uid, gid)) {
+				t.Fatal("missing caller identity")
+			}
+		}
 		for _, part := range []string{"--network=none", "--read-only", "--cap-drop=ALL", ",dst=/work,readonly", "@sha256:"} {
 			if !strings.Contains(all, part) {
 				t.Fatal(part)
