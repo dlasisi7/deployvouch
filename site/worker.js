@@ -19,18 +19,22 @@ async function tooMany(env, key, max, windowMs) {
 function sameOrigin(request) {
   const origin = request.headers.get('origin');
   if (!origin) return true;
-  let host = '';
-  try { host = new URL(origin).host; } catch {}
-  return host === new URL(request.url).host;
+  return origin === new URL(request.url).origin;
 }
 
 const PAGES = ['/', '/blog/exit-0-is-not-proof'];
 const MAX_VISIT_ROWS_PER_DAY = 1000;
 
+function optedOut(request) {
+  return request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1';
+}
+
 async function visit(request, env, activation = false) {
   if (!request.headers.get('origin') || !sameOrigin(request)) return json({ error: 'bad origin' }, 403);
+  if (optedOut(request)) return json({ ok: true });
   const parsed = await request.json().catch(() => null);
   const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  if (!activation && typeof body.path !== 'string') return json({ error: 'missing path' }, 400);
   const day = new Date().toISOString().slice(0, 10);
   if (activation && !['demo_checked', 'demo_recovered', 'checks_exported'].includes(body.event)) return json({ error: 'unknown event' }, 400);
   const path = activation ? '/events/' + body.event : PAGES.includes(body.path) ? body.path : 'other';
@@ -75,7 +79,7 @@ function validUsage(body, today) {
 }
 
 async function usage(request, env) {
-  if (request.headers.has('origin') || request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1')
+  if (request.headers.has('origin') || optedOut(request))
     return json({ error: 'sharing disabled' }, 403);
   if (request.headers.get('content-type') !== 'application/json' || request.headers.has('content-encoding'))
     return json({ error: 'expected JSON' }, 415);
